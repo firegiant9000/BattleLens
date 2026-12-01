@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  node:
+    name: Node 22 on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Show tool versions
+        run: node --version && npm --version
+        shell: bash
+      - name: Install from the lockfile
+        run: npm ci
+      - name: Lockfile unchanged by install
+        run: git diff --exit-code package-lock.json
+      - name: Type-check
+        run: npm run typecheck
+      - name: Tests (smoke tier)
+        run: npm test
