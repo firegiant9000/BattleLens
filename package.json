@@ -1,0 +1,24 @@
+{
+  "name": "battlelens",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Multi-format Pokemon Showdown battle analysis engine. Stage 0: tested, reproducible foundation.",
+  "type": "module",
+  "engines": {
+    "node": "22.x"
+  },
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "fast-check": "4.11.0",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

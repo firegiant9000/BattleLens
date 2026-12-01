@@ -1,0 +1,5 @@
+# Text files are stored and checked out with LF on every operating system.
+* text=auto eol=lf
+
+# Preserved experiment bundles are never converted: their bytes are hashed in experiments/MANIFEST.sha256.
+experiments/** -text

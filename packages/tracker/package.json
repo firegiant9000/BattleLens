@@ -1,0 +1,13 @@
+{
+  "name": "@battlelens/tracker",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The only package that imports @pkmn/client, @pkmn/protocol, @pkmn/data and @pkmn/dex.",
+  "type": "module",
+  "dependencies": {
+    "@pkmn/client": "0.7.4",
+    "@pkmn/data": "0.11.0",
+    "@pkmn/dex": "0.11.0",
+    "@pkmn/protocol": "0.7.4"
+  }
+}

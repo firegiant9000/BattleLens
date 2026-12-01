@@ -1,0 +1,10 @@
+{
+  "name": "@battlelens/calc-adapter",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The only package that imports @smogon/calc.",
+  "type": "module",
+  "dependencies": {
+    "@smogon/calc": "0.12.0"
+  }
+}
