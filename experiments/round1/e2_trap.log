@@ -1,0 +1,4 @@
+old order, no makeRequest, fresh parse           ok 300 errors {}
+old order, no makeRequest, shared object         ok 61 errors {"Infinite loop":239}
+with makeRequest, fresh parse                    ok 300 errors {}
+with makeRequest, shared object                  ok 61 errors {"Infinite loop":239}

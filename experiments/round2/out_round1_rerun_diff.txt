@@ -1,0 +1,17 @@
+Round-1 scripts re-run on 2026-11-26 against pokemon-showdown 0.11.11, @smogon/calc 0.12.0, @pkmn/client 0.7.4 (lines differing from the captured round-1 logs)
+e1.log: 28 lines, 0 differ
+e2.log: 17 lines, 4 differ
+    < 2b. deserialize from JSON string: 0.73 ms per clone (300 clones)
+    <     serialize: 0.21 ms per call
+    > 2b. deserialize from JSON string: 1.36 ms per clone (300 clones)
+    >     serialize: 0.48 ms per call
+    < 2f. clone + one turn: 1.92 ms each -> 522 one-turn evaluations/sec (single thread)
+    <     200 random playouts to the end: 18.2 ms each (55/sec), avg 18.1 turns, 1.01 ms per turn; results { Me: 26, Opp: 174, '': 0 }
+    > 2f. clone + one turn: 2.79 ms each -> 359 one-turn evaluations/sec (single thread)
+    >     200 random playouts to the end: 34.3 ms each (29/sec), avg 18.1 turns, 1.90 ms per turn; results { Me: 26, Opp: 174, '': 0 }
+e2_trap.log: 4 lines, 0 differ
+e3.log: 34 lines, 1 differ
+    <   (4800 two-turn simulations in 7506 ms)
+    >   (4800 two-turn simulations in 11097 ms)
+e4a.log: 7 lines, 0 differ
+e4b.log: 21 lines, 0 differ

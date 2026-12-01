@@ -1,0 +1,34 @@
+--- 3a. @smogon/calc, Gen 9 data
+speeds: Dragonite 259 | Dragonite +1 388 | Ogerpon-H (Jolly) 350 | Dragonite +1 then -1 (Rock Tomb): 259
+  +1 252 Atk Hearthflame Mask Tera Fire Ogerpon-Hearthflame Ivy Cudgel vs. 0 HP / 0 Def Multiscale Dragonite: 96-114 (29.7 - 35.2%) -- 21.3% chance to 3HKO
+  +1 252 Atk Hearthflame Mask Tera Fire Ogerpon-Hearthflame Rock Tomb vs. 0 HP / 0 Def Multiscale Dragonite: 116-137 (35.9 - 42.4%) -- guaranteed 3HKO
+  +1 252 Atk Hearthflame Mask Tera Fire Ogerpon-Hearthflame Horn Leech vs. 0 HP / 0 Def Multiscale Dragonite: 27-32 (8.3 - 9.9%)
+  +1 252 Atk Hearthflame Mask Tera Fire Ogerpon-Hearthflame Power Whip vs. 0 HP / 0 Def Multiscale Dragonite: 43-51 (13.3 - 15.7%) -- possible 7HKO
+  +1 252 Atk Hearthflame Mask Tera Fire Ogerpon-Hearthflame Knock Off (97.5 BP) vs. 0 HP / 0 Def Multiscale Dragonite: 94-111 (29.1 - 34.3%) -- 3.6% chance to 3HKO
+  +1 252 Atk Hearthflame Mask Tera Fire Ogerpon-Hearthflame Play Rough vs. 0 HP / 0 Def Multiscale Dragonite: 174-205 (53.8 - 63.4%) -- guaranteed 2HKO
+  +1 252 Atk Hearthflame Mask Tera Fire Ogerpon-Hearthflame Stone Edge vs. 0 HP / 0 Def Multiscale Dragonite: 193-228 (59.7 - 70.5%) -- guaranteed 2HKO
+  -- same attacks once Multiscale is broken (Dragonite at 99%):
+  +1 252 Atk Hearthflame Mask Tera Fire Ogerpon-Hearthflame Ivy Cudgel vs. 0 HP / 0 Def Dragonite: 193-228 (59.7 - 70.5%) -- guaranteed 2HKO
+  +1 252 Atk Hearthflame Mask Tera Fire Ogerpon-Hearthflame Rock Tomb vs. 0 HP / 0 Def Dragonite: 232-274 (71.8 - 84.8%) -- guaranteed 2HKO
+  -- Dragonite attacking:
+  252+ Atk Dragonite Earthquake vs. 0 HP / 0 Def Tera Fire Ogerpon-Hearthflame: 282-334 (93.6 - 110.9%) -- 62.5% chance to OHKO
+  +1 252+ Atk Dragonite Earthquake vs. 0 HP / 0 Def Tera Fire Ogerpon-Hearthflame: 424-500 (140.8 - 166.1%) -- guaranteed OHKO
+  252+ Atk Dragonite Extreme Speed vs. 0 HP / 0 Def Tera Fire Ogerpon-Hearthflame: 113-134 (37.5 - 44.5%) -- guaranteed 3HKO
+  -- if Ogerpon has NOT yet Terastallized, its ability is Mold Breaker (ignores Multiscale):
+  252 Atk Hearthflame Mask Mold Breaker Ogerpon-Hearthflame Rock Tomb vs. 0 HP / 0 Def Dragonite: 156-184 (48.2 - 56.9%) -- 88.3% chance to 2HKO
+
+--- 3b. Showdown simulator, 400 RNG samples per cell, National Dex AG
+position: Dragonite 323/323 vs Ogerpon Ogerpon-Hearthflame-Tera tera Fire atk+1 ability embodyaspecthearthflame
+  me: Dragon Dance -> Earthquake   opp: Ivy Cudgel x2              -> Ogerpon KO'd 100% | Dragonite KO'd   0% | avg dmg to Ogerpon 100% | avg Dragonite HP left  65%
+  me: Dragon Dance -> Earthquake   opp: Rock Tomb -> Ivy Cudgel    -> Ogerpon KO'd  18% | Dragonite KO'd  82% | avg dmg to Ogerpon  18% | avg Dragonite HP left   5%
+  me: Dragon Dance -> Earthquake   opp: Rock Tomb x2               -> Ogerpon KO'd  11% | Dragonite KO'd  90% | avg dmg to Ogerpon  11% | avg Dragonite HP left   8%
+  me: Dragon Dance -> Earthquake   opp: Swords Dance -> Ivy Cudgel -> Ogerpon KO'd 100% | Dragonite KO'd   0% | avg dmg to Ogerpon 100% | avg Dragonite HP left 100%
+  me: Earthquake -> Earthquake     opp: Ivy Cudgel x2              -> Ogerpon KO'd  75% | Dragonite KO'd  25% | avg dmg to Ogerpon 100% | avg Dragonite HP left  33%
+  me: Earthquake -> Earthquake     opp: Rock Tomb -> Ivy Cudgel    -> Ogerpon KO'd  68% | Dragonite KO'd  32% | avg dmg to Ogerpon  99% | avg Dragonite HP left  40%
+  me: Earthquake -> Earthquake     opp: Rock Tomb x2               -> Ogerpon KO'd  66% | Dragonite KO'd  35% | avg dmg to Ogerpon  99% | avg Dragonite HP left  41%
+  me: Earthquake -> Earthquake     opp: Swords Dance -> Ivy Cudgel -> Ogerpon KO'd 100% | Dragonite KO'd   0% | avg dmg to Ogerpon 100% | avg Dragonite HP left  79%
+  me: Earthquake -> Extreme Speed  opp: Ivy Cudgel x2              -> Ogerpon KO'd 100% | Dragonite KO'd   0% | avg dmg to Ogerpon 100% | avg Dragonite HP left  65%
+  me: Earthquake -> Extreme Speed  opp: Rock Tomb -> Ivy Cudgel    -> Ogerpon KO'd 100% | Dragonite KO'd   0% | avg dmg to Ogerpon 100% | avg Dragonite HP left  62%
+  me: Earthquake -> Extreme Speed  opp: Rock Tomb x2               -> Ogerpon KO'd 100% | Dragonite KO'd   0% | avg dmg to Ogerpon 100% | avg Dragonite HP left  62%
+  me: Earthquake -> Extreme Speed  opp: Swords Dance -> Ivy Cudgel -> Ogerpon KO'd 100% | Dragonite KO'd   0% | avg dmg to Ogerpon 100% | avg Dragonite HP left 100%
+  (4800 two-turn simulations in 7506 ms)

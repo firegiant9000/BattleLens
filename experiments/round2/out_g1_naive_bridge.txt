@@ -1,0 +1,46 @@
+== G1: @smogon/calc vs official simulator, turn-1 single-hit damage (NAIVE bridge) ==
+  move cases: 1490 (random battle 1136, hand-built OU/NatDex 354); skipped multi-hit: 19; calc could not build: 8
+  non-critical hits observed: 6175 -> inside calc roll set: 5616 (90.95%), outside: 559
+  critical hits observed:     342 -> inside calc crit roll set: 327 (95.61%), outside: 15
+  misses observed (excluded, not errors): 268
+  distinct mismatching matchups: 51
+   [randbats/CRIT] Porygon2 [Download/eviolite] Tri Attack -> Piloswine [Thick Fat/eviolite]: sim 159,112,106,108,114 vs calc 202-238
+   [randbats/CRIT] Porygon2 [Download/eviolite] Ice Beam -> Piloswine [Thick Fat/eviolite]: sim 58,44,42,40,38 vs calc 76-90
+   [randbats/HIT] Hydrapple [Regenerator/assaultvest] Fickle Beam -> Forretress [Sturdy/leftovers]: sim 135,134,126,124 vs calc 59-70  {-activate|p1a: Hydrapple|move: Fickle Beam}
+   [randbats/HIT] Uxie [Levitate/leftovers] U-turn -> Granbull [Intimidate/leftovers]: sim 14,15,16 vs calc 10-12
+   [randbats/HIT] Wyrdeer [Intimidate/leftovers] Earthquake -> Scrafty [Intimidate/leftovers]: sim 44,42,47,45,43 vs calc 30-36
+   [randbats/HIT] Wyrdeer [Intimidate/leftovers] Megahorn -> Scrafty [Intimidate/leftovers]: sim 51,53,55,57,54 vs calc 36-43
+   [randbats/HIT] Oinkologne-F [Thick Fat/choicescarf] Body Slam -> Oinkologne-F [Thick Fat/leftovers]: sim 108,109 vs calc 90-106
+   [randbats/HIT] Wo-Chien [Tablets of Ruin/leftovers] Ruination -> Azumarill [Huge Power/choiceband]: sim 74 vs calc 0-0
+   [randbats/HIT] Mesprit [Levitate/leftovers] Knock Off -> Overqwil [Intimidate/loadeddice]: sim 36,37,39,38,40 vs calc 25-30  {-enditem|p2a: Overqwil|Loaded Dice}
+   [randbats/HIT] Mightyena [Intimidate/assaultvest] Super Fang -> Gouging Fire [Protosynthesis/heavydutyboots]: sim 111 vs calc 0-0
+   [randbats/HIT] Grafaiai [Poison Touch/assaultvest] Super Fang -> Quaquaval [Moxie/lifeorb]: sim 30 vs calc 0-0
+   [randbats/HIT] Lilligant-Hisui [Hustle/lifeorb] Leaf Blade -> Krookodile [Intimidate/leftovers]: sim 265,280,252,268,257 vs calc 164-195
+   [randbats/HIT] Lilligant-Hisui [Hustle/lifeorb] Close Combat -> Krookodile [Intimidate/leftovers]: sim 280 vs calc 218-257
+   [randbats/CRIT] Wigglytuff [Competitive/leftovers] Alluring Voice -> Arbok [Intimidate/leftovers]: sim 148,111,107,101,96 vs calc 214-252
+   [randbats/HIT] Wigglytuff [Competitive/leftovers] Knock Off -> Arbok [Intimidate/leftovers]: sim 54,51,58,55,53 vs calc 37-44  {-enditem|p2a: Arbok|Leftovers}
+   [randbats/HIT] Wigglytuff [Competitive/leftovers] Fire Blast -> Arbok [Intimidate/leftovers]: sim 188,192,202,207,196 vs calc 262-309
+   [randbats/HIT] Abomasnow [Snow Warning/lightclay] Ice Shard -> Landorus-Therian [Intimidate/leftovers]: sim 120,112,124,108 vs calc 84-100
+   [randbats/HIT] Piloswine [Thick Fat/eviolite] Ice Shard -> Qwilfish [Intimidate/heavydutyboots]: sim 16,15,14 vs calc 11-13
+   [gen9ou/HIT] Great Tusk [Protosynthesis/no item] Ice Spinner -> Landorus-Therian [Intimidate/rockyhelmet]: sim 232,224,212,200 vs calc 148-176
+   [gen9ou/HIT] Great Tusk [Protosynthesis/no item] Rapid Spin -> Landorus-Therian [Intimidate/rockyhelmet]: sim 34,32,36,33,31 vs calc 23-28
+   [gen9ou/CRIT] Great Tusk [Protosynthesis/no item] Ice Spinner -> Corviknight [Pressure/leftovers]: sim 132,99,95,90,85 vs calc 99-117
+   [gen9ou/HIT] Great Tusk [Protosynthesis/no item] Rapid Spin -> Corviknight [Pressure/leftovers]: sim 29,28,31,30,27 vs calc 20-24
+   [gen9ou/HIT] Great Tusk [Protosynthesis/no item] Headlong Rush -> Garganacl [Purifying Salt/leftovers]: sim 404 vs calc 314-372
+   [gen9ou/CRIT] Great Tusk [Protosynthesis/no item] Ice Spinner -> Garganacl [Purifying Salt/leftovers]: sim 142,106,102,97,91 vs calc 105-124
+   [gen9ou/HIT] Great Tusk [Protosynthesis/no item] Rapid Spin -> Garganacl [Purifying Salt/leftovers]: sim 31,29,33,30,28 vs calc 22-26
+   [gen9ou/CRIT] Raging Bolt [Protosynthesis/no item] Draco Meteor -> Kingambit [Supreme Overlord/leftovers]: sim 280,210,201,191,180 vs calc 208-246
+   [gen9ou/HIT] Raging Bolt [Protosynthesis/no item] Thunderbolt -> Kingambit [Supreme Overlord/leftovers]: sim 268,274,289,280,295 vs calc 193-228
+   [gen9ou/HIT] Dragapult [Infiltrator/choicespecs] U-turn -> Landorus-Therian [Intimidate/rockyhelmet]: sim 16,15,17 vs calc 11-13
+   [gen9ou/CRIT] Raging Bolt [Protosynthesis/no item] Thunderclap -> Dragapult [Infiltrator/choicespecs]: sim 169,119,113,115,122 vs calc 124-147
+   [gen9ou/CRIT] Raging Bolt [Protosynthesis/no item] Thunderclap -> Gholdengo [Good as Gold/airballoon]: sim 289,204,193,196,208 vs calc 213-252  {-enditem|p2a: Gholdengo|Air Balloon}
+   [gen9ou/CRIT] Zamazenta [Dauntless Shield/heavydutyboots] Body Press -> Landorus-Therian [Intimidate/rockyhelmet]: sim 96,68,64,66,69 vs calc 123-144
+   [gen9ou/HIT] Zamazenta [Dauntless Shield/heavydutyboots] Crunch -> Landorus-Therian [Intimidate/rockyhelmet]: sim 41,39,44,42,40 vs calc 28-34
+   [gen9ou/CRIT] Raging Bolt [Protosynthesis/no item] Thunderclap -> Zamazenta [Dauntless Shield/heavydutyboots]: sim 237,166,157,162,171 vs calc 175-207
+   [gen9ou/HIT] Iron Valiant [Quark Drive/choicescarf] Close Combat -> Zamazenta [Dauntless Shield/heavydutyboots]: sim 129,121,124,132,135 vs calc 87-103
+   [gen9ou/HIT] Iron Valiant [Quark Drive/choicescarf] Spirit Break -> Zamazenta [Dauntless Shield/heavydutyboots]: sim 170,164,156,146 vs calc 110-132
+   [gen9ou/HIT] Iron Valiant [Quark Drive/choicescarf] Knock Off -> Zamazenta [Dauntless Shield/heavydutyboots]: sim 34,33,37,35,31 vs calc 23-28  {-enditem|p2a: Zamazenta|Heavy-Duty Boots}
+   [gen9ou/CRIT] Zamazenta [Dauntless Shield/heavydutyboots] Body Press -> Corviknight [Pressure/leftovers]: sim 172,121,115,118,124 vs calc 219-258
+   [gen9ou/CRIT] Zamazenta [Dauntless Shield/heavydutyboots] Body Press -> Ogerpon-Wellspring [Water Absorb/wellspringmask]: sim 265,187,177,181,190 vs calc 337-397
+   [gen9ou/CRIT] Zamazenta [Dauntless Shield/heavydutyboots] Body Press -> Garganacl [Purifying Salt/leftovers]: sim 366,258,242,248,264 vs calc 464-548
+   [gen9ou/CRIT] Raging Bolt [Protosynthesis/no item] Thunderclap -> Slowking-Galar [Regenerator/heavydutyboots]: sim 181,127,120,123,130 vs calc 133-157

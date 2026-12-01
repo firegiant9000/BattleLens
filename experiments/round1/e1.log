@@ -1,0 +1,28 @@
+format exists: true | name: [Gen 9] National Dex AG
+validate mine in gen9nationaldexag: LEGAL
+validate opp in gen9nationaldexag: LEGAL
+custom "gen9nationaldexag@@@Force Monotype = Flying" -> mine: [ 'Pinsir must have Flying type.' ] | opp: [
+  'Ogerpon-Hearthflame must have Flying type.',
+  'Metagross must have Flying type.'
+]
+custom "gen9nationaldexag@@@-Magearna, -Metagross-Mega" -> mine: LEGAL | opp: [ 'Metagross-Mega is banned.', 'Magearna is banned.' ]
+custom "gen9nationaldexag@@@Terastal Clause" -> mine: LEGAL | opp: [ 'LEGAL' ]
+custom BST/monotype check (mine): []
+BST lookups: Dragonite=600, Magearna=600, Metagross=600, Metagross-Mega=700, Ogerpon-Hearthflame=550, Heatran=600
+Ogerpon-Hearthflame requiredTeraType: Fire
+T1 request flags p1 Dragonite: { canZMove: true, canTerastallize: undefined, canMegaEvo: false }
+  zmove options: [ null, null, 'Supersonic Skystrike', null ]
+T1 request flags p2 Ogerpon: { canTerastallize: 'Fire' }
+after T1: opp active Ogerpon-Hearthflame terastallized= undefined hp 0/301 | p1 request type: wait,side
+  actives: { p1: 'Dragonite', p2: 'Metagross' }
+  actives: { p1: 'Pinsir', p2: 'Metagross-Mega' } | Pinsir canMegaEvo: true | Pinsir canTerastallize: undefined
+gimmick lines in protocol log:
+    |-terastallize|p2a: Ogerpon|Fire
+    |detailschange|p2a: Ogerpon|Ogerpon-Hearthflame-Tera, F, tera:Fire
+    |-zpower|p1a: Dragonite
+    |detailschange|p2: Ogerpon|Ogerpon-Hearthflame, F|[silent]
+    |detailschange|p2a: Metagross|Metagross-Mega
+    |-mega|p2a: Metagross|Metagross|Metagrossite
+    |detailschange|p1a: Pinsir|Pinsir-Mega, F
+    |-mega|p1a: Pinsir|Pinsir|Pinsirite
+battle turn now: 4 | ended: false

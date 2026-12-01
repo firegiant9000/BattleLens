@@ -1,0 +1,1 @@
+gen9randombattle maxdmg eps=0.2: 3000 games, p1 1496 / p2 1504 / tie 0 / unfinished 0; rows 55990; choice errors 0; mega uses 0, z-move uses 0; 141 s -> data/g9_maxdmg02.csv

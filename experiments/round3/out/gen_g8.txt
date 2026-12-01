@@ -1,0 +1,1 @@
+gen8randombattle maxdmg eps=0.2: 1000 games, p1 498 / p2 502 / tie 0 / unfinished 0; rows 18475; choice errors 0; mega uses 0, z-move uses 0; 44 s -> data/g8_maxdmg02.csv

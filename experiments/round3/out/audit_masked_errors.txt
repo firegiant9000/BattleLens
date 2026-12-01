@@ -1,0 +1,5 @@
+maxdmg vs random: 100 games | game-level choice errors masked by fallback: 0 in 2897 steps, affecting 0 games | search evaluations returning NaN (scored as -1): 0 of 0 | ties 0
+search_hp vs maxdmg: 50 games | game-level choice errors masked by fallback: 0 in 1884 steps, affecting 0 games | search evaluations returning NaN (scored as -1): 0 of 69652 | ties 0
+search_hp_om vs maxdmg: 50 games | game-level choice errors masked by fallback: 0 in 1907 steps, affecting 0 games | search evaluations returning NaN (scored as -1): 0 of 38526 | ties 0
+search_lr_om vs maxdmg: 50 games | game-level choice errors masked by fallback: 0 in 1640 steps, affecting 0 games | search evaluations returning NaN (scored as -1): 0 of 31446 | ties 0
+exit 0

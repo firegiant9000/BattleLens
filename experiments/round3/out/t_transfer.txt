@@ -1,0 +1,17 @@
+== T1: does a Gen 9 Random Battle evaluator transfer to other generations' Random Battle? ==
+source: gen9randombattle, 2400 training games. Target formats: 700 training / 300 held-out games each.
+target (held-out games)     HP-only, in-format  17 feat, TRANSFERRED  17 feat, in-format          transfer gap (95% CI)    transferred vs HP-only (95% CI)
+gen9randombattle                        0.5789         0.5696 (AUC 0.773)       0.5696 (AUC 0.773)    +0.0000 [+0.0000, +0.0000]      +0.0093 [+0.0021, +0.0166]
+gen8randombattle                        0.5262         0.5208 (AUC 0.813)       0.5176 (AUC 0.815)    +0.0032 [-0.0052, +0.0128]      +0.0054 [-0.0077, +0.0162]
+gen7randombattle (Mega+Z)               0.5253         0.5101 (AUC 0.823)       0.5145 (AUC 0.818)    -0.0044 [-0.0127, +0.0018]      +0.0152 [+0.0063, +0.0237]
+gen6randombattle (Mega)                 0.5265         0.5132 (AUC 0.820)       0.5125 (AUC 0.821)    +0.0007 [-0.0054, +0.0060]      +0.0134 [+0.0058, +0.0207]
+transfer gap = transferred minus in-format log-loss (positive = transfer is worse). Last column positive = transferred model beats an in-format HP-only model.
+
+== T2: does training on mixed opponents fix the round-2 distribution-shift loss? ==
+training set                                          test eps0.2  test eps0.6   test UNSEEN heuristic policy
+A: max-damage eps 0.2 only (2,400 games) / 17 feat         0.5696       0.5933                         0.5227
+A: max-damage eps 0.2 only (2,400 games) / HP-only         0.5789       0.5874                         0.5390
+B: eps 0.2 (1,800) + eps 0.6 (600) = 2,400 games / 17 feat       0.5647       0.5824                         0.5255
+B: eps 0.2 (1,800) + eps 0.6 (600) = 2,400 games / HP-only       0.5773       0.5837                         0.5424
+on eps 0.6: mixed-training gain over single-policy training +0.0110 [+0.0021, +0.0203]; mixed 17-feature vs HP-only +0.0050 [-0.0061, +0.0172]
+on unseen heuristic policy: mixed-training gain over single-policy training -0.0028 [-0.0069, +0.0015]; mixed 17-feature vs HP-only +0.0135 [+0.0086, +0.0185]

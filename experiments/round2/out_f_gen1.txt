@@ -1,0 +1,1 @@
+games 3000 (from 0) eps=0.2: p1 1491 / p2 1509 / tie 0; rows 56066; 139 s -> data_f_main.csv

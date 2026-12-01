@@ -1,0 +1,58 @@
+{
+ "Hydrapple [Regenerator/assaultvest] Fickle Beam -> Forretress [Sturdy/leftovers]": {
+  "kind": "HIT",
+  "label": "randbats",
+  "observed": [
+   135,
+   134,
+   126,
+   124
+  ],
+  "calc": "59-70",
+  "n": 5,
+  "extra": [
+   "-activate|p1a: Hydrapple|move: Fickle Beam"
+  ]
+ },
+ "Oinkologne-F [Thick Fat/choicescarf] Body Slam -> Oinkologne-F [Thick Fat/leftovers]": {
+  "kind": "HIT",
+  "label": "randbats",
+  "observed": [
+   108,
+   109
+  ],
+  "calc": "90-106",
+  "n": 5,
+  "extra": []
+ },
+ "Wo-Chien [Tablets of Ruin/leftovers] Ruination -> Azumarill [Huge Power/choiceband]": {
+  "kind": "HIT",
+  "label": "randbats",
+  "observed": [
+   74
+  ],
+  "calc": "0-0",
+  "n": 11,
+  "extra": []
+ },
+ "Mightyena [Intimidate/assaultvest] Super Fang -> Gouging Fire [Protosynthesis/heavydutyboots]": {
+  "kind": "HIT",
+  "label": "randbats",
+  "observed": [
+   111
+  ],
+  "calc": "0-0",
+  "n": 12,
+  "extra": []
+ },
+ "Grafaiai [Poison Touch/assaultvest] Super Fang -> Quaquaval [Moxie/lifeorb]": {
+  "kind": "HIT",
+  "label": "randbats",
+  "observed": [
+   30
+  ],
+  "calc": "0-0",
+  "n": 12,
+  "extra": []
+ }
+}

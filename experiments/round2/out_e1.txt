@@ -1,0 +1,1 @@
+search_hp vs maxdmg: search_hp won 113/300 (37.7%); pairs: search_hp won both 14, maxdmg won both 51, split 85

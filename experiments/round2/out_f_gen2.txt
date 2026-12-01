@@ -1,0 +1,1 @@
+games 800 (from 5000) eps=0.6: p1 385 / p2 415 / tie 0; rows 22767; 50 s -> data_f_shift.csv

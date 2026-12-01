@@ -1,0 +1,40 @@
+== G2 [PyPI default build (gen4 feature)] poke-engine max-roll damage vs @smogon/calc max roll (calc agreed with the simulator on 99.3% of hits in G1) ==
+  gen9ou    cases  180 | state/calc failed   0 | within 1 HP  115 (63.9%) | within 2%   1 | off by more  64 (35.6%) | simulator hit exceeded engine max in 23/83
+  natdexag  cases  174 | state/calc failed   0 | within 1 HP  132 (75.9%) | within 2%   3 | off by more  39 (22.4%) | simulator hit exceeded engine max in 10/79
+  randbats  cases  686 | state/calc failed   0 | within 1 HP  473 (69.0%) | within 2%  20 | off by more 193 (28.1%) | simulator hit exceeded engine max in 29/325
+  direction of larger disagreements: {'engine lower': 142, 'engine higher': 154}
+   [gen9ou] greattusk[protosynthesis/none] rapidspin -> landorustherian[intimidate/rockyhelmet]: engine max 16 vs calc max 37 (sim saw [31, 37, 36])
+   [gen9ou] greattusk[protosynthesis/none] headlongrush -> ragingbolt[protosynthesis/none]: engine max 504 vs calc max 654 (sim saw [])
+   [gen9ou] greattusk[protosynthesis/none] icespinner -> ragingbolt[protosynthesis/none]: engine max 226 vs calc max 292 (sim saw [])
+   [gen9ou] greattusk[protosynthesis/none] rapidspin -> ragingbolt[protosynthesis/none]: engine max 29 vs calc max 92 (sim saw [])
+   [gen9ou] ragingbolt[protosynthesis/none] dracometeor -> greattusk[protosynthesis/none]: engine max 511 vs calc max 616 (sim saw [])
+   [gen9ou] greattusk[protosynthesis/none] headlongrush -> ironvaliant[quarkdrive/choicescarf]: engine max 255 vs calc max 330 (sim saw [])
+   [gen9ou] greattusk[protosynthesis/none] icespinner -> ironvaliant[quarkdrive/choicescarf]: engine max 114 vs calc max 147 (sim saw [])
+   [gen9ou] greattusk[protosynthesis/none] rapidspin -> ironvaliant[quarkdrive/choicescarf]: engine max 30 vs calc max 93 (sim saw [])
+   [gen9ou] ironvaliant[quarkdrive/choicescarf] knockoff -> greattusk[protosynthesis/none]: engine max 11 vs calc max 33 (sim saw [28, 33, 33])
+   [gen9ou] greattusk[protosynthesis/none] icespinner -> corviknight[pressure/leftovers]: engine max 78 vs calc max 101 (sim saw [87, 86, 85])
+   [gen9ou] greattusk[protosynthesis/none] rapidspin -> corviknight[pressure/leftovers]: engine max 10 vs calc max 32 (sim saw [27, 32, 31])
+   [gen9ou] greattusk[protosynthesis/none] headlongrush -> ogerponwellspring[waterabsorb/wellspringmask]: engine max 134 vs calc max 174 (sim saw [])
+   [gen9ou] greattusk[protosynthesis/none] icespinner -> ogerponwellspring[waterabsorb/wellspringmask]: engine max 120 vs calc max 155 (sim saw [])
+   [gen9ou] greattusk[protosynthesis/none] rapidspin -> ogerponwellspring[waterabsorb/wellspringmask]: engine max 31 vs calc max 98 (sim saw [])
+  MCTS throughput: 456,000 iterations/s single thread (mean of 12 positions, 250 ms each)
+== G2 [source build, gen9 + terastallization] poke-engine max-roll damage vs @smogon/calc max roll (calc agreed with the simulator on 99.3% of hits in G1) ==
+  gen9ou    cases  180 | state/calc failed   0 | within 1 HP  145 (80.6%) | within 2%   5 | off by more  30 (16.7%) | simulator hit exceeded engine max in 12/83
+  natdexag  cases  174 | state/calc failed   0 | within 1 HP  164 (94.3%) | within 2%   6 | off by more   4 (2.3%) | simulator hit exceeded engine max in 0/79
+  randbats  cases  686 | state/calc failed   0 | within 1 HP  639 (93.1%) | within 2%  28 | off by more  19 (2.8%) | simulator hit exceeded engine max in 2/325
+  direction of larger disagreements: {'engine lower': 40, 'engine higher': 13}
+   [gen9ou] greattusk[protosynthesis/none] headlongrush -> ragingbolt[protosynthesis/none]: engine max 504 vs calc max 654 (sim saw [])
+   [gen9ou] greattusk[protosynthesis/none] icespinner -> ragingbolt[protosynthesis/none]: engine max 226 vs calc max 292 (sim saw [])
+   [gen9ou] greattusk[protosynthesis/none] rapidspin -> ragingbolt[protosynthesis/none]: engine max 71 vs calc max 92 (sim saw [])
+   [gen9ou] ragingbolt[protosynthesis/none] dracometeor -> greattusk[protosynthesis/none]: engine max 475 vs calc max 616 (sim saw [])
+   [gen9ou] greattusk[protosynthesis/none] headlongrush -> ironvaliant[quarkdrive/choicescarf]: engine max 255 vs calc max 330 (sim saw [])
+   [gen9ou] greattusk[protosynthesis/none] icespinner -> ironvaliant[quarkdrive/choicescarf]: engine max 114 vs calc max 147 (sim saw [])
+   [gen9ou] greattusk[protosynthesis/none] rapidspin -> ironvaliant[quarkdrive/choicescarf]: engine max 72 vs calc max 93 (sim saw [])
+   [gen9ou] greattusk[protosynthesis/none] icespinner -> corviknight[pressure/leftovers]: engine max 78 vs calc max 101 (sim saw [87, 86, 85])
+   [gen9ou] greattusk[protosynthesis/none] rapidspin -> corviknight[pressure/leftovers]: engine max 24 vs calc max 32 (sim saw [27, 32, 31])
+   [gen9ou] greattusk[protosynthesis/none] headlongrush -> ogerponwellspring[waterabsorb/wellspringmask]: engine max 134 vs calc max 174 (sim saw [])
+   [gen9ou] greattusk[protosynthesis/none] icespinner -> ogerponwellspring[waterabsorb/wellspringmask]: engine max 120 vs calc max 155 (sim saw [])
+   [gen9ou] greattusk[protosynthesis/none] rapidspin -> ogerponwellspring[waterabsorb/wellspringmask]: engine max 75 vs calc max 98 (sim saw [])
+   [gen9ou] greattusk[protosynthesis/none] headlongrush -> garganacl[purifyingsalt/leftovers]: engine max 372 vs calc max 482 (sim saw [])
+   [gen9ou] greattusk[protosynthesis/none] icespinner -> garganacl[purifyingsalt/leftovers]: engine max 83 vs calc max 108 (sim saw [93, 92, 91])
+  MCTS throughput: 414,000 iterations/s single thread (mean of 12 positions, 250 ms each)

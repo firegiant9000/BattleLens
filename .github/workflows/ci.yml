@@ -32,3 +32,5 @@ jobs:
         run: npm run typecheck
       - name: Tests (smoke tier)
         run: npm test
+      - name: Preserved experiments match their manifest
+        run: npm run verify:preserved

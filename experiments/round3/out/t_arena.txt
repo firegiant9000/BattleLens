@@ -1,0 +1,7 @@
+== T3a: serial == 600 games in 22.3 s = 26.9 games/s, 741 decision points/s (scripted max-damage players with calculator calls; mean 27.5 decision points and 18.5 turns per game)
+== T3b: 2 processes (machine has 2 cores) == 16.3 s = 36.8 games/s, speed-up 1.37x; every game identical to the serial run (log hash and winner): true
+== T3c: storage per game == full omniscient log 8.0 KB raw, 1.58 KB gzipped; compact record (format, seed, teams, choices) 0.79 KB gzipped
+   => 1 million games: 1.6 GB as gzipped logs, 0.81 GB as compact records
+   choice errors recorded: 0 in 16506 decision points; unfinished games: 0
+== T3d: replay from compact record == 200/200 games reproduce the identical log; 20.1 ms per game to regenerate
+== T3e: paired match, switch-aware heuristic vs max-damage == heuristic won 206/400 (51.5%, Wilson 95% [46.6, 56.4]); pairs: heuristic both 14, max-damage both 8, split 178; choice errors 0

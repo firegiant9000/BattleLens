@@ -1,0 +1,2 @@
+search_hp_om chose a voluntary switch on 3155/9079 move decisions (34.8%)
+search_hp_om vs maxdmg: search_hp_om won 198/300 (66.0%); pairs: search_hp_om won both 60, maxdmg won both 12, split 78
