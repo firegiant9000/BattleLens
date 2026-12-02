@@ -216,7 +216,8 @@ describe('S0-08: every listed action is accepted and every other choice is refus
   });
 
   // Pins the seeds and the order of the random draws, with a sample size that does not depend on the tier.
-  it('is reproducible: Random Battle game 0 always gives these counts', () => {
+  // Two walks are about 3,000 tries, which is over Vitest's default limit of five seconds on a CI runner.
+  it('is reproducible: Random Battle game 0 always gives these counts', { timeout: 120_000 }, () => {
     const counts = (): unknown => {
       const tally = newTally();
       walk(RANDOM, randomTeams(0), 0, 3, tally);
