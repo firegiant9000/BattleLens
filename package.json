@@ -13,7 +13,8 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
-    "verify:preserved": "node scripts/verify-preserved.mjs"
+    "verify:preserved": "node scripts/verify-preserved.mjs",
+    "docs:formats": "node --import tsx scripts/write-format-support.mjs"
   },
   "devDependencies": {
     "@types/node": "22.20.7",
