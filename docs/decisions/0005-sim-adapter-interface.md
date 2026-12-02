@@ -79,4 +79,5 @@ fixture teams and the ported tests live, and how the two test tiers are selected
 - When this record was written, an omniscient `legalActions` did not resolve `maybeDisabled` (a move
   disabled by a hidden source, such as Imprison). S0-08 showed that it must, and it now does: see
   decision 0007.
-- The nightly workflow that runs `npm run test:slow` is not added by this task.
+- The nightly workflow that runs `npm run test:slow` is not added by this task. It was added later,
+  as `.github/workflows/nightly.yml`.

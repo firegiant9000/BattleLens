@@ -1,0 +1,40 @@
+name: Nightly
+
+# The full tier, `npm run test:slow`: the same tests as `npm test`, at the round-2 sample sizes.
+# GitHub runs a schedule only from the default branch, so this starts once the file is on `main`.
+# It also runs when this file changes, so that a change to it is tested on the branch that makes it.
+on:
+  schedule:
+    - cron: '17 7 * * *'
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/nightly.yml
+
+permissions:
+  contents: read
+
+jobs:
+  full-tier:
+    name: Full tier, Node 22 on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Show tool versions
+        run: node --version && npm --version
+        shell: bash
+      - name: Install from the lockfile
+        run: npm ci
+      - name: Lockfile unchanged by install
+        run: git diff --exit-code package-lock.json
+      - name: Tests (full tier)
+        run: npm run test:slow
