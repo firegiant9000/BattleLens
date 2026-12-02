@@ -37,8 +37,10 @@ fixture teams and the ported tests live, and how the two test tiers are selected
    `SimulatorError` before anything is submitted. The check for a waiting side is needed: the
    simulator runs the turn as soon as the last required choice arrives, so an action submitted for a
    waiting p2 would be accepted as p2's choice at the next decision point. `IllegalChoiceError`
-   therefore always means that the simulator weighed a choice from a side that had to act and refused
-   it, and it carries the simulator's reason. After a refusal the battle is as the simulator left it
+   therefore always means that the simulator weighed a choice from a side that had to act and did not
+   take it as asked. Either it refused the choice, and the error carries the simulator's reason when it
+   gave one, or it accepted the choice without the modifier it was given, which `step` reports
+   before the turn runs (added by decision 0007). After a refusal the battle is as the simulator left it
    (the other side's accepted choice may still be recorded), so a caller that wants to go on restores
    a snapshot. Undoing the accepted choice was not attempted, because the simulator forbids undo in
    some positions. A wrong argument type (a parsed object given to `restore`, an unknown view) is a
@@ -46,7 +48,9 @@ fixture teams and the ported tests live, and how the two test tiers are selected
 5. **`legalActions` and the view.** Actions are listed in round 2's order: each move followed by its
    Mega and Tera variants, then Z-Moves, then switches. With `view: 'omniscient'` a `maybeTrapped`
    request is resolved from the Pokémon's real `trapped` state. With `view: 'player'` only the request
-   is read, and the switches of a `maybeTrapped` request carry `possiblyIllegal: true`. The result
+   is read, and the switches of a `maybeTrapped` request carry `possiblyIllegal: true`. In a
+   `maybeDisabled` request the moves that the request shows as usable carry the flag, Z-Moves
+   excepted (added by decision 0007). The result
    type is `LegalAction`, an `Action` with that optional flag, so it can be passed to `step` as is.
    A request that offers Ultra Burst, Dynamax or the X/Y Mega choices throws `SimulatorError`, because
    `Action` cannot express them yet and leaving them out would make the list silently incomplete.
@@ -72,6 +76,7 @@ fixture teams and the ported tests live, and how the two test tiers are selected
   formats, with the same average turn counts as `out_a.txt` (74.6, 77.8, 72.8, 55.9), measured on
   Windows. The averages are printed, not asserted; one playout's exact record is asserted in both
   tiers, which pins the seeds and the order of the random draws.
-- An omniscient `legalActions` does not yet resolve `maybeDisabled` (a move disabled by a hidden
-  source, such as Imprison). S0-08 tests acceptance and rejection and decides whether it must.
+- When this record was written, an omniscient `legalActions` did not resolve `maybeDisabled` (a move
+  disabled by a hidden source, such as Imprison). S0-08 showed that it must, and it now does: see
+  decision 0007.
 - The nightly workflow that runs `npm run test:slow` is not added by this task.

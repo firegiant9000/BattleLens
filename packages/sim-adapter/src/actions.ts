@@ -5,8 +5,9 @@ import { unwrap } from './handle.js';
 import type { SimBattle } from './handle.js';
 
 /**
- * An action the side may choose. `possiblyIllegal` appears only with `view: 'player'`, on switches,
- * when the request says `maybeTrapped`: the player cannot know whether the simulator will accept them.
+ * An action the side may choose. `possiblyIllegal` appears only with `view: 'player'`: on switches
+ * when the request says `maybeTrapped`, and on moves (Z-Moves excepted) when it says `maybeDisabled`.
+ * The player cannot know whether the simulator will accept them.
  */
 export type LegalAction = Action & { readonly possiblyIllegal?: true };
 
@@ -35,9 +36,10 @@ function benchSwitches(team: readonly TeamEntry[], fainted: boolean): Action[] {
  * (each followed by its Mega and Tera variants), then Z-Moves, then switches. Empty when the side is
  * waiting or the battle has ended.
  *
- * With `view: 'omniscient'` a `maybeTrapped` request is resolved from the Pokémon's real state, so no
- * switch is listed that the simulator would refuse. A `maybeDisabled` request (a move disabled by a
- * hidden source) is not resolved yet. With `view: 'player'` only the request is read.
+ * With `view: 'omniscient'` a `maybeTrapped` or `maybeDisabled` request is resolved from the Pokémon's
+ * real state, so nothing is listed that the simulator would refuse: no switch for a trapped Pokémon,
+ * and no move that a hidden effect (Imprison) disables. With `view: 'player'` only the request is
+ * read, and what the simulator may refuse carries `possiblyIllegal`.
  */
 export function legalActions(battle: SimBattle, side: SideId, view: View): LegalAction[] {
   if (!VIEWS.includes(view)) throw new TypeError(`unknown view ${JSON.stringify(view)}`);
@@ -60,18 +62,35 @@ export function legalActions(battle: SimBattle, side: SideId, view: View): Legal
     }
   }
 
+  // With `maybeDisabled` the request lists a move as usable although a hidden effect disables it.
+  const hidden = new Set<string>();
+  if (view === 'omniscient' && active.maybeDisabled) {
+    for (const slot of simSide.active[0]?.moveSlots ?? []) {
+      if (slot.disabled === 'hidden') hidden.add(slot.id);
+    }
+  }
+  const usable = active.moves.map((move) => !move.disabled && !hidden.has(move.id));
+  const unsure: { possiblyIllegal?: true } = view === 'player' && active.maybeDisabled ? { possiblyIllegal: true } : {};
+
   const actions: LegalAction[] = [];
-  active.moves.forEach((move, index) => {
-    if (move.disabled) return;
-    const slot = index + 1;
-    actions.push({ kind: 'move', slot });
-    if (active.canMegaEvo) actions.push({ kind: 'move', slot, modifier: 'mega' });
-    if (active.canTerastallize) actions.push({ kind: 'move', slot, modifier: 'terastallize' });
-  });
-  if (Array.isArray(active.canZMove)) {
-    active.canZMove.forEach((zMove: unknown, index: number) => {
-      if (zMove) actions.push({ kind: 'move', slot: index + 1, modifier: 'zmove' });
+  if (hidden.size > 0 && !usable.includes(true)) {
+    // No move is really usable, which the request does not show. The simulator then takes every listed
+    // move as Struggle, and would drop a modifier.
+    active.moves.forEach((_, index) => actions.push({ kind: 'move', slot: index + 1 }));
+  } else {
+    active.moves.forEach((_, index) => {
+      if (!usable[index]) return;
+      const slot = index + 1;
+      actions.push({ kind: 'move', slot, ...unsure });
+      if (active.canMegaEvo) actions.push({ kind: 'move', slot, modifier: 'mega', ...unsure });
+      if (active.canTerastallize) actions.push({ kind: 'move', slot, modifier: 'terastallize', ...unsure });
     });
+    // A Z-Move is not subject to a disabled base move, so it is listed from the request as it stands.
+    if (Array.isArray(active.canZMove)) {
+      active.canZMove.forEach((zMove: unknown, index: number) => {
+        if (zMove) actions.push({ kind: 'move', slot: index + 1, modifier: 'zmove' });
+      });
+    }
   }
 
   if (active.trapped) return actions;

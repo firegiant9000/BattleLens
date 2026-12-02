@@ -1,7 +1,7 @@
 import ps from 'pokemon-showdown';
-import type { Battle } from 'pokemon-showdown';
+import type { Battle, Side } from 'pokemon-showdown';
 import { IllegalChoiceError, SIDE_IDS, SimulatorError, actionToChoice } from '@battlelens/core';
-import type { Action, FormatId, Seed, SideId } from '@battlelens/core';
+import type { Action, FormatId, MoveModifier, Seed, SideId } from '@battlelens/core';
 import { pendingRequest } from './actions.js';
 import { requireFormat, simulate, toSimSeed, unwrap, wrap } from './handle.js';
 import type { SimBattle } from './handle.js';
@@ -56,13 +56,13 @@ export type StepActions = { readonly [S in SideId]?: Action };
 /**
  * Advances one decision point. Exactly the sides that have to act must be given an action. A missing
  * action, an action for a side that is waiting, and any action once the battle has ended throw
- * SimulatorError before anything is submitted. A choice the simulator refuses throws
- * IllegalChoiceError; the battle is then as the simulator left it, with the other side's accepted
- * choice possibly still recorded, so restore a snapshot to go on.
+ * SimulatorError before anything is submitted. A choice the simulator refuses, or accepts without the
+ * modifier it was given, throws IllegalChoiceError before the turn runs; the battle is then as the
+ * simulator left it, with an accepted choice possibly still recorded, so restore a snapshot to go on.
  */
 export function step(battle: SimBattle, actions: StepActions): void {
   const sim = unwrap(battle);
-  const choices: [SideId, string][] = [];
+  const choices: [SideId, Action, string][] = [];
   for (const side of SIDE_IDS) {
     const action = actions[side];
     const hasToAct = pendingRequest(sim.getSide(side)) !== null;
@@ -75,15 +75,42 @@ export function step(battle: SimBattle, actions: StepActions): void {
     if (!action && hasToAct) {
       throw new SimulatorError(`${side} has to act but was given no action; nothing was submitted`);
     }
-    if (action) choices.push([side, actionToChoice(action)]);
+    if (action) choices.push([side, action, actionToChoice(action)]);
   }
   if (choices.length === 0) throw new SimulatorError('step was given no action, and no side has to act');
-  for (const [side, choice] of choices) {
-    const accepted = simulate(`${side} choosing "${choice}"`, () => sim.choose(side, choice));
-    if (!accepted) {
-      throw new IllegalChoiceError(side, choice, sim.getSide(side).choice.error || 'the simulator gave no reason');
-    }
+  for (const [side, action, choice] of choices) {
+    const simSide = sim.getSide(side);
+    // The steps of the simulator's own Battle.choose, taken one at a time, so that what the simulator
+    // recorded can be read before the last choice runs the turn.
+    simulate(`${side} choosing "${choice}"`, () => {
+      if (!simSide.choose(choice)) {
+        throw new IllegalChoiceError(side, choice, simSide.choice.error || 'the simulator gave no reason');
+      }
+      // Battle.choose refuses this as "Incomplete choice". One singles action always completes a choice.
+      if (!simSide.isChoiceDone()) throw new IllegalChoiceError(side, choice, 'the choice is incomplete');
+      const dropped = droppedModifier(simSide, action);
+      if (dropped) {
+        throw new IllegalChoiceError(
+          side,
+          choice,
+          `the simulator accepted the move but dropped "${dropped}", as it does when the move is forced`,
+        );
+      }
+      if (sim.allChoicesDone()) sim.commitChoices();
+    });
   }
+}
+
+/**
+ * The modifier of `action` when the simulator has just recorded the side's choice without it, else
+ * `null`. For a Pokémon whose move is forced (a locked move such as Outrage, or Struggle) the simulator
+ * accepts "move 1 terastallize" and records the plain move.
+ */
+function droppedModifier(side: Side, action: Action): MoveModifier | null {
+  if (action.kind !== 'move' || !action.modifier) return null;
+  const recorded = side.choice.actions.at(-1);
+  const kept = { mega: recorded?.mega, zmove: recorded?.zmove, terastallize: recorded?.terastallize }[action.modifier];
+  return kept ? null : action.modifier;
 }
 
 export interface BattleStatus {

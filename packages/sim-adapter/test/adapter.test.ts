@@ -238,6 +238,110 @@ describe('legalActions for Revival Blessing', () => {
   });
 });
 
+describe('legalActions when the request says maybeDisabled', () => {
+  // Imprison disables every move the target shares with its user. The target is not told which: its
+  // request lists the move as usable and only says maybeDisabled.
+  const mew = team(set('Mew', ['Ability: Synchronize'], ['Imprison', 'Seismic Toss']));
+  const slots = (actions: readonly Action[]): number[] => [
+    ...new Set(actions.flatMap((action) => (action.kind === 'move' ? [action.slot] : []))),
+  ];
+
+  function imprisoned(target: string): SimBattle {
+    const battle = started(mew, target);
+    step(battle, { p1: MOVE_1, p2: { kind: 'switch', slot: 2 } }); // Imprison; the target comes in
+    expect(JSON.parse(requestOf(battle, 'p2') ?? '{}')).toMatchObject({ active: [{ maybeDisabled: true }] });
+    return battle;
+  }
+
+  it('omniscient view: the move a hidden Imprison disables is not offered, and the simulator refuses it', () => {
+    const battle = imprisoned(team(MAGIKARP, BLISSEY));
+    expect(slots(legalActions(battle, 'p2', 'omniscient'))).toEqual([2]);
+    let thrown: unknown;
+    try {
+      step(battle, { p1: MOVE_2, p2: MOVE_1 });
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(IllegalChoiceError);
+    expect(thrown).toMatchObject({ side: 'p2', choice: 'move 1' });
+    expect((thrown as IllegalChoiceError).reason).toMatch(/disabled/);
+  });
+
+  it('omniscient view: the other move is accepted', () => {
+    const battle = imprisoned(team(MAGIKARP, BLISSEY));
+    step(battle, { p1: MOVE_2, p2: MOVE_2 });
+    expect(logOf(battle)).toContain('|move|p2a: Blissey|Soft-Boiled|p2a: Blissey');
+  });
+
+  it('player view: every move is offered and reported as possibly illegal, and no switch is', () => {
+    const battle = imprisoned(team(MAGIKARP, BLISSEY));
+    const actions = legalActions(battle, 'p2', 'player');
+    expect(slots(actions)).toEqual([1, 2]);
+    expect(actions.filter((a) => a.kind === 'move').every((a) => a.possiblyIllegal === true)).toBe(true);
+    expect(actions.filter((a) => a.kind === 'switch')).toEqual([{ kind: 'switch', slot: 2 }]);
+  });
+
+  it('omniscient view: when Imprison leaves no usable move, each listed move is offered without a modifier and becomes Struggle', () => {
+    const onlyTheSharedMove = set('Blissey', ['Ability: Natural Cure', 'Tera Type: Water'], ['Seismic Toss']);
+    const battle = imprisoned(team(MAGIKARP, onlyTheSharedMove));
+    // The request offers Tera, because the player is not told that the move is disabled.
+    expect(legalActions(battle, 'p2', 'player')).toContainEqual({
+      kind: 'move',
+      slot: 1,
+      modifier: 'terastallize',
+      possiblyIllegal: true,
+    });
+    expect(legalActions(battle, 'p2', 'omniscient').filter((a) => a.kind === 'move')).toEqual([MOVE_1]);
+    step(battle, { p1: MOVE_2, p2: MOVE_1 });
+    expect(logOf(battle).some((line) => line.startsWith('|move|p2a: Blissey|Struggle|'))).toBe(true);
+  });
+});
+
+describe('step when the simulator would accept a choice and drop its modifier', () => {
+  // A Pokémon locked into Outrage must repeat it. The simulator takes "move 1 terastallize" from it as
+  // plain Outrage, without Terastallizing and without an error.
+  // The locked Pokémon is p2's, whose choice is the last to arrive: accepted, it would run the turn.
+  const skarmory = team(set('Skarmory', ['Ability: Keen Eye'], ['Roost']));
+  const dragonite = team(set('Dragonite', ['Ability: Inner Focus', 'Tera Type: Dragon'], ['Outrage', 'Roost']));
+
+  function lockedIntoOutrage(): SimBattle {
+    const battle = started(skarmory, dragonite);
+    step(battle, { p1: MOVE_1, p2: MOVE_1 }); // Roost; Outrage, which Skarmory resists
+    expect(legalActions(battle, 'p2', 'omniscient')).toEqual([MOVE_1]);
+    return battle;
+  }
+
+  it.each(['terastallize', 'mega'] as const)('refuses "move 1 %s" for a forced move and does not run the turn', (modifier) => {
+    const battle = lockedIntoOutrage();
+    let thrown: unknown;
+    try {
+      step(battle, { p1: MOVE_1, p2: { kind: 'move', slot: 1, modifier } });
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(IllegalChoiceError);
+    const illegal = thrown as IllegalChoiceError;
+    expect(illegal.side).toBe('p2');
+    expect(illegal.choice).toBe(`move 1 ${modifier}`);
+    expect(illegal.reason).toContain(`dropped "${modifier}"`);
+    expect(statusOf(battle).turn).toBe(2);
+    expect(truthOf(battle).sides.p2.active?.terastallized).toBeNull();
+  });
+
+  it('still accepts the forced move without a modifier', () => {
+    const battle = lockedIntoOutrage();
+    step(battle, { p1: MOVE_1, p2: MOVE_1 });
+    expect(statusOf(battle).turn).toBe(3);
+    expect(logOf(battle).filter((line) => line.startsWith('|move|p2a: Dragonite|Outrage|'))).toHaveLength(2);
+  });
+
+  it('still Terastallizes when the simulator honours the modifier', () => {
+    const battle = started(skarmory, dragonite);
+    step(battle, { p1: MOVE_1, p2: { kind: 'move', slot: 2, modifier: 'terastallize' } });
+    expect(truthOf(battle).sides.p2.active?.terastallized).toBe('Dragon');
+  });
+});
+
 describe('step', () => {
   it('throws IllegalChoiceError with the side, the choice and the simulator reason', () => {
     const battle = started(STRONG, WEAK_THREE);
