@@ -1,0 +1,60 @@
+Landorus-Therian @ Rocky Helmet
+Ability: Intimidate
+Tera Type: Water
+EVs: 252 HP / 164 Def / 92 Spe
+Impish Nature
+- Stealth Rock
+- Earthquake
+- U-turn
+- Taunt
+
+Raging Bolt @ Booster Energy
+Ability: Protosynthesis
+Tera Type: Fairy
+EVs: 252 HP / 252 SpA / 4 SpD
+Modest Nature
+IVs: 20 Atk
+- Thunderclap
+- Draco Meteor
+- Calm Mind
+- Thunderbolt
+
+Iron Valiant @ Choice Scarf
+Ability: Quark Drive
+Tera Type: Fairy
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Close Combat
+- Spirit Break
+- Knock Off
+- Encore
+
+Corviknight @ Leftovers
+Ability: Pressure
+Tera Type: Dragon
+EVs: 252 HP / 168 Def / 88 SpD
+Impish Nature
+- Brave Bird
+- Roost
+- Defog
+- U-turn
+
+Ogerpon-Wellspring @ Wellspring Mask
+Ability: Water Absorb
+Tera Type: Water
+EVs: 252 Atk / 4 Def / 252 Spe
+Jolly Nature
+- Ivy Cudgel
+- Horn Leech
+- Swords Dance
+- Substitute
+
+Garganacl @ Leftovers
+Ability: Purifying Salt
+Tera Type: Ghost
+EVs: 252 HP / 4 Def / 252 SpD
+Careful Nature
+- Salt Cure
+- Recover
+- Protect
+- Earthquake

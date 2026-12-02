@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { SIDE_IDS, actionToChoice, opponentOf, toFormatId, toSeed } from '../src/index.js';
-import type { Action, FormatId, Seed } from '../src/index.js';
+import { SIDE_IDS, VIEWS, actionToChoice, opponentOf, toFormatId, toSeed } from '../src/index.js';
+import type { Action, FormatId, Seed, View } from '../src/index.js';
+
+describe('view', () => {
+  it('lists the two views, ground truth first', () => {
+    const views: readonly View[] = VIEWS;
+    expect(views).toEqual(['omniscient', 'player']);
+  });
+});
 
 describe('format id', () => {
   it('accepts a simulator format id unchanged', () => {

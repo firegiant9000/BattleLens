@@ -22,6 +22,14 @@ export function opponentOf(side: SideId): SideId {
   return side === 'p1' ? 'p2' : 'p1';
 }
 
+/**
+ * How much the caller of a function may know. `omniscient` is ground truth, for tests and benchmarks.
+ * `player` is only what one side has been told, for example in its request.
+ */
+export type View = 'omniscient' | 'player';
+
+export const VIEWS: readonly View[] = ['omniscient', 'player'];
+
 /** The simulator's four-number seed. Each number is a 16-bit unsigned integer. */
 export type Seed = readonly [number, number, number, number];
 

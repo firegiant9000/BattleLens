@@ -4,7 +4,9 @@
   "private": true,
   "description": "The only package that imports pokemon-showdown.",
   "type": "module",
+  "exports": "./src/index.ts",
   "dependencies": {
+    "@battlelens/core": "0.0.0",
     "pokemon-showdown": "0.11.11"
   }
 }

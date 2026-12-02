@@ -13,6 +13,7 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
+    "test:slow": "vitest run --config vitest.slow.config.ts",
     "verify:preserved": "node scripts/verify-preserved.mjs",
     "docs:formats": "node --import tsx scripts/write-format-support.mjs"
   },
