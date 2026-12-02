@@ -1,5 +1,6 @@
 import type { FormatId, SideId } from '@battlelens/core';
 import { create, legalActions, statusOf, step } from '@battlelens/sim-adapter';
+import type { SimBattle, StepActions } from '@battlelens/sim-adapter';
 import { mulberry32, seed4 } from './random.js';
 
 export interface PlayoutOptions {
@@ -26,6 +27,20 @@ export interface PlayoutResult {
 }
 
 /**
+ * One uniformly random legal action for each side that has to act, with ground truth
+ * (`view: 'omniscient'`). p1 draws first and a side that is waiting draws nothing, which is the draw
+ * order of the round-2 experiments. Throws when neither side can act.
+ */
+export function randomActions(battle: SimBattle, random: () => number): StepActions {
+  const p1 = legalActions(battle, 'p1', 'omniscient');
+  const p2 = legalActions(battle, 'p2', 'omniscient');
+  if (p1.length === 0 && p2.length === 0) throw new Error('neither side can act');
+  const a1 = p1.length > 0 ? p1[Math.floor(random() * p1.length)] : undefined;
+  const a2 = p2.length > 0 ? p2[Math.floor(random() * p2.length)] : undefined;
+  return { ...(a1 && { p1: a1 }), ...(a2 && { p2: a2 }) };
+}
+
+/**
  * Plays one game in which both sides pick uniformly among their legal actions, with ground truth
  * (`view: 'omniscient'`). Same seeds and same draw order as round 2's Experiment A playout.
  */
@@ -39,13 +54,7 @@ export function randomPlayout(options: PlayoutOptions): PlayoutResult {
     let decisions = 0;
     let status = statusOf(battle);
     while (!status.ended && status.turn < maxTurns) {
-      const p1 = legalActions(battle, 'p1', 'omniscient');
-      const p2 = legalActions(battle, 'p2', 'omniscient');
-      if (p1.length === 0 && p2.length === 0) throw new Error('neither side can act but the battle has not ended');
-      // p1 draws first, and a side that is waiting draws nothing.
-      const a1 = p1.length > 0 ? p1[Math.floor(random() * p1.length)] : undefined;
-      const a2 = p2.length > 0 ? p2[Math.floor(random() * p2.length)] : undefined;
-      step(battle, { ...(a1 && { p1: a1 }), ...(a2 && { p2: a2 }) });
+      step(battle, randomActions(battle, random));
       decisions++;
       status = statusOf(battle);
       record = { ended: status.ended, turns: status.turn, decisions, winner: status.winner };

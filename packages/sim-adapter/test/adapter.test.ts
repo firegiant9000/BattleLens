@@ -10,11 +10,13 @@ import {
   leadWith,
   legalActions,
   logOf,
+  requestOf,
   restore,
   snapshot,
   statusOf,
   step,
   teamSize,
+  truthOf,
   validateTeam,
 } from '../src/index.js';
 import type { SimBattle } from '../src/index.js';
@@ -318,6 +320,120 @@ describe('logOf', () => {
     expect(before.length).toBeGreaterThan(0);
     logOf(battle).push('|tampered');
     expect(logOf(battle)).toEqual(before);
+  });
+});
+
+describe('truthOf', () => {
+  it('has no active Pokémon, no weather and no conditions during team preview', () => {
+    const battle = create({ format: AG, seed: SEED, teams: { p1: STRONG, p2: WEAK_THREE } });
+    const empty = { active: null, conditions: {}, slotConditions: {} };
+    expect(truthOf(battle)).toEqual({ weather: null, sides: { p1: empty, p2: empty } });
+  });
+
+  it("reports the active Pokémon's forme, item, Tera state and the PP left on each move", () => {
+    const battle = started(STRONG, team(BLISSEY));
+    step(battle, { p1: MOVE_2, p2: MOVE_2 }); // Quick Attack; Soft-Boiled
+    expect(truthOf(battle).sides.p1.active).toEqual({
+      species: 'Pikachu',
+      item: '',
+      terastallized: null,
+      moves: [
+        { id: 'thunderbolt', pp: 24, maxPp: 24 },
+        { id: 'quickattack', pp: 47, maxPp: 48 },
+      ],
+      volatiles: {},
+    });
+  });
+
+  it('reports a choice lock as a volatile tied to the locked move', () => {
+    const scarfed = set('Pikachu @ Choice Scarf', ['Ability: Static'], ['Quick Attack', 'Thunderbolt']);
+    const battle = started(team(scarfed), team(BLISSEY));
+    step(battle, { p1: MOVE_1, p2: MOVE_2 });
+    expect(truthOf(battle).sides.p1.active).toMatchObject({
+      item: 'choicescarf',
+      volatiles: { choicelock: { move: 'quickattack' } },
+    });
+  });
+
+  it('reports the weather and a screen, each with the turns it has left', () => {
+    const ninetales = set('Ninetales-Alola @ Light Clay', ['Ability: Snow Warning'], ['Aurora Veil']);
+    const battle = started(team(ninetales), team(BLISSEY));
+    expect(truthOf(battle).weather).toEqual({ id: 'snowscape', duration: 5 });
+    step(battle, { p1: MOVE_1, p2: MOVE_2 });
+    const truth = truthOf(battle);
+    expect(truth.weather).toEqual({ id: 'snowscape', duration: 4 });
+    // Eight turns with Light Clay, less the turn that has just ended.
+    expect(truth.sides.p1.conditions).toEqual({ auroraveil: { duration: 7 } });
+    expect(truth.sides.p2.conditions).toEqual({});
+  });
+
+  it('reports the Tera type, the HP of a Substitute and the Protect counter', () => {
+    const blissey = set('Blissey', ['Ability: Natural Cure', 'Tera Type: Water'], ['Substitute', 'Protect']);
+    const battle = started(team(blissey), team(MAGIKARP));
+    step(battle, { p1: { kind: 'move', slot: 1, modifier: 'terastallize' }, p2: MOVE_1 });
+    const afterSubstitute = truthOf(battle).sides.p1.active;
+    expect(afterSubstitute?.terastallized).toBe('Water');
+    // A quarter of Blissey's 651 HP, rounded down.
+    expect(afterSubstitute?.volatiles).toEqual({ substitute: { hp: 162 } });
+    step(battle, { p1: MOVE_2, p2: MOVE_1 });
+    expect(truthOf(battle).sides.p1.active?.volatiles).toEqual({
+      substitute: { hp: 162 },
+      stall: { counter: 3, duration: 1 },
+    });
+  });
+
+  it('reports the forme a Pokémon has changed into', () => {
+    const charizard = set('Charizard @ Charizardite Y', ['Ability: Blaze'], ['Roost']);
+    const battle = started(team(charizard), team(MAGIKARP));
+    expect(truthOf(battle).sides.p1.active?.species).toBe('Charizard');
+    step(battle, { p1: { kind: 'move', slot: 1, modifier: 'mega' }, p2: MOVE_1 });
+    expect(truthOf(battle).sides.p1.active).toMatchObject({ species: 'Charizard-Mega-Y', item: 'charizarditey' });
+  });
+
+  it('reports a delayed move on the slot it will hit, with the turn it is due', () => {
+    const slowking = set('Slowking', ['Ability: Regenerator'], ['Future Sight']);
+    const battle = started(team(slowking), team(BLISSEY));
+    step(battle, { p1: MOVE_1, p2: MOVE_2 });
+    const truth = truthOf(battle);
+    expect(truth.sides.p2.slotConditions).toEqual({ futuremove: { move: 'futuresight', endingTurn: 2 } });
+    expect(truth.sides.p1.slotConditions).toEqual({});
+  });
+
+  it('reads the battle without changing it', () => {
+    const battle = started(STRONG, team(BLISSEY));
+    const before = snapshot(battle);
+    truthOf(battle);
+    requestOf(battle, 'p1');
+    expect(snapshot(battle)).toBe(before);
+  });
+});
+
+describe('requestOf', () => {
+  const parsed = (text: string | null): unknown => (text === null ? null : JSON.parse(text));
+
+  it("gives a side's request as the JSON text the simulator sends: team preview, then moves", () => {
+    const battle = create({ format: AG, seed: SEED, teams: { p1: STRONG, p2: WEAK_THREE } });
+    expect(parsed(requestOf(battle, 'p1'))).toMatchObject({ teamPreview: true, side: { id: 'p1' } });
+    step(battle, { p1: DEFAULT, p2: DEFAULT });
+    expect(parsed(requestOf(battle, 'p2'))).toMatchObject({
+      active: [{ moves: [{ id: 'splash' }] }],
+      side: { id: 'p2', pokemon: [{ ident: 'p2: Magikarp' }, { ident: 'p2: Feebas' }, { ident: 'p2: Caterpie' }] },
+    });
+  });
+
+  it('gives the forced switch to the side that must switch and the wait request to the other', () => {
+    const battle = started(STRONG, WEAK_THREE);
+    step(battle, { p1: MOVE_1, p2: MOVE_1 });
+    expect(parsed(requestOf(battle, 'p2'))).toMatchObject({ forceSwitch: [true], side: { id: 'p2' } });
+    expect(parsed(requestOf(battle, 'p1'))).toMatchObject({ wait: true, side: { id: 'p1' } });
+  });
+
+  it('is null once the battle has ended', () => {
+    const battle = started(STRONG, team(MAGIKARP));
+    step(battle, { p1: MOVE_1, p2: MOVE_1 });
+    expect(statusOf(battle).ended).toBe(true);
+    expect(requestOf(battle, 'p1')).toBeNull();
+    expect(requestOf(battle, 'p2')).toBeNull();
   });
 });
 

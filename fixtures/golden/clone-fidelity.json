@@ -1,0 +1,293 @@
+{
+  "about": [
+    "Golden values for the scripted clone-fidelity lines in packages/testkit/test/experiment-b.test.ts.",
+    "The script of each line (format, seed, teams, actions) is in that test. This file holds what the pinned simulator must show at each checkpoint, in the original battle and in every copy restored from a snapshot.",
+    "'at' is a path into { status, legal, truth }: status is statusOf, legal is each side's omniscient legal actions in choice syntax, truth is truthOf. 'equals' is the exact value at that path.",
+    "Source: the first three lines are round 2's B3 (experiments/round2/exp/b_state.js), with the values captured in experiments/round2/out_b.txt. The lines 'disable' and 'taunt' were added in Stage 0; their values were read once from pokemon-showdown 0.11.11 and checked against the rules of both moves.",
+    "Edit this file by hand, with a reason. No test writes it."
+  ],
+  "lines": {
+    "choice-lock-to-future-sight": {
+      "turn 1: Knock Off, Stealth Rock": [
+        {
+          "name": "Choice lock: only Knock Off is offered",
+          "at": "legal.p1",
+          "equals": ["move 3", "move 3 terastallize", "switch 2", "switch 3"]
+        },
+        {
+          "name": "Choice lock: the lock is tied to Knock Off",
+          "at": "truth.sides.p1.active.volatiles",
+          "equals": { "choicelock": { "move": "knockoff" } }
+        },
+        {
+          "name": "PP: Knock Off is at 31 of 32 after one use",
+          "at": "truth.sides.p1.active.moves.2",
+          "equals": { "id": "knockoff", "pp": 31, "maxPp": 32 }
+        },
+        {
+          "name": "Removed item: Blissey holds nothing after Knock Off",
+          "at": "truth.sides.p2.active.item",
+          "equals": ""
+        },
+        {
+          "name": "Entry hazard: Stealth Rock is on p1's side",
+          "at": "truth.sides.p1.conditions",
+          "equals": { "stealthrock": {} }
+        }
+      ],
+      "turn 3: Aurora Veil in snow, Protect twice": [
+        {
+          "name": "Weather: snow with 3 turns left",
+          "at": "truth.weather",
+          "equals": { "id": "snowscape", "duration": 3 }
+        },
+        {
+          "name": "Screen: Aurora Veil has 7 turns left (8 with Light Clay, less the turn that ended)",
+          "at": "truth.sides.p1.conditions",
+          "equals": { "stealthrock": {}, "auroraveil": { "duration": 7 } }
+        },
+        {
+          "name": "Protect counter: the stall counter is 3 after one successful Protect",
+          "at": "truth.sides.p2.active.volatiles",
+          "equals": { "stall": { "counter": 3, "duration": 1 } }
+        }
+      ],
+      "turn 4: Encore": [
+        {
+          "name": "Encore: Blissey is held to Protect for 2 more turns",
+          "at": "truth.sides.p2.active.volatiles.encore",
+          "equals": { "move": "protect", "duration": 2 }
+        },
+        {
+          "name": "Encore: exactly one move is offered",
+          "at": "legal.p2",
+          "equals": ["move 4", "move 4 terastallize", "switch 2", "switch 3"]
+        }
+      ],
+      "turn 5: Disable into Protect": [
+        {
+          "name": "Volatiles after Disable was blocked: Encore and the Protect counter, and no Disable",
+          "at": "truth.sides.p2.active.volatiles",
+          "equals": { "encore": { "move": "protect", "duration": 1 }, "stall": { "counter": 3, "duration": 1 } }
+        }
+      ],
+      "turn 7: Future Sight": [
+        {
+          "name": "Delayed move: Future Sight is pending on p2's slot, due on turn 8",
+          "at": "truth.sides.p2.slotConditions",
+          "equals": { "futuremove": { "move": "futuresight", "endingTurn": 8 } }
+        }
+      ]
+    },
+    "forced-switch": {
+      "Garganacl has fainted": [
+        {
+          "name": "Forced switch: p1 can only switch",
+          "at": "legal.p1",
+          "equals": ["switch 2", "switch 3"]
+        },
+        {
+          "name": "Forced switch: the opponent waits",
+          "at": "legal.p2",
+          "equals": []
+        },
+        {
+          "name": "Forced switch: the turn has not advanced",
+          "at": "status",
+          "equals": { "turn": 2, "ended": false, "winner": null }
+        }
+      ],
+      "Blissey has replaced it": [
+        {
+          "name": "The forced switch was accepted: Blissey is active",
+          "at": "truth.sides.p1.active.species",
+          "equals": "Blissey"
+        },
+        {
+          "name": "The battle is at the next move request, with the fainted Garganacl not offered",
+          "at": "legal.p1",
+          "equals": [
+            "move 1",
+            "move 1 terastallize",
+            "move 2",
+            "move 2 terastallize",
+            "move 3",
+            "move 3 terastallize",
+            "move 4",
+            "move 4 terastallize",
+            "switch 3"
+          ]
+        },
+        {
+          "name": "The next turn has started",
+          "at": "status.turn",
+          "equals": 3
+        }
+      ]
+    },
+    "substitute-and-tera": {
+      "Substitute with Tera": [
+        {
+          "name": "Substitute: it has 75 HP",
+          "at": "truth.sides.p1.active.volatiles.substitute",
+          "equals": { "hp": 75 }
+        },
+        {
+          "name": "Tera: the Tera type is Water, which is also the temporary type change",
+          "at": "truth.sides.p1.active.terastallized",
+          "equals": "Water"
+        },
+        {
+          "name": "Tera: it is no longer offered",
+          "at": "legal.p1",
+          "equals": ["move 1", "move 2", "move 3", "move 4", "switch 2", "switch 3", "switch 4", "switch 5", "switch 6"]
+        },
+        {
+          "name": "Forme change: Ogerpon-Wellspring-Tera",
+          "at": "truth.sides.p1.active.species",
+          "equals": "Ogerpon-Wellspring-Tera"
+        }
+      ]
+    },
+    "disable": {
+      "turn 2: Disable": [
+        {
+          "name": "Disable: Seismic Toss is disabled for 3 more turns",
+          "at": "truth.sides.p2.active.volatiles",
+          "equals": { "disable": { "move": "seismictoss", "duration": 3 } }
+        },
+        {
+          "name": "Disable: Seismic Toss is not offered",
+          "at": "legal.p2",
+          "equals": [
+            "move 1",
+            "move 1 terastallize",
+            "move 3",
+            "move 3 terastallize",
+            "move 4",
+            "move 4 terastallize",
+            "switch 2",
+            "switch 3"
+          ]
+        },
+        {
+          "name": "Disable: the Seismic Toss it stopped cost no PP (31 of 32 from turn 1)",
+          "at": "truth.sides.p2.active.moves.1",
+          "equals": { "id": "seismictoss", "pp": 31, "maxPp": 32 }
+        }
+      ],
+      "turn 4: Disable has one turn left": [
+        {
+          "name": "Disable: 1 turn left",
+          "at": "truth.sides.p2.active.volatiles",
+          "equals": { "disable": { "move": "seismictoss", "duration": 1 } }
+        },
+        {
+          "name": "Disable: Seismic Toss is still not offered",
+          "at": "legal.p2",
+          "equals": [
+            "move 1",
+            "move 1 terastallize",
+            "move 3",
+            "move 3 terastallize",
+            "move 4",
+            "move 4 terastallize",
+            "switch 2",
+            "switch 3"
+          ]
+        }
+      ],
+      "turn 5: Disable has ended": [
+        {
+          "name": "Disable: the volatile is gone",
+          "at": "truth.sides.p2.active.volatiles",
+          "equals": {}
+        },
+        {
+          "name": "Disable: Seismic Toss is offered again",
+          "at": "legal.p2",
+          "equals": [
+            "move 1",
+            "move 1 terastallize",
+            "move 2",
+            "move 2 terastallize",
+            "move 3",
+            "move 3 terastallize",
+            "move 4",
+            "move 4 terastallize",
+            "switch 2",
+            "switch 3"
+          ]
+        }
+      ],
+      "turn 6: Seismic Toss used again": [
+        {
+          "name": "Disable: Seismic Toss was used and is at 30 of 32",
+          "at": "truth.sides.p2.active.moves.1",
+          "equals": { "id": "seismictoss", "pp": 30, "maxPp": 32 }
+        }
+      ]
+    },
+    "taunt": {
+      "turn 1: Taunt": [
+        {
+          "name": "Taunt: 2 more turns",
+          "at": "truth.sides.p2.active.volatiles",
+          "equals": { "taunt": { "duration": 2 } }
+        },
+        {
+          "name": "Taunt: the status moves Chilly Reception and Thunder Wave are not offered",
+          "at": "legal.p2",
+          "equals": ["move 1", "move 1 terastallize", "move 2", "move 2 terastallize", "switch 2", "switch 3"]
+        },
+        {
+          "name": "Taunt: the Thunder Wave it stopped cost no PP",
+          "at": "truth.sides.p2.active.moves.3",
+          "equals": { "id": "thunderwave", "pp": 32, "maxPp": 32 }
+        }
+      ],
+      "turn 2: Taunt has one turn left": [
+        {
+          "name": "Taunt: 1 turn left",
+          "at": "truth.sides.p2.active.volatiles",
+          "equals": { "taunt": { "duration": 1 } }
+        },
+        {
+          "name": "Taunt: the status moves are still not offered",
+          "at": "legal.p2",
+          "equals": ["move 1", "move 1 terastallize", "move 2", "move 2 terastallize", "switch 2", "switch 3"]
+        }
+      ],
+      "turn 3: Taunt has ended": [
+        {
+          "name": "Taunt: the volatile is gone",
+          "at": "truth.sides.p2.active.volatiles",
+          "equals": {}
+        },
+        {
+          "name": "Taunt: all four moves are offered again",
+          "at": "legal.p2",
+          "equals": [
+            "move 1",
+            "move 1 terastallize",
+            "move 2",
+            "move 2 terastallize",
+            "move 3",
+            "move 3 terastallize",
+            "move 4",
+            "move 4 terastallize",
+            "switch 2",
+            "switch 3"
+          ]
+        }
+      ],
+      "turn 4: Thunder Wave used": [
+        {
+          "name": "Taunt: Thunder Wave was used and is at 30 of 32, because its target Corviknight has Pressure, which takes a second PP",
+          "at": "truth.sides.p2.active.moves.3",
+          "equals": { "id": "thunderwave", "pp": 30, "maxPp": 32 }
+        }
+      ]
+    }
+  }
+}

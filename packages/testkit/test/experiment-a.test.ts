@@ -4,8 +4,18 @@
 import { describe, expect, it } from 'vitest';
 import { toFormatId, toSeed } from '@battlelens/core';
 import type { Action, FormatId, SideId } from '@battlelens/core';
-import { create, leadWith, legalActions, logOf, step, teamSize, validateTeam } from '@battlelens/sim-adapter';
-import { FIXTURE_TEAM_IDS, fixtureTeam, randomPlayout, randomTeam, tierSize } from '../src/index.js';
+import {
+  create,
+  importTeam,
+  leadWith,
+  legalActions,
+  logOf,
+  statusOf,
+  step,
+  teamSize,
+  validateTeam,
+} from '@battlelens/sim-adapter';
+import { FIXTURE_TEAM_IDS, fixtureTeam, randomActions, randomPlayout, randomTeam, tierSize } from '../src/index.js';
 import type { FixtureTeamId } from '../src/index.js';
 
 const OU = toFormatId('gen9ou');
@@ -166,6 +176,49 @@ describe('A4: seeded random playouts finish in every format', () => {
     expect(errors).toEqual([]);
     expect(unfinished).toEqual([]);
     console.log(`A4 ${format}: ${playouts}/${playouts} finished, average turns ${(turns / playouts).toFixed(1)}`);
+  });
+});
+
+describe('randomActions', () => {
+  /** Hands out the given numbers in order and fails the test if asked for more. */
+  function scripted(...numbers: number[]): () => number {
+    return () => {
+      const next = numbers.shift();
+      if (next === undefined) throw new Error('more random numbers were drawn than the test expected');
+      return next;
+    };
+  }
+
+  const blissey = importTeam('Blissey\nAbility: Natural Cure\n- Seismic Toss');
+  const weak = importTeam(
+    'Magikarp\nAbility: Swift Swim\nLevel: 1\n- Splash\n\nFeebas\nAbility: Swift Swim\nLevel: 1\n- Splash',
+  );
+
+  it('draws for p1 first and then for p2, each among its own legal actions', () => {
+    const battle = create({ format: ND_AG, seed: toSeed([1, 2, 3, 4]), teams: { p1: weak, p2: blissey } });
+    step(battle, { p1: DEFAULT, p2: DEFAULT });
+    const p1 = legalActions(battle, 'p1', 'omniscient');
+    const p2 = legalActions(battle, 'p2', 'omniscient');
+    expect(p1.length).toBeGreaterThan(1);
+    // 0.99 picks the last action of the side that draws first, 0 the first action of the other.
+    expect(randomActions(battle, scripted(0.99, 0))).toEqual({ p1: p1.at(-1), p2: p2[0] });
+  });
+
+  it('draws nothing for a side that is waiting', () => {
+    const battle = create({ format: ND_AG, seed: toSeed([1, 2, 3, 4]), teams: { p1: blissey, p2: weak } });
+    step(battle, { p1: DEFAULT, p2: DEFAULT });
+    step(battle, { p1: { kind: 'move', slot: 1 }, p2: { kind: 'move', slot: 1 } }); // Magikarp faints
+    expect(randomActions(battle, scripted(0))).toEqual({ p2: { kind: 'switch', slot: 2 } });
+  });
+
+  it('throws when neither side can act', () => {
+    const battle = create({ format: ND_AG, seed: toSeed([1, 2, 3, 4]), teams: { p1: blissey, p2: blissey } });
+    step(battle, { p1: DEFAULT, p2: DEFAULT });
+    for (let turn = 0; turn < 20 && !statusOf(battle).ended; turn++) {
+      step(battle, { p1: { kind: 'move', slot: 1 }, p2: { kind: 'move', slot: 1 } });
+    }
+    expect(statusOf(battle).ended).toBe(true);
+    expect(() => randomActions(battle, scripted())).toThrow(/neither side can act/);
   });
 });
 
