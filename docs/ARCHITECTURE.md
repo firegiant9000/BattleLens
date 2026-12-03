@@ -72,8 +72,10 @@ and exposes plain functions. It exports (from `packages/sim-adapter/src/index.ts
   it was added in Stage 1 so a refused side can be asked again (decision 0019). `step` is unchanged.
 - Reading a battle: `logOf` (the omniscient log), `playerLogOf` (the lines addressed to one side),
   `requestOf` (a side's own request), `truthOf` (ground truth: both teams, exact HP, effects).
-- Actions: `legalActions(battle, side, view)`, type `LegalAction` (defined in `core`, re-exported). Each move is listed plain and then with
-  the `mega`, `ultra` and `terastallize` variants the request offers, then Z-Moves, then switches. Dynamax and the X and Y Mega choices still throw (decision 0018).
+- Actions: `legalActions(battle, side, view)`, type `LegalAction` (defined in `core`,
+  re-exported). Each move is listed plain and then with the `mega`, `ultra` and `terastallize` variants
+  the request offers, then Z-Moves, then switches. Dynamax and the X and Y Mega choices still throw
+  (decision 0018).
 - Teams and data: `generateTeam`, `importTeam`, `leadWith`, `teamSize`, `validateTeam`,
   `fieldableSpecies`, `moveInfo`, `speciesInfo`.
 - Types: `CreateOptions`, `StepActions`, `BattleStatus`, `BattleTruth`, `SideTruth`, `PokemonTruth`,
@@ -120,7 +122,7 @@ here. It does not import `sim-adapter` (section 2 and `docs/INFORMATION_BOUNDARI
 Test and benchmark support. It is the one package that may import the three adapters, which is why it
 may hold ground truth. It exports:
 
-- Seeded randomness and sample sizes: `mulberry32`, `seed4`, `randomTeam`, `currentTier`, `tierSize`,
+- Seeded randomness and sample sizes: `mulberry32` (re-exported from `core`), `seed4`, `randomTeam`, `currentTier`, `tierSize`,
   type `Tier`.
 - Fixture teams: `FIXTURE_TEAM_IDS`, `fixtureTeam`, `loadFixtureTeams`.
 - Game drivers: `randomActions`, `randomPlayout` (random play for both sides) and `runTrackerGame`
