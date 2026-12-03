@@ -1,0 +1,291 @@
+# Architecture
+
+BattleLens is meant to become an analysis engine for Pokémon Showdown singles battles. Stage 0, which
+this document describes, built only a tested foundation: six packages, their tests, a throughput
+benchmark, a reproduction runner and a research sandbox. No analysis feature exists. Nothing here
+estimates a hidden team or recommends anything, and nothing chooses a move apart from the random and
+scripted drivers that tests and the benchmark need.
+
+Section 6 describes what Stage 1 is planned to add. None of it is built.
+
+## 1. What exists in Stage 0
+
+### Repository layout
+
+| Folder | What it holds |
+| --- | --- |
+| `packages/` | The six workspace packages (npm workspaces, source only; decision 0003). |
+| `fixtures/` | `teams/` (four handwritten fixture teams) and `golden/` (recorded expected values). |
+| `bench/` | The throughput benchmark (`bench/suites/throughput/`) and its tests (`bench/test/`). Each run writes one new dated folder, under `bench/results/` unless another results folder is named on the command line. |
+| `scripts/` | Node programs: `repro.mjs`, `repro-historical.mjs` with `historical-normalize.mjs`, `check-boundaries.mjs`, `verify-preserved.mjs`, `write-format-support.mjs`. Tests of the first four are in `scripts/test/`. |
+| `research/` | The research track. `research/ml/` holds one Python replication of a round-2 result. Isolated from everything else. |
+| `models/` | `registry.json`, an empty list. |
+| `experiments/` | Three rounds of earlier experiments, preserved exactly and read-only (decision 0002). |
+| `docs/` | This file, `INFORMATION_BOUNDARIES.md`, `REPRODUCING.md`, `EXPERIMENT_LOG.md`, `FORMAT_SUPPORT.md` (generated), `decisions/` (numbered records) and `upstream/` (two unfiled issue drafts). |
+| `.github/workflows/` | `ci.yml` and `nightly.yml`. |
+
+CI runs the Node checks on `windows-latest` and `ubuntu-latest` (Node 22). The Python replication is
+supported and tested on Linux only. Windows support is unverified until CI has shown the historical
+re-run there; `docs/REPRODUCING.md` has the state of each command.
+
+### `packages/core`
+
+Shared types, the error classes and the small helpers every other package uses. It imports no
+`@battlelens/*` package and no third-party package. It exports (from `packages/core/src/index.ts`):
+
+- Types: `FormatId`, `SideId`, `View`, `Seed`, `Action`, `MoveModifier`, `ResultManifest`,
+  `ResultManifestInput`, `AdapterErrorReason`.
+- Functions and constants: `toFormatId`, `toSeed`, `opponentOf`, `actionToChoice`, `SIDE_IDS`, `VIEWS`,
+  `buildResultManifest`.
+- Error classes: `AdapterError`, `IllegalChoiceError`, `SimulatorError` (section 3).
+
+Third-party imports: none.
+
+### `packages/formats`
+
+The registry of supported formats and its support levels. It exports `FORMATS`, `SUPPORT_LEVELS`,
+`LEVEL1_CRITERIA`, `getFormat`, `registryProblems`, `renderFormatSupport` and the types `FormatEntry`,
+`SupportLevel`, `SupportLevelInfo`, `Level1Criterion`, `Level1CriterionId` and `TeamSourceKind`.
+`docs/FORMAT_SUPPORT.md` is generated from `packages/formats/src/registry.ts`; read it for the level of
+each format. This document does not restate them.
+
+Third-party imports: none.
+
+### `packages/sim-adapter`
+
+The only package that talks to the Pokémon Showdown simulator. It wraps a battle in an opaque handle
+and exposes plain functions. It exports (from `packages/sim-adapter/src/index.ts`):
+
+- The handle: type `SimBattle`.
+- Battle control: `create`, `step`, `snapshot`, `restore`, `reseed`, `statusOf`.
+- Reading a battle: `logOf` (the omniscient log), `playerLogOf` (the lines addressed to one side),
+  `requestOf` (a side's own request), `truthOf` (ground truth: both teams, exact HP, effects).
+- Actions: `legalActions(battle, side, view)`, type `LegalAction`.
+- Teams and data: `generateTeam`, `importTeam`, `leadWith`, `teamSize`, `validateTeam`,
+  `fieldableSpecies`, `moveInfo`, `speciesInfo`.
+- Types: `CreateOptions`, `StepActions`, `BattleStatus`, `BattleTruth`, `SideTruth`, `PokemonTruth`,
+  `MoveTruth`, `EffectTruth`, `EffectsTruth`, `BoostTable`, `StatTable`, `BattleStats`, `BaseStats`,
+  `MoveInfo`, `SpeciesInfo`.
+
+Third-party imports: `pokemon-showdown`, and only here. The adapter's one import from inside that
+package is `pokemon-showdown/dist/sim/battle.js`, for the function that divides a log by recipient
+(decision 0009). Singles only.
+
+### `packages/calc-adapter`
+
+Damage rolls from `@smogon/calc`, for a position described in plain data. It exports `damageRolls`,
+`calcSpeciesName`, `supportsSpecies`, `normaliseDamage`, `COSMETIC_FORME_BASE` and the types
+`DamageQuery`, `DamageRolls`, `CalcPokemon`, `CalcSide`, `CalcField`, `CalcStats`, `CalcBoosts`,
+`CalcBattleStats`, `CalcEffect`, `CalcEffects` and `CalcMode`. A species or value the calculator
+cannot handle makes `damageRolls` throw an `AdapterError`; a failure is never turned into zero
+(section 3). Where the calculator itself answers 0 (Super Fang and Ruination, on the known-mismatch
+list), that 0 is passed on. Decision 0008 has the corrections the adapter applies to the calculator's
+input.
+
+Third-party imports: `@smogon/calc`, and only here. Generation 9 only.
+
+### `packages/tracker`
+
+A wrapper of the Showdown protocol client. It is fed protocol lines as strings and returns a plain-data
+view of what those lines have shown. It exports `createTracker`, `feed`, `viewOf` and the types
+`Tracker`, `TrackedBattle`, `TrackedSide`, `TrackedPokemon` and `TrackedBoosts`. No `@pkmn/*` object
+leaves the package. It has no side parameter: whose HP is exact is a property of the stream it was
+fed. `feed` throws `AdapterError('protocol-exception')` when the client throws, and for three inputs the
+client would drop silently: text that is not a protocol line, a line type the protocol library does
+not know, and a weather it has no name for. What the client does with a line of a known type is its
+own: a line naming a Pokémon the stream never showed is applied to the active one, and an HP text it
+cannot read changes nothing (`packages/tracker/src/tracker.ts`, decision 0009).
+
+Third-party imports: `@pkmn/*` (`@pkmn/client`, `@pkmn/data`, `@pkmn/dex`, `@pkmn/protocol`), and only
+here. It does not import `sim-adapter` (section 2 and `docs/INFORMATION_BOUNDARIES.md`).
+
+### `packages/testkit`
+
+Test and benchmark support. It is the one package that may import the three adapters, which is why it
+may hold ground truth. It exports:
+
+- Seeded randomness and sample sizes: `mulberry32`, `seed4`, `randomTeam`, `currentTier`, `tierSize`,
+  type `Tier`.
+- Fixture teams: `FIXTURE_TEAM_IDS`, `fixtureTeam`, `loadFixtureTeams`.
+- Game drivers: `randomActions`, `randomPlayout` (random play for both sides) and `runTrackerGame`
+  (random play with a tracker fed one side's stream and compared with truth).
+- The calculator differential: `runDifferential`, `differentialProblems`, `parseKnownMismatches`,
+  `totalCounters`.
+- The tracker's seven checks: `trackerMismatches`, `TRACKER_CHECKS`, `HAZARD_IDS`.
+- The record and option types of those drivers and checks.
+
+Third-party imports: none. Its dependencies are the other four `@battlelens/*` packages named above.
+No package's `src/` may import `testkit`: no row of the table in section 2 lists it. Tests, `bench/`
+and `scripts/` are not covered by that table.
+
+## 2. Import rules
+
+`scripts/check-boundaries.mjs` (`npm run check:boundaries`) reads every `.ts`, `.mts`, `.cts`, `.js`,
+`.mjs` and `.cjs` file under `packages/`, `bench/` and `scripts/`, and fails on a violation. It reads
+tokens from a small lexer of its own, so a violating line inside a string or a comment is not a
+finding. CI runs it on both operating systems, and `npm run repro` runs it as a step. Decision 0011
+has the reasons.
+
+**Third-party packages.** Each may be imported from one folder only. Subpaths and type-only imports
+count, and so do tests.
+
+| Third-party package | Only in |
+| --- | --- |
+| `pokemon-showdown` | `packages/sim-adapter/` |
+| `@smogon/calc` | `packages/calc-adapter/` |
+| `@pkmn/*` | `packages/tracker/` |
+
+**Packages importing packages.** In a package's files outside its `test/` folder, the `@battlelens/*`
+packages it may import are:
+
+| Package | May import |
+| --- | --- |
+| `core` | none |
+| `formats` | `core` |
+| `sim-adapter` | `core` |
+| `calc-adapter` | `core` |
+| `tracker` | `core` |
+| `testkit` | `core`, `sim-adapter`, `calc-adapter`, `tracker` |
+
+A package's own tests may import any of them. A package folder that has no row in the table is a
+finding (`UNKNOWN-PACKAGE`), so a new package needs a row in the same change. The table keeps ground
+truth out of `tracker` and keeps `testkit` out of everything else.
+
+**Other rules the script checks.**
+
+- A relative import does not leave its package folder, and no relative import leads into `research/`
+  or `experiments/`.
+- Nothing under `packages/` imports a Node network module (`http`, `https`, `http2`, `net`, `tls`,
+  `dgram`, `dns`) or uses `fetch`, `WebSocket`, `XMLHttpRequest` or `EventSource`, directly or through
+  `globalThis`, `window` or `self`.
+- An `import()` or `require()` whose argument is not one string literal is a finding.
+- No `catch` clause, and no function given to `.catch()`, has an empty or comment-only block.
+- A file the lexer cannot read to its end, and a symbolic link, are findings. The script does not
+  report success for something it did not check.
+
+**What the script does not check.**
+
+- That snapshots cross package boundaries as strings. The adapter's interface and its types see to
+  it (below).
+- That no wall-clock value appears in an assertion. Review.
+- Reads of `experiments/` that are not imports, such as a path given to `readFileSync`. Review.
+- Network use through a dependency, and submitting a choice to a real battle. Nothing in the
+  repository has a network client to do either with.
+- A `.catch()` that swallows an error without an empty block (`.catch(() => undefined)`, a named
+  function that does nothing, the second argument of `.then`). Review.
+- Anything in `bench/` and `scripts/` beyond the rules that apply to every scanned folder: the
+  package-to-package table applies to `packages/` only.
+- Known lexer limits: `globalThis['fetch']`, aliases of `fetch`, JSX, and escapes inside an import
+  specifier are not seen. A method that is itself named `fetch`, `import` or `require` is reported
+  like a call.
+
+**Snapshots cross package boundaries as strings.** `snapshot(battle)` returns the battle as a JSON
+string and `restore(text)` accepts a string only; a parsed object is refused with a `TypeError`. The
+reason is in the simulator. `Battle.toJSON()` returns the live `log` array, and `Battle.fromJSON()`
+given a parsed object adopts that array, so the source battle and every battle restored from the
+object would share one log. A string is parsed afresh each time and shares nothing (decision 0013).
+
+The battle handle (`SimBattle`) does leave the adapter: `create` and `restore` return it, and `testkit`
+and `bench/` hold one while they play a game. It is opaque in its type only. At run time it is the
+simulator's own object, so a cast would reach `toJSON` and `fromJSON`. What keeps the rule is the
+adapter's interface (the only functions that take a handle), the type, and the boundary check, which
+stops any other package from importing the simulator. A cast is left to review.
+
+## 3. Errors
+
+The rules, from section 7 of the specification and decision 0011:
+
+- Adapter functions throw typed errors and never return a substitute value. A damage query the
+  calculator cannot answer is an error, never zero damage. A choice the simulator refuses is an error,
+  never an ordinary outcome.
+- Test and benchmark game drivers return `{ record, errors }`. They record a failure and stop that
+  game; they never hide it. Tests assert that `errors` is empty (`runTrackerGame` is an example).
+- No empty or comment-only `catch` block. The boundary check flags them; the other ways of swallowing
+  an error are left to review (section 2).
+
+The types, in `packages/core/src/errors.ts`:
+
+| Type | Meaning |
+| --- | --- |
+| `IllegalChoiceError` | The simulator refused a choice, or accepted it without the modifier it was given. Carries `side`, `choice` and `reason`. |
+| `SimulatorError` | The simulator failed, or was asked for something it cannot do (an unknown format id, a team that unpacks to nothing, a missing action in `step`). |
+| `AdapterError` | An adapter could not answer. Carries a `reason`: `unsupported-species`, `calculator-exception` or `protocol-exception`. |
+
+A wrong argument type, such as a parsed object given to `restore`, is a plain `TypeError`.
+
+## 4. The two tracks
+
+BattleLens is organised as two tracks that share one core.
+
+- The **application track** is what a user's analysis will come from: analysis of a position, review
+  of a replayed battle. In Stage 0 it is the six packages and nothing more.
+- The **research track** is where search and learning are tried out.
+
+Research output does not reach a user-facing recommendation until it passes a promotion rule. **No
+promotion rule is defined yet.** In Stage 0, the principle means only this:
+
+- `research/` is isolated. Nothing under `packages/`, `bench/` or `scripts/` imports from it, and
+  `npm run check:boundaries` fails on a relative import that leads there. Code under `research/` reads
+  the preserved experiments only where a task says so, never writes there, and downloads nothing
+  (`research/README.md`, decision 0012).
+- `models/registry.json` is an empty list. No model, weight file or trained artifact is committed
+  outside the preserved bundles under `experiments/`. Nothing on the Node side reads the registry.
+
+The one thing in `research/` is `research/ml/`, a Python replication of a round-2 evaluator result.
+It is a reproduction of old numbers on oracle features, not a validated evaluator, and it is
+supported on Linux only.
+
+## 5. Tests, tiers and reproduction
+
+- **Smoke tier**, `npm test`: every test at a small sample size. Fast enough to run on every push.
+- **Full tier**, `npm run test:slow`: the same tests at the round-2 sample sizes. Only sizes differ
+  (decision 0005), with one exception: the differential test's pass rule is stricter in the full tier
+  (decision 0008, point 6). A scheduled workflow (`.github/workflows/nightly.yml`) runs it.
+- **Golden files**, `fixtures/golden/`: recorded expected values that tests compare against
+  (`calc-unsupported.json`, `clone-fidelity.json`, `known-mismatches.json`).
+- **Benchmark**, `bench/`: the throughput benchmark, run with `npm run bench:throughput`. Each run
+  writes a new dated folder under `bench/results/` and refuses to write into an existing one
+  (decision 0010).
+- **Reproduction**: `npm run repro` runs the type-check, the smoke tests, `verify:preserved` and
+  `check:boundaries`, and exits non-zero if any step failed. `npm run repro:historical` re-runs five
+  preserved round-2 scripts in a temporary copy and compares their output with the output captured in
+  round 2 (decision 0016). `docs/REPRODUCING.md` lists every command, what it proves, and on which
+  systems it has been verified.
+
+## 6. What Stage 1 will add
+
+Stage 1 is planned to add an arena: a place where agents play battles against each other under rules
+that keep the information boundaries honest. **None of it is built.** Stage 0 has no arena,
+reconstruction, particles, beliefs, search, payoff tables, reports, CLI, agent, neural network,
+browser extension, server or network client, and the packages above do not contain placeholders for
+them. The requirements below are recorded now so that Stage 1 starts from them. They are documentation
+only.
+
+## Stage 1 arena requirements
+
+1. Player-visible information boundaries are enforced by the agent interface itself: an agent is
+   handed a player view and a request, and has no reference to the battle object.
+2. Oracle experiments are explicitly separate: a different interface, a label on every record, and
+   separate result files.
+3. A calculator exception is never converted to zero damage, and an invalid choice is never converted
+   to an ordinary valid outcome. Either one marks the game as compromised.
+4. Compromised games are excluded from training datasets and reported separately in benchmarks, with
+   their count.
+5. Arena determinism and replay reproduction are tested in several formats, not only Gen 9 Random
+   Battle.
+6. Legal Tera, Mega Evolution, Z-Move and other relevant action variants are offered wherever the
+   format supports them.
+7. Paired matches are evaluated with pair-level statistics.
+8. Every record stores complete version, seed, format, team, policy and dataset provenance.
+
+Long-term items, none of which has a schedule:
+
+- Live recommendations remain possible for offline practice, local servers and other explicitly
+  permitted environments. (No schedule.)
+- National Dex imitation learning is undecided until historical and high-quality replay sources are
+  investigated. (No schedule.)
+- Stronger external agents and policy distillation are investigated once the arena and evaluation
+  interfaces are mature, without requiring full reinforcement learning first. (No schedule.)
+- Cross-format transfer is judged only with equal training budgets, realistic information boundaries,
+  different opponent policies and actual competitive performance. (No schedule.)
+- Educational ML experiments stay isolated from production recommendations. (No schedule.)

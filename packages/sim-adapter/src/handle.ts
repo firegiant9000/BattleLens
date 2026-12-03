@@ -11,8 +11,9 @@ import type { FormatId, Seed } from '@battlelens/core';
 declare const simBattleBrand: unique symbol;
 
 /**
- * A running battle. Outside this package it is opaque: it is read and advanced only through the
- * functions exported here, and it crosses package boundaries only as a snapshot string.
+ * A running battle. Outside this package it is opaque in its type: it is read and advanced only
+ * through the functions exported here, and its state crosses package boundaries only as a snapshot
+ * string. At run time it is the simulator's own object, so never cast it (decision 0013).
  */
 export interface SimBattle {
   readonly [simBattleBrand]: true;
