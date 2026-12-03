@@ -1,7 +1,8 @@
+import { mulberry32 } from '@battlelens/core';
 import type { FormatId, SideId } from '@battlelens/core';
 import { create, legalActions, statusOf, step } from '@battlelens/sim-adapter';
 import type { SimBattle, StepActions } from '@battlelens/sim-adapter';
-import { mulberry32, seed4 } from './random.js';
+import { seed4 } from './random.js';
 
 export interface PlayoutOptions {
   readonly format: FormatId;

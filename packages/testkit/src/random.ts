@@ -14,21 +14,6 @@ export function seed4(n: number): Seed {
   return toSeed([n & 0xffff, (n >>> 16) & 0xffff, (n * 7919) & 0xffff, (n * 104729) & 0xffff]);
 }
 
-/**
- * A small seeded generator of numbers in [0, 1), for randomness that belongs to a test and must not
- * touch the simulator's own generator. Same arithmetic as round 2's `mulberry32`.
- */
-export function mulberry32(seed: number): () => number {
-  let a = seed;
-  return () => {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 /** The `n`th seeded team from a format's own generator, packed. Same seeds as round 2's `randTeam`. */
 export function randomTeam(format: FormatId, n: number): string {
   requireUint32(n, 'a team number');

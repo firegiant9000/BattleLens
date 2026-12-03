@@ -1,15 +1,8 @@
 import type { Side } from 'pokemon-showdown';
 import { SimulatorError, VIEWS } from '@battlelens/core';
-import type { Action, SideId, View } from '@battlelens/core';
+import type { Action, LegalAction, SideId, View } from '@battlelens/core';
 import { unwrap } from './handle.js';
 import type { SimBattle } from './handle.js';
-
-/**
- * An action the side may choose. `possiblyIllegal` appears only with `view: 'player'`: on switches
- * when the request says `maybeTrapped`, and on moves (Z-Moves excepted) when it says `maybeDisabled`.
- * The player cannot know whether the simulator will accept them.
- */
-export type LegalAction = Action & { readonly possiblyIllegal?: true };
 
 /** A request that asks for a choice: team preview, a move, or a forced switch. */
 type SimRequest = Exclude<NonNullable<Side['activeRequest']>, { wait: true }>;

@@ -55,6 +55,13 @@ export type Action =
   | { readonly kind: 'switch'; readonly slot: number }
   | { readonly kind: 'default' };
 
+/**
+ * An action the side may choose. `possiblyIllegal` appears only with `view: 'player'`: on switches
+ * when the request says `maybeTrapped`, and on moves (Z-Moves excepted) when it says `maybeDisabled`.
+ * The player cannot know whether the simulator will accept them.
+ */
+export type LegalAction = Action & { readonly possiblyIllegal?: true };
+
 /** Writes an action in the simulator's choice syntax, for example `move 2 mega` or `switch 3`. */
 export function actionToChoice(action: Action): string {
   if (action.kind === 'default') return 'default';
