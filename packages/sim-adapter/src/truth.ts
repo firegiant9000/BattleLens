@@ -1,4 +1,5 @@
 import type { Pokemon } from 'pokemon-showdown';
+import { SimulatorError } from '@battlelens/core';
 import type { SideId } from '@battlelens/core';
 import { simulate, unwrap } from './handle.js';
 import type { SimBattle } from './handle.js';
@@ -18,6 +19,29 @@ export interface EffectTruth {
   readonly hp?: number;
   /** For a delayed move, the turn the simulator has it due. */
   readonly endingTurn?: number;
+  /** Spikes and Toxic Spikes: the layers set. */
+  readonly layers?: number;
+  /** Protosynthesis and Quark Drive: the stat id the simulator stored as boosted, such as `atk`. */
+  readonly bestStat?: string;
+}
+
+export interface StatTable {
+  readonly hp: number;
+  readonly atk: number;
+  readonly def: number;
+  readonly spa: number;
+  readonly spd: number;
+  readonly spe: number;
+}
+
+export interface BoostTable {
+  readonly atk: number;
+  readonly def: number;
+  readonly spa: number;
+  readonly spd: number;
+  readonly spe: number;
+  readonly accuracy: number;
+  readonly evasion: number;
 }
 
 /** Running effects by id, for example `{ encore: { move: 'protect', duration: 2 } }`. */
@@ -39,6 +63,42 @@ export interface PokemonTruth {
   /** In slot order. */
   readonly moves: readonly MoveTruth[];
   readonly volatiles: EffectsTruth;
+  /** Its level. */
+  readonly level: number;
+  /** The id of its current ability. */
+  readonly ability: string;
+  /** The nature its set names; empty when the set names none. */
+  readonly nature: string;
+  /** The effort values of its set. */
+  readonly evs: StatTable;
+  /** The individual values of its set. */
+  readonly ivs: StatTable;
+  /** Its stat stages. */
+  readonly boosts: BoostTable;
+  /** The id of its major status; empty when it has none. */
+  readonly status: string;
+  /** Its current HP. */
+  readonly hp: number;
+  /** Its maximum HP. */
+  readonly maxHp: number;
+  /** `M`, `F`, `N`, or empty when unset. */
+  readonly gender: string;
+  /** Whether it has taken another Pokémon's appearance and stats with Transform or Imposter. */
+  readonly transformed: boolean;
+  /**
+   * Its stats before stat stages and other modifiers, as the simulator stores them. For a transformed
+   * Pokémon they are the copied ones, which its own level, set and species do not give.
+   */
+  readonly stats: BattleStats;
+}
+
+/** The five stats other than HP. */
+export interface BattleStats {
+  readonly atk: number;
+  readonly def: number;
+  readonly spa: number;
+  readonly spd: number;
+  readonly spe: number;
 }
 
 export interface SideTruth {
@@ -52,19 +112,34 @@ export interface SideTruth {
 
 export interface BattleTruth {
   readonly weather: ({ readonly id: string } & EffectTruth) | null;
+  readonly terrain: ({ readonly id: string } & EffectTruth) | null;
   readonly sides: Readonly<Record<SideId, SideTruth>>;
 }
 
 type SimEffect = Pokemon['volatiles'][string];
 
 function effectTruth(state: SimEffect): EffectTruth {
-  const numbers: { duration?: number; counter?: number; hp?: number; endingTurn?: number } = {};
-  for (const key of ['duration', 'counter', 'hp', 'endingTurn'] as const) {
+  const numbers: { duration?: number; counter?: number; hp?: number; endingTurn?: number; layers?: number } = {};
+  for (const key of ['duration', 'counter', 'hp', 'endingTurn', 'layers'] as const) {
     const value: unknown = state[key];
     if (typeof value === 'number') numbers[key] = value;
   }
   const move: unknown = state['move'];
-  return typeof move === 'string' ? { ...numbers, move } : numbers;
+  const bestStat: unknown = state['bestStat'];
+  return {
+    ...numbers,
+    ...(typeof move === 'string' ? { move } : {}),
+    ...(typeof bestStat === 'string' ? { bestStat } : {}),
+  };
+}
+
+function statTable(table: Readonly<Record<string, number>> | undefined, kind: 'EVs' | 'IVs'): StatTable {
+  const read = (key: string): number => {
+    const value = table?.[key];
+    if (value === undefined) throw new SimulatorError(`the simulator's ${kind} have no ${key} entry`);
+    return value;
+  };
+  return { hp: read('hp'), atk: read('atk'), def: read('def'), spa: read('spa'), spd: read('spd'), spe: read('spe') };
 }
 
 function effectsTruth(states: Readonly<Record<string, SimEffect>> | undefined): EffectsTruth {
@@ -80,6 +155,32 @@ function pokemonTruth(pokemon: Pokemon): PokemonTruth {
     terastallized: pokemon.terastallized ?? null,
     moves: pokemon.moveSlots.map((slot) => ({ id: slot.id, pp: slot.pp, maxPp: slot.maxpp })),
     volatiles: effectsTruth(pokemon.volatiles),
+    level: pokemon.level,
+    ability: pokemon.ability,
+    nature: pokemon.set.nature ?? '',
+    evs: statTable(pokemon.set.evs, 'EVs'),
+    ivs: statTable(pokemon.set.ivs, 'IVs'),
+    boosts: {
+      atk: pokemon.boosts.atk,
+      def: pokemon.boosts.def,
+      spa: pokemon.boosts.spa,
+      spd: pokemon.boosts.spd,
+      spe: pokemon.boosts.spe,
+      accuracy: pokemon.boosts.accuracy,
+      evasion: pokemon.boosts.evasion,
+    },
+    status: pokemon.status,
+    hp: pokemon.hp,
+    maxHp: pokemon.maxhp,
+    gender: pokemon.gender,
+    transformed: pokemon.transformed,
+    stats: {
+      atk: pokemon.storedStats.atk,
+      def: pokemon.storedStats.def,
+      spa: pokemon.storedStats.spa,
+      spd: pokemon.storedStats.spd,
+      spe: pokemon.storedStats.spe,
+    },
   };
 }
 
@@ -102,6 +203,7 @@ export function truthOf(battle: SimBattle): BattleTruth {
   };
   return simulate('reading ground truth', () => ({
     weather: sim.field.weather ? { id: sim.field.weather, ...effectTruth(sim.field.weatherState) } : null,
+    terrain: sim.field.terrain ? { id: sim.field.terrain, ...effectTruth(sim.field.terrainState) } : null,
     sides: { p1: sideTruth('p1'), p2: sideTruth('p2') },
   }));
 }

@@ -1,8 +1,20 @@
 export type { SimBattle } from './handle.js';
-export { create, logOf, restore, snapshot, statusOf, step } from './battle.js';
+export { create, logOf, reseed, restore, snapshot, statusOf, step } from './battle.js';
 export type { BattleStatus, CreateOptions, StepActions } from './battle.js';
 export { legalActions } from './actions.js';
 export type { LegalAction } from './actions.js';
 export { requestOf, truthOf } from './truth.js';
-export type { BattleTruth, EffectTruth, EffectsTruth, MoveTruth, PokemonTruth, SideTruth } from './truth.js';
+export type {
+  BattleTruth,
+  BattleStats,
+  BoostTable,
+  EffectTruth,
+  EffectsTruth,
+  MoveTruth,
+  PokemonTruth,
+  SideTruth,
+  StatTable,
+} from './truth.js';
 export { generateTeam, importTeam, leadWith, teamSize, validateTeam } from './teams.js';
+export { fieldableSpecies, moveInfo, speciesInfo } from './dex.js';
+export type { BaseStats, MoveInfo, SpeciesInfo } from './dex.js';

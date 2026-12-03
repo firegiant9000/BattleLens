@@ -6,6 +6,7 @@
   "type": "module",
   "exports": "./src/index.ts",
   "dependencies": {
+    "@battlelens/calc-adapter": "0.0.0",
     "@battlelens/core": "0.0.0",
     "@battlelens/sim-adapter": "0.0.0"
   }

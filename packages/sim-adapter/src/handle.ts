@@ -37,6 +37,19 @@ export function requireFormat(id: FormatId): SimFormat {
   return format;
 }
 
+/**
+ * The species ids in the format's team generator's singles set data, or null when the format has no
+ * generator or its generator has no such data. The generator is untyped in the simulator's declarations.
+ */
+export function generatorSpeciesIds(format: SimFormat): string[] | null {
+  if (!format.team) return null;
+  const generator = simulate(
+    'creating the team generator',
+    () => ps.Teams.getGenerator(format, '1,2,3,4'),
+  ) as { randomSets?: Record<string, unknown> };
+  return generator.randomSets ? Object.keys(generator.randomSets) : null;
+}
+
 type SimSeed = NonNullable<ConstructorParameters<typeof ps.Battle>[0]['seed']>;
 
 /** Writes a seed the way the simulator stores a four-number seed: the numbers joined by commas. */

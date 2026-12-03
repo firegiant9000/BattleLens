@@ -51,6 +51,18 @@ export function restore(text: string): SimBattle {
   return simulate('restoring a snapshot', () => wrap(ps.Battle.fromJSON(text)));
 }
 
+/**
+ * Replaces the battle's random generator with a new one started from `seed`, so that copies restored
+ * from one snapshot can be given different random futures. Throws SimulatorError once the battle has ended.
+ */
+export function reseed(battle: SimBattle, seed: Seed): void {
+  const sim = unwrap(battle);
+  if (sim.ended) throw new SimulatorError('cannot reseed a battle that has ended');
+  simulate('reseeding the battle', () => {
+    sim.prng = new ps.PRNG(toSimSeed(seed));
+  });
+}
+
 export type StepActions = { readonly [S in SideId]?: Action };
 
 /**

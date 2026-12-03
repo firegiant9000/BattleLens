@@ -11,6 +11,7 @@ import {
   legalActions,
   logOf,
   requestOf,
+  reseed,
   restore,
   snapshot,
   statusOf,
@@ -431,13 +432,13 @@ describe('truthOf', () => {
   it('has no active Pokémon, no weather and no conditions during team preview', () => {
     const battle = create({ format: AG, seed: SEED, teams: { p1: STRONG, p2: WEAK_THREE } });
     const empty = { active: null, conditions: {}, slotConditions: {} };
-    expect(truthOf(battle)).toEqual({ weather: null, sides: { p1: empty, p2: empty } });
+    expect(truthOf(battle)).toEqual({ weather: null, terrain: null, sides: { p1: empty, p2: empty } });
   });
 
   it("reports the active Pokémon's forme, item, Tera state and the PP left on each move", () => {
     const battle = started(STRONG, team(BLISSEY));
     step(battle, { p1: MOVE_2, p2: MOVE_2 }); // Quick Attack; Soft-Boiled
-    expect(truthOf(battle).sides.p1.active).toEqual({
+    expect(truthOf(battle).sides.p1.active).toMatchObject({
       species: 'Pikachu',
       item: '',
       terastallized: null,
@@ -447,6 +448,7 @@ describe('truthOf', () => {
       ],
       volatiles: {},
     });
+    expect(truthOf(battle).sides.p1.active?.volatiles).toEqual({});
   });
 
   it('reports a choice lock as a volatile tied to the locked move', () => {
@@ -509,6 +511,162 @@ describe('truthOf', () => {
     truthOf(battle);
     requestOf(battle, 'p1');
     expect(snapshot(battle)).toBe(before);
+  });
+
+  it('reads the richer truth without changing the battle, mid-fight with boosts, status and terrain', () => {
+    const lead = set('Pikachu @ Booster Energy', ['Ability: Protosynthesis'], ['Swords Dance', 'Thunder Wave']);
+    // Rillaboom, not an Electric type: Thunder Wave cannot paralyse an Electric type.
+    const foe = set('Rillaboom', ['Ability: Grassy Surge'], ['Spikes']);
+    const battle = started(team(lead), team(foe));
+    step(battle, { p1: MOVE_1, p2: MOVE_1 }); // Swords Dance; Spikes
+    step(battle, { p1: { kind: 'move', slot: 2 }, p2: MOVE_1 }); // Thunder Wave; Spikes
+    expect(truthOf(battle).sides.p2.active?.status).toBe('par');
+    expect(truthOf(battle).sides.p1.active?.boosts.atk).toBe(2);
+    expect(truthOf(battle).terrain?.id).toBe('grassyterrain');
+    const before = snapshot(battle);
+    truthOf(battle);
+    expect(snapshot(battle)).toBe(before);
+  });
+
+  it('reports level, ability, nature, EVs, IVs, boosts, status, HP and gender for a scripted set', () => {
+    const jolly = set(
+      'Pikachu (F)',
+      ['Ability: Static', 'Level: 50', 'Jolly Nature', 'EVs: 252 Atk / 4 Def / 252 Spe', 'IVs: 0 SpA'],
+      ['Swords Dance'],
+    );
+    const battle = started(team(jolly), team(BLISSEY));
+    const active = truthOf(battle).sides.p1.active;
+    expect(active).toMatchObject({
+      level: 50,
+      ability: 'static',
+      nature: 'Jolly',
+      evs: { hp: 0, atk: 252, def: 4, spa: 0, spd: 0, spe: 252 },
+      ivs: { hp: 31, atk: 31, def: 31, spa: 0, spd: 31, spe: 31 },
+      boosts: { atk: 0, def: 0, spa: 0, spd: 0, spe: 0, accuracy: 0, evasion: 0 },
+      status: '',
+      gender: 'F',
+      transformed: false,
+      // Pikachu's base stats 55, 40, 50, 50, 90 at level 50 with this set; Jolly raises Speed and lowers Sp. Atk.
+      stats: { atk: 107, def: 61, spa: 49, spd: 70, spe: 156 },
+    });
+    expect(Object.keys(active?.evs ?? {}).sort()).toEqual(['atk', 'def', 'hp', 'spa', 'spd', 'spe']);
+    expect(Object.keys(active?.ivs ?? {}).sort()).toEqual(['atk', 'def', 'hp', 'spa', 'spd', 'spe']);
+    expect(Object.keys(active?.boosts ?? {}).sort()).toEqual([
+      'accuracy',
+      'atk',
+      'def',
+      'evasion',
+      'spa',
+      'spd',
+      'spe',
+    ]);
+    expect(active?.hp).toBe(active?.maxHp);
+  });
+
+  it('reports a Pokémon transformed by Imposter: the copied species and stats, its own level and HP', () => {
+    const ditto = set('Ditto', ['Ability: Imposter', 'Level: 50'], ['Transform']);
+    const battle = started(team(ditto), team(BLISSEY));
+    const { p1, p2 } = truthOf(battle).sides;
+    expect(p2.active).toMatchObject({ species: 'Blissey', transformed: false, level: 100 });
+    expect(p1.active).toMatchObject({ species: 'Blissey', transformed: true, level: 50, ability: 'naturalcure' });
+    expect(p1.active?.stats).toEqual(p2.active?.stats);
+    expect(p1.active?.maxHp).toBeLessThan(p2.active?.maxHp ?? 0);
+  });
+
+  it('reports no nature when the set names none', () => {
+    const battle = started(team(PIKACHU), team(BLISSEY));
+    expect(truthOf(battle).sides.p1.active?.nature).toBe('');
+  });
+
+  it('reports boosts, status and HP as a turn changes them', () => {
+    const lead = set('Pikachu', ['Ability: Static'], ['Swords Dance', 'Thunder Wave', 'Thunderbolt']);
+    const battle = started(team(lead), team(BLISSEY));
+    step(battle, { p1: MOVE_1, p2: MOVE_1 }); // Swords Dance; Seismic Toss
+    const afterDance = truthOf(battle).sides;
+    expect(afterDance.p1.active?.boosts.atk).toBe(2);
+    expect(afterDance.p1.active?.hp).toBeLessThan(afterDance.p1.active?.maxHp ?? 0);
+    step(battle, { p1: { kind: 'move', slot: 2 }, p2: MOVE_1 }); // Thunder Wave; Seismic Toss
+    expect(truthOf(battle).sides.p2.active?.status).toBe('par');
+  });
+
+  it('shows an entry ability in the opponent boosts', () => {
+    const gyarados = set('Gyarados', ['Ability: Intimidate'], ['Splash']);
+    const battle = started(team(gyarados), team(BLISSEY));
+    expect(truthOf(battle).sides.p2.active?.boosts.atk).toBe(-1);
+    expect(truthOf(battle).sides.p1.active?.ability).toBe('intimidate');
+  });
+
+  it('reports Spikes layers', () => {
+    const spiker = set('Ferrothorn', ['Ability: Iron Barbs'], ['Spikes']);
+    const battle = started(team(spiker), team(BLISSEY));
+    step(battle, { p1: MOVE_1, p2: MOVE_1 });
+    expect(truthOf(battle).sides.p2.conditions).toEqual({ spikes: { layers: 1 } });
+    step(battle, { p1: MOVE_1, p2: MOVE_1 });
+    expect(truthOf(battle).sides.p2.conditions).toEqual({ spikes: { layers: 2 } });
+  });
+
+  it('reports no terrain at first and the terrain once it is set', () => {
+    const battle = started(team(PIKACHU), team(BLISSEY));
+    expect(truthOf(battle).terrain).toBeNull();
+    const surger = set('Pincurchin', ['Ability: Electric Surge'], ['Splash']);
+    const surged = started(team(surger), team(BLISSEY));
+    expect(truthOf(surged).terrain).toEqual({ id: 'electricterrain', duration: 5 });
+  });
+
+  it('reports the stat Protosynthesis stored for a Pokémon holding Booster Energy', () => {
+    const lead = set('Roaring Moon @ Booster Energy', ['Ability: Protosynthesis'], ['Splash']);
+    const battle = started(team(lead), team(BLISSEY));
+    const volatiles = truthOf(battle).sides.p1.active?.volatiles ?? {};
+    expect(volatiles['protosynthesis']?.bestStat).toBe('atk');
+  });
+});
+
+describe('reseed', () => {
+  const STRIKER = team(set('Pikachu', ['Ability: Static'], ['Thunderbolt']));
+  const TARGET = team(BLISSEY);
+
+  function withoutTimes(log: readonly string[]): string[] {
+    return log.filter((line) => !line.startsWith('|t:|'));
+  }
+
+  it('gives copies of one snapshot the same future when they are reseeded alike', () => {
+    const text = snapshot(started(STRIKER, TARGET));
+    const a = restore(text);
+    reseed(a, toSeed([9, 8, 7, 6]));
+    // The reseed must be visible in the snapshot, or the comparison below proves nothing.
+    expect(JSON.parse(snapshot(a))).not.toEqual(JSON.parse(text));
+    const b = restore(snapshot(a));
+    step(a, { p1: MOVE_1, p2: MOVE_1 });
+    step(b, { p1: MOVE_1, p2: MOVE_1 });
+    expect(withoutTimes(logOf(a))).toEqual(withoutTimes(logOf(b)));
+  });
+
+  it('gives different seeds different outcomes for a damaging move', () => {
+    const text = snapshot(started(STRIKER, TARGET));
+    const hps = new Set<number | undefined>();
+    for (let i = 1; i <= 10; i++) {
+      const copy = restore(text);
+      reseed(copy, toSeed([i, 2 * i, 3 * i, 5 * i]));
+      step(copy, { p1: MOVE_1, p2: MOVE_1 });
+      hps.add(truthOf(copy).sides.p2.active?.hp);
+    }
+    expect(hps.size).toBeGreaterThan(1);
+  });
+
+  it('refuses a battle that has ended', () => {
+    const battle = started(STRONG, team(MAGIKARP));
+    step(battle, { p1: MOVE_1, p2: MOVE_1 });
+    expect(statusOf(battle).ended).toBe(true);
+    expect(() => reseed(battle, SEED)).toThrow(SimulatorError);
+  });
+
+  it('leaves the original battle untouched when a copy is reseeded', () => {
+    const original = started(STRIKER, TARGET);
+    const before = snapshot(original);
+    const copy = restore(before);
+    reseed(copy, toSeed([5, 5, 5, 5]));
+    expect(snapshot(copy)).not.toBe(before);
+    expect(snapshot(original)).toBe(before);
   });
 });
 

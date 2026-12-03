@@ -3,5 +3,15 @@ export { currentTier, tierSize } from './tier.js';
 export type { Tier } from './tier.js';
 export { FIXTURE_TEAM_IDS, fixtureTeam, loadFixtureTeams } from './fixtures.js';
 export type { FixtureTeam, FixtureTeamId } from './fixtures.js';
+export { differentialProblems, identityOf, parseKnownMismatches, runDifferential, totalCounters } from './differential.js';
+export type {
+  DifferentialRecord,
+  DifferentialResult,
+  FormatCounters,
+  KnownMismatch,
+  Matchup,
+  Mismatch,
+  MismatchKind,
+} from './differential.js';
 export { randomActions, randomPlayout } from './playout.js';
 export type { PlayoutOptions, PlayoutRecord, PlayoutResult } from './playout.js';
