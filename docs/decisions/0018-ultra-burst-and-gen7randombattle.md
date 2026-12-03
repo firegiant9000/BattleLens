@@ -59,10 +59,13 @@ builder, and what it measured.
 
 ## What this does and does not show
 
-- The Windows measurements are from one machine. CI for this branch has not run, so nothing here is
-  yet verified on Linux or in CI, and the full tier has not run in CI for Generation 7.
-- `gen7randombattle` has level 0 and `NOTHING_MET`. `GEN7_MET` is not set: that is S1-05 Step 4, after
-  CI.
+- The times above are Windows measurements from one machine. At `05d5503`, CI run 47207050718 passed
+  on Node 22 on Windows and Linux and in the Python job, and the Nightly run 47207050177 passed the
+  full tier on `windows-latest` and `ubuntu-latest`, so the Generation 7 legal-action and
+  clone-fidelity tests pass at full-tier sizes on both systems.
+- On that evidence, `gen7randombattle` gets `GEN7_MET` (S1-05 Step 4): `legal-actions` and
+  `clone-fidelity` are met, the other five criteria are not run for this format, and it stays at
+  level 0.
 - Item 8 records that no scheduled run has appeared, not that the schedule is broken.
 
 ## Known gaps
@@ -79,6 +82,5 @@ builder, and what it measured.
   the same change. At `92508f0`, `npm run repro` on Windows ends `repro: OK, 4 steps passed` with 30
   test files and 751 tests (743 before the wave), 88 preserved files and 69 files in the boundary
   check.
-- Still pending: CI on Windows and Linux for this branch, and the full tier in CI, after the owner's
-  go-ahead to push. The pull request body names those runs, since a document cannot name a run of its
-  own commit.
+- The runs at `05d5503` are named above. The commit that sets `GEN7_MET` runs CI again; the pull
+  request body names those runs, since a document cannot name a run of its own commit.

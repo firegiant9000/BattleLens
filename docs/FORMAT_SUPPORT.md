@@ -61,7 +61,7 @@ Level 1 targets in Stage 0: `gen9randombattle`.
 | Format | team-legality | legal-actions | clone-fidelity | differential | tracker | calculator-coverage | team-coverage |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `gen9randombattle` | met | met | met | met | met | met | met |
-| `gen7randombattle` | not met | not met | not met | not met | not met | not met | not met |
+| `gen7randombattle` | not met | met | met | not met | not met | not met | not met |
 | `gen9ou` | met | met | met | met | met | not met | not met |
 | `gen9nationaldexag` | met | met | met | met | met | not met | not met |
 | `gen9nationaldex` | not met | not met | not met | not met | not met | not met | not met |

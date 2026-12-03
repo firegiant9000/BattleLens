@@ -111,6 +111,15 @@ const MECHANICAL_MET: Readonly<Record<Level1CriterionId, boolean>> = {
   tracker: true,
 };
 
+// Gen 7 Random Battle (Stage 1, decision 0018): legal actions (S1-04) and clone fidelity (S1-05) passed
+// at full-tier sizes on windows-latest and ubuntu-latest: the Nightly workflow run 47207050177 on commit
+// 05d5503. The other criteria are not run for this format, so it stays at level 0.
+const GEN7_MET: Readonly<Record<Level1CriterionId, boolean>> = {
+  ...NOTHING_MET,
+  'legal-actions': true,
+  'clone-fidelity': true,
+};
+
 export const FORMATS: readonly FormatEntry[] = [
   { id: toFormatId('gen9randombattle'), teams: 'generated', level: 1, stage0Target: 1, level1: RANDOM_BATTLE_MET },
   {
@@ -119,7 +128,7 @@ export const FORMATS: readonly FormatEntry[] = [
     level: 0,
     stage0Target: 0,
     note: 'added in Stage 1 for the arena; not checked against the calculator or the tracker',
-    level1: NOTHING_MET,
+    level1: GEN7_MET,
   },
   {
     id: toFormatId('gen9ou'),
