@@ -22,12 +22,13 @@ import { fixtureTeam, mulberry32, randomActions, randomTeam, seed4, tierSize } f
 const OU = toFormatId('gen9ou');
 const ND_AG = toFormatId('gen9nationaldexag');
 const RANDOM = toFormatId('gen9randombattle');
+const GEN7_RANDOM = toFormatId('gen7randombattle');
 
 const DEFAULT: Action = { kind: 'default' };
 const MOVE_1: Action = { kind: 'move', slot: 1 };
 const MOVE_2: Action = { kind: 'move', slot: 2 };
 
-const MODIFIERS: readonly (MoveModifier | undefined)[] = [undefined, 'mega', 'zmove', 'terastallize'];
+const MODIFIERS: readonly (MoveModifier | undefined)[] = [undefined, 'mega', 'ultra', 'zmove', 'terastallize'];
 
 /**
  * Every choice an Action can express, apart from `default`: moves 1 to 4, each plain and with each
@@ -179,10 +180,13 @@ function walk(format: FormatId, teams: Record<SideId, string>, game: number, oth
   }
 }
 
-const randomTeams = (game: number): Record<SideId, string> => ({
-  p1: randomTeam(RANDOM, 2 * game + 101),
-  p2: randomTeam(RANDOM, 2 * game + 102),
-});
+const randomTeamsOf =
+  (format: FormatId) =>
+  (game: number): Record<SideId, string> => ({
+    p1: randomTeam(format, 2 * game + 101),
+    p2: randomTeam(format, 2 * game + 102),
+  });
+const randomTeams = randomTeamsOf(RANDOM);
 const fixed = (a: 'OU_A' | 'ND_A', b: 'OU_B' | 'ND_B') => (): Record<SideId, string> => ({
   p1: fixtureTeam(a),
   p2: fixtureTeam(b),
@@ -196,6 +200,7 @@ describe('S0-08: every listed action is accepted and every other choice is refus
   const others = tierSize({ smoke: 4, full: UNIVERSE.length });
   const cases: readonly (readonly [FormatId, number, (game: number) => Record<SideId, string>, readonly RequestKind[]])[] = [
     [RANDOM, tierSize({ smoke: 4, full: 20 }), randomTeams, ['forceSwitch', 'move']],
+    [GEN7_RANDOM, tierSize({ smoke: 4, full: 20 }), randomTeamsOf(GEN7_RANDOM), ['forceSwitch', 'move']],
     [ND_AG, tierSize({ smoke: 2, full: 10 }), fixed('ND_A', 'ND_B'), ['forceSwitch', 'move', 'teamPreview']],
     [OU, tierSize({ smoke: 2, full: 10 }), fixed('OU_A', 'OU_B'), ['forceSwitch', 'move', 'teamPreview']],
   ];
@@ -373,8 +378,15 @@ describe('S0-08: named cases, each tried against every choice an Action can expr
 
     const tally = examineAll(battle);
     expect(tally.failures).toEqual([]);
-    // Dragonite's two. Skarmory's move is not forced, so the simulator itself refuses its Tera and Mega
-    // variants, and it refuses a Z-Move from either.
-    expect(tally.dropped).toBe(2);
+    // Dragonite's three (Tera, Mega, Ultra). Skarmory's move is not forced, so the simulator itself refuses
+    // its Tera, Mega and Ultra variants, and it refuses a Z-Move from either.
+    expect(tally.dropped).toBe(3);
+  });
+
+  it('Ultra Burst in gen7randombattle: listed, accepted, and nothing else changes', () => {
+    const necrozma = team(set('Necrozma-Dusk-Mane @ Ultranecrozium Z', ['Ability: Prism Armor'], ['Photon Geyser', 'Earthquake']));
+    const battle = create({ format: GEN7_RANDOM, seed: toSeed([1, 2, 3, 4]), teams: { p1: necrozma, p2: team(BLISSEY) } });
+    expect(choices(battle, 'p1')).toContain('move 1 ultra');
+    expect(examineAll(battle).failures).toEqual([]);
   });
 });
