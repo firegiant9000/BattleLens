@@ -11,6 +11,7 @@ jobs:
   node:
     name: Node 22 on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -42,6 +43,14 @@ jobs:
       # and the two checks above in one command; the handoff asks CI to show that it exits zero.
       - name: Reproduction runner
         run: npm run repro
+      # Five preserved round-2 scripts are run in a temporary copy on the pinned packages, and their
+      # output is compared with the output captured in round 2. Its unit tests are part of `npm test`.
+      - name: Historical re-run
+        run: npm run repro:historical
+      # Also after a failed re-run, which is when a stray write is most likely.
+      - name: The historical re-run wrote nothing inside experiments/
+        if: ${{ !cancelled() }}
+        run: npm run verify:preserved
 
   # The one Python job. Python is supported on Linux only, so there is no Windows entry here.
   research-ml:

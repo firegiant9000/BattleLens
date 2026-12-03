@@ -19,6 +19,7 @@
     "repro": "node scripts/repro.mjs",
     "repro:full": "node scripts/repro.mjs --full",
     "repro:selftest": "vitest run scripts/test/repro.test.ts",
+    "repro:historical": "node scripts/repro-historical.mjs",
     "bench:throughput": "node --import tsx bench/suites/throughput/run.ts",
     "docs:formats": "node --import tsx scripts/write-format-support.mjs"
   },
