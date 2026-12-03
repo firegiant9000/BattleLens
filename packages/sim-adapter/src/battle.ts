@@ -101,7 +101,8 @@ export function step(battle: SimBattle, actions: StepActions): void {
  * pending request, or its choice is already recorded. Throws IllegalChoiceError when the simulator
  * refuses the choice, or accepts it without the modifier it was given. After a refusal the battle is as
  * the simulator left it: the refused side's request is updated, and the other side's accepted choice
- * stands, so the same side can be asked again.
+ * stands, so the same side can be asked again. A dropped modifier is not a refusal: the simulator has
+ * already recorded the plain move, so a second `choose` for that side throws SimulatorError (already chosen).
  */
 export function choose(battle: SimBattle, side: SideId, action: Action): void {
   if (!SIDE_IDS.includes(side)) throw new TypeError(`side must be p1 or p2, got ${JSON.stringify(side)}`);
