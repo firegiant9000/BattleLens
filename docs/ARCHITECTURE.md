@@ -122,8 +122,8 @@ here. It does not import `sim-adapter` (section 2 and `docs/INFORMATION_BOUNDARI
 Test and benchmark support. It is the one package that may import the three adapters, which is why it
 may hold ground truth. It exports:
 
-- Seeded randomness and sample sizes: `mulberry32` (re-exported from `core`), `seed4`, `randomTeam`, `currentTier`, `tierSize`,
-  type `Tier`.
+- Seeded randomness and sample sizes: `mulberry32` (re-exported from `core`), `seed4`,
+  `randomTeam`, `currentTier`, `tierSize`, type `Tier`.
 - Fixture teams: `FIXTURE_TEAM_IDS`, `fixtureTeam`, `loadFixtureTeams`.
 - Game drivers: `randomActions`, `randomPlayout` (random play for both sides) and `runTrackerGame`
   (random play with a tracker fed one side's stream and compared with truth).

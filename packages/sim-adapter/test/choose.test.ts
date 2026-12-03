@@ -119,6 +119,7 @@ describe('choose', () => {
     }
     expect(thrown).toBeInstanceOf(IllegalChoiceError);
     expect((thrown as Error).message).toMatch(/dropped "terastallize"/);
+    expect(() => choose(battle, 'p2', MOVE_1)).toThrow(SimulatorError);
   });
 
   it('three seeded gen9randombattle games log the same with choose as with step', { timeout: 60_000 }, () => {

@@ -19,8 +19,9 @@ measured.
    `maybeTrapped` has a switch recorded (`dist/sim/side.js:739`). A later `choose` or `undo`
    on that side then returns "Can't undo: A trapping/disabling effect would cause undo to leak
    information" (`dist/sim/side.js:889-890`). The arena therefore cannot ask a side again through
-   `step`, which submits every side's choice in one call, without restoring a snapshot, and a restore loses the
-   request the simulator had just updated (Arena Trap's `trapped: true`, Imprison's `disabled`).
+   `step`, which submits every side's choice in one call, without restoring a snapshot, and a
+   restore loses the request the simulator had just updated (Arena Trap's `trapped: true`,
+   Imprison's `disabled`).
    `choose(battle, side, action)` submits one side, so the refused side can be asked again with the
    other side's accepted choice still standing.
 2. **`step` is unchanged.** `step` and `choose` submit through one private function in
@@ -36,17 +37,19 @@ measured.
    already recorded the plain move, so that side cannot be asked again, and a second `choose` throws
    `SimulatorError` ("already chosen"). Under section 6.6 a dropped modifier on an action not flagged
    `possiblyIllegal` compromises the game (`choice-refused`), so the arena never needs to ask again in
-   that case. The doc comment of `choose` says this.
+   that case. When the dropped modifier comes from the last side to choose, the turn does not run, and
+   the battle cannot be advanced by `choose` or `step`; a snapshot has to be restored. The doc comment
+   of `choose` says this.
 5. **Two tests differ from the plan's snippets**, both because of what the simulator does, not to make
    a test pass. The Arena Trap test leads with Blissey: Dugtrio's Earthquake knocks out a lead
    Pikachu, which forces a switch, so the turn counter would not advance. The dropped-modifier test
    calls `choose` once and checks that the plain move stays recorded, because a second call is
    "already chosen" (point 4).
 6. **`choose` and `step` agree.** Three seeded `gen9randombattle` games, played with `choose` (p1,
-   then p2) and with `step`, give the same `logOf` apart from the simulator's wall-clock `|t:|` lines. The first version of the
-   test compared those lines too and failed once when a game crossed a second boundary, so they are
-   now left out, as in `adapter.test.ts`. The eight tests are in
-   `packages/sim-adapter/test/choose.test.ts`.
+   then p2) and with `step`, give the same `logOf` apart from the simulator's wall-clock `|t:|`
+   lines. The first version of the test compared those lines too and failed once when a game
+   crossed a second boundary, so they are now left out, as in `adapter.test.ts`. The eight tests
+   are in `packages/sim-adapter/test/choose.test.ts`.
 7. **Two moves into `core`.** `LegalAction` moves to `packages/core/src/types.ts`, and `sim-adapter`
    re-exports it. `mulberry32` moves to `packages/core/src/random.ts` with its body and doc comment
    unchanged; `testkit` re-exports it, and `playout.ts` and `tracker-game.ts` import it from `core`.

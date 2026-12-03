@@ -103,6 +103,8 @@ export function step(battle: SimBattle, actions: StepActions): void {
  * the simulator left it: the refused side's request is updated, and the other side's accepted choice
  * stands, so the same side can be asked again. A dropped modifier is not a refusal: the simulator has
  * already recorded the plain move, so a second `choose` for that side throws SimulatorError (already chosen).
+ * When the dropped modifier comes from the last side to choose, the turn does not run, and the battle
+ * cannot be advanced by `choose` or `step`; restore a snapshot.
  */
 export function choose(battle: SimBattle, side: SideId, action: Action): void {
   if (!SIDE_IDS.includes(side)) throw new TypeError(`side must be p1 or p2, got ${JSON.stringify(side)}`);
