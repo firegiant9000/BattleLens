@@ -3,7 +3,7 @@ export { currentTier, tierSize } from './tier.js';
 export type { Tier } from './tier.js';
 export { FIXTURE_TEAM_IDS, fixtureTeam, loadFixtureTeams } from './fixtures.js';
 export type { FixtureTeam, FixtureTeamId } from './fixtures.js';
-export { differentialProblems, identityOf, parseKnownMismatches, runDifferential, totalCounters } from './differential.js';
+export { differentialProblems, parseKnownMismatches, runDifferential, totalCounters } from './differential.js';
 export type {
   DifferentialRecord,
   DifferentialResult,
@@ -22,5 +22,5 @@ export type {
   TrackerGameRecord,
   TrackerGameResult,
 } from './tracker-game.js';
-export { HAZARD_IDS, TRACKER_CHECKS, hasIllusionUser, trackerMismatches } from './tracker-check.js';
+export { HAZARD_IDS, TRACKER_CHECKS, trackerMismatches } from './tracker-check.js';
 export type { TrackerCheck, TrackerMismatch } from './tracker-check.js';

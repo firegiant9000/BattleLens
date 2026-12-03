@@ -108,7 +108,7 @@ export function totalCounters(record: DifferentialRecord): FormatCounters {
   return total;
 }
 
-export const identityOf = (entry: { format: string; kind: string; matchup: string }): string =>
+const identityOf =(entry: { format: string; kind: string; matchup: string }): string =>
   `${entry.format}\u0000${entry.kind}\u0000${entry.matchup}`;
 
 const describeIdentity = (entry: { format: string; kind: string; matchup: string }): string =>
