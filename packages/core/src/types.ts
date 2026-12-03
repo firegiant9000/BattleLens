@@ -44,7 +44,7 @@ export function toSeed(values: readonly number[]): Seed {
 }
 
 /** What a move can be combined with in the formats Stage 0 covers. */
-export type MoveModifier = 'mega' | 'zmove' | 'terastallize';
+export type MoveModifier = 'mega' | 'zmove' | 'ultra' | 'terastallize';
 
 /**
  * One side's decision. Slots are numbered from 1, as in the simulator's choice syntax. `default` asks

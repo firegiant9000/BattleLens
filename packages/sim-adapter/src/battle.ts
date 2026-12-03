@@ -123,7 +123,10 @@ export function step(battle: SimBattle, actions: StepActions): void {
 function droppedModifier(side: Side, action: Action): MoveModifier | null {
   if (action.kind !== 'move' || !action.modifier) return null;
   const recorded = side.choice.actions.at(-1);
-  const kept = { mega: recorded?.mega, zmove: recorded?.zmove, terastallize: recorded?.terastallize }[action.modifier];
+  // The simulator records an Ultra Burst in the `mega` field (`mega: mega || ultra`).
+  const kept = { mega: recorded?.mega, zmove: recorded?.zmove, ultra: recorded?.mega, terastallize: recorded?.terastallize }[
+    action.modifier
+  ];
   return kept ? null : action.modifier;
 }
 

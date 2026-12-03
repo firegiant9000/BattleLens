@@ -58,6 +58,10 @@ describe('seed', () => {
 });
 
 describe('action', () => {
+  it('writes an Ultra Burst', () => {
+    expect(actionToChoice({ kind: 'move', slot: 2, modifier: 'ultra' })).toBe('move 2 ultra');
+  });
+
   it.each<[Action, string]>([
     [{ kind: 'move', slot: 1 }, 'move 1'],
     [{ kind: 'move', slot: 2, modifier: 'mega' }, 'move 2 mega'],
