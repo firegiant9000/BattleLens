@@ -80,8 +80,17 @@ const NOTHING_MET: Readonly<Record<Level1CriterionId, boolean>> = {
   'team-coverage': false,
 };
 
+// Team legality (S0-06), legal actions (S0-08) and clone fidelity (S0-07) passed for Gen 9 Random Battle
+// at full-tier sizes on windows-latest and ubuntu-latest: the Nightly workflow run on commit 1ed5ddf.
+const RANDOM_BATTLE_MET: Readonly<Record<Level1CriterionId, boolean>> = {
+  ...NOTHING_MET,
+  'team-legality': true,
+  'legal-actions': true,
+  'clone-fidelity': true,
+};
+
 export const FORMATS: readonly FormatEntry[] = [
-  { id: toFormatId('gen9randombattle'), teams: 'generated', level: 0, stage0Target: 1, level1: NOTHING_MET },
+  { id: toFormatId('gen9randombattle'), teams: 'generated', level: 0, stage0Target: 1, level1: RANDOM_BATTLE_MET },
   { id: toFormatId('gen9ou'), teams: 'constructed', level: 0, stage0Target: 0, level1: NOTHING_MET },
   { id: toFormatId('gen9nationaldexag'), teams: 'constructed', level: 0, stage0Target: 0, level1: NOTHING_MET },
   { id: toFormatId('gen9nationaldex'), teams: 'constructed', level: 0, stage0Target: 0, level1: NOTHING_MET },
