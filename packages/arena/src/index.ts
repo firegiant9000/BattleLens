@@ -10,5 +10,7 @@ export type {
   RecordTeam,
   TeamSource,
 } from './record.js';
+export { playGame } from './game.js';
+export type { PlayGameOptions } from './game.js';
 export { StreamRewrittenError, jsonCopy, playerObservation } from './observe.js';
 export type { SideStream } from './observe.js';
