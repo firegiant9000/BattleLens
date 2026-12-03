@@ -19,7 +19,7 @@ where they apply.
 
 | Folder | What it holds |
 | --- | --- |
-| `packages/` | The six workspace packages (npm workspaces, source only; decision 0003). |
+| `packages/` | The eight workspace packages: six from Stage 0, `agents` and `arena` from Stage 1 (npm workspaces, source only; decision 0003). |
 | `fixtures/` | `teams/` (four handwritten fixture teams) and `golden/` (recorded expected values). |
 | `bench/` | The throughput benchmark (`bench/suites/throughput/`) and its tests (`bench/test/`). Each run writes one new dated folder, under `bench/results/` unless another results folder is named on the command line. |
 | `scripts/` | Node programs: `repro.mjs`, `repro-historical.mjs` with `historical-normalize.mjs`, `check-boundaries.mjs`, `verify-preserved.mjs`, `write-format-support.mjs`. Tests of the first four are in `scripts/test/`. |
@@ -137,6 +137,25 @@ Third-party imports: none. Its dependencies are the other four `@battlelens/*` p
 No package's `src/` may import `testkit`: no row of the table in section 2 lists it. Tests, `bench/`
 and `scripts/` are not covered by that table.
 
+### `packages/agents`
+
+Stage 1 player agents (decision 0020). It exports `random` and `movesFirst`, both of type
+`PlayerAgent` from `core`. It imports `core` only.
+
+Third-party imports: none.
+
+### `packages/arena`
+
+Stage 1 game record and loop (decision 0020). It exports:
+
+- Record helpers: `choiceToAction`, `logHashOf`, `provenanceOf`, `sameAction`.
+- Record types: `GameRecord`, `GameEvent`, `GameLabel`, `Compromise`, `CompromiseReason`,
+  `Provenance`, `RecordAgent`, `RecordTeam`, `TeamSource`.
+- The player observation: `playerObservation`, `jsonCopy`, `StreamRewrittenError`, type `SideStream`.
+- The loop: `playGame` and type `PlayGameOptions`.
+
+Third-party imports: none. It imports `core`, `formats` and `sim-adapter`.
+
 ## 2. Import rules
 
 `scripts/check-boundaries.mjs` (`npm run check:boundaries`) reads every `.ts`, `.mts`, `.cts`, `.js`,
@@ -169,9 +188,9 @@ packages it may import are:
 | `arena` | `core`, `formats`, `sim-adapter` |
 
 The last two rows were added in Stage 1 (decision 0020); the boundary check covered 88 files at the
-end of wave 3 (74 before). A package's own tests may import any of them. A package folder that has no row in the table is a
-finding (`UNKNOWN-PACKAGE`), so a new package needs a row in the same change. The table keeps ground
-truth out of `tracker` and keeps `testkit` out of everything else.
+end of wave 3 (74 before). A package's own tests may import any of them. A package folder that has
+no row in the table is a finding (`UNKNOWN-PACKAGE`), so a new package needs a row in the same
+change. The table keeps ground truth out of `tracker` and keeps `testkit` out of everything else.
 
 **Other rules the script checks.**
 

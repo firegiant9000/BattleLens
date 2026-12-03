@@ -102,12 +102,12 @@ Wave 3 built the code that hands it over (decision 0020):
 - **`agents`** imports `core` only, so an agent sees core types and the `PlayerObservation` it is
   given, and has no route to the battle, `sim-adapter` or `formats`.
 - **`arena`** (`playerObservation` in `packages/arena/src/observe.ts`) hands each side only its own
-  stream (`playerLogOf`), its own request (`requestOf`, which throws when there is none) and the
-  legal actions listed with view `'player'`. It does not import `agents`; agents reach `playGame` as
-  arguments.
-- **`StreamRewrittenError`** guards the prefix already handed: if what was handed is not a prefix of
-  the side's current stream, the observation is not built. `newLines` is the lines after that prefix,
-  and the prefix grows only after the observation is built.
+  stream (`playerLogOf`), its own request (`requestOf`; `playerObservation` throws when it is
+  null) and the legal actions listed with view `'player'`. It does not import `agents`; agents
+  reach `playGame` as arguments.
+- **`StreamRewrittenError`** guards the prefix already handed: if what was handed is not a prefix
+  of the side's current stream, the observation is not built. `newLines` is the lines after that
+  prefix, and the prefix grows only after the observation is built.
 - **The observation is a JSON copy** (`jsonCopy`), so an agent cannot reach the arena's own objects
   through it, and a record holds copies of the caller's seed, teams, agents and provenance.
 - `newLines` keeps the simulator's `|t:|` lines as the side's stream carries them. The game record
@@ -151,7 +151,7 @@ exists only to test that a wrong feed is caught.
 | Snapshots cross as strings | the adapter's interface and types; a cast is left to review | `snapshot` returns a string, `restore` throws a `TypeError` for anything else, `SimBattle` is opaque in its type. At run time the handle is the simulator's object, and `testkit` and `bench/` hold one, so a cast there would reach `fromJSON` |
 | `tracker` receives a player-view stream only | test design and review | `feed` takes any strings and has no side parameter; the driver feeds `playerLogOf` only. See the row on `logOf` below |
 | The tracker never sees the truth it is compared with | test design | `trackerMismatches` is a pure function over two values, and the tracker's API cannot take a truth |
-| Ground truth only in `testkit`, tests and `bench` | the boundary check for `packages/` | no package `src/` other than `testkit` may import `sim-adapter`. `bench/` and `scripts/` are not restricted by the table |
+| Ground truth only in `testkit`, tests and `bench` | the boundary check for `packages/` | no package `src/` other than `testkit` and `arena` may import `sim-adapter`. `bench/` and `scripts/` are not restricted by the table |
 | `view: 'player'` reads only the request | the function's own code | not checked by a program for callers; the caller still holds the battle |
 | Nobody feeds the tracker `logOf` (the omniscient log) instead of `playerLogOf` | review | `testkit` may import both, and no check separates them. Untested: what the tracker does with an omniscient log |
 | No choice is submitted to a real battle | review | nothing in the repository has a network client to do it with (decision 0011) |
