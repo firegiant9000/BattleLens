@@ -8,7 +8,12 @@ export interface SideStream {
 }
 
 /** A line already handed to an agent is no longer the same in the simulator's log for that side. */
-export class StreamRewrittenError extends Error {}
+export class StreamRewrittenError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'StreamRewrittenError';
+  }
+}
 
 export function jsonCopy<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
@@ -36,8 +41,7 @@ export function playerObservation(
   if (request === null) {
     throw new Error(`the ${side} side has no request to hand to its agent`);
   }
-  handed.push(...newLines);
-  return jsonCopy({
+  const observation = jsonCopy({
     format,
     side,
     request,
@@ -45,4 +49,7 @@ export function playerObservation(
     newLines,
     refused,
   });
+  // Last, so that nothing is marked as handed unless an observation is returned.
+  handed.push(...newLines);
+  return observation;
 }

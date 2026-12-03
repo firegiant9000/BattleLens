@@ -97,7 +97,11 @@ function slotOf(text: string | undefined, choice: string): number {
   if (text === undefined || !/^[1-9][0-9]*$/.test(text)) {
     throw new TypeError(`not a choice (bad slot): ${JSON.stringify(choice)}`);
   }
-  return Number(text);
+  const slot = Number(text);
+  if (!Number.isSafeInteger(slot)) {
+    throw new TypeError(`not a choice (slot too large): ${JSON.stringify(choice)}`);
+  }
+  return slot;
 }
 
 /** The inverse of `actionToChoice`. Anything `actionToChoice` cannot have written is a TypeError. */

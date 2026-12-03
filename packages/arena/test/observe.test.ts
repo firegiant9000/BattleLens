@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { toFormatId, toSeed } from '@battlelens/core';
-import { create, generateTeam, legalActions, playerLogOf, requestOf, step } from '@battlelens/sim-adapter';
+import type { Action } from '@battlelens/core';
+import { create, generateTeam, legalActions, playerLogOf, requestOf, statusOf, step } from '@battlelens/sim-adapter';
 import type { SimBattle } from '@battlelens/sim-adapter';
 import { StreamRewrittenError, playerObservation } from '../src/index.js';
 
@@ -70,6 +71,26 @@ describe('playerObservation', () => {
   it('throws StreamRewrittenError when more lines were handed than the log holds', () => {
     const stream = { handed: [...playerLogOf(battle, 'p1'), 'extra'] };
     expect(() => playerObservation(battle, FORMAT, 'p1', stream, null)).toThrow(StreamRewrittenError);
+  });
+
+  it('throws, naming the side, and hands nothing over when the side has no request', { timeout: 60_000 }, () => {
+    for (let i = 0; i < 500 && !statusOf(battle).ended; i += 1) {
+      const actions: Record<string, Action> = {};
+      for (const side of ['p1', 'p2'] as const) {
+        const request = requestOf(battle, side);
+        if (request === null || (JSON.parse(request) as { wait?: boolean }).wait) continue;
+        const first = legalActions(battle, side, 'player')[0];
+        if (first === undefined) throw new Error('no legal action');
+        actions[side] = { kind: first.kind, slot: (first as { slot: number }).slot } as Action;
+      }
+      step(battle, actions);
+    }
+    expect(statusOf(battle).ended).toBe(true);
+    const stream = { handed: [] as string[] };
+    const side = (['p1', 'p2'] as const).find((s) => requestOf(battle, s) === null);
+    expect(side).toBeDefined();
+    expect(() => playerObservation(battle, FORMAT, side!, stream, null)).toThrow(/p[12]/);
+    expect(stream.handed).toEqual([]);
   });
 
   it('carries a refusal through as plain data', () => {

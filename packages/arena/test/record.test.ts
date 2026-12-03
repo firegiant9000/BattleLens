@@ -30,7 +30,7 @@ describe('record helpers', () => {
 
   it('choiceToAction undoes actionToChoice for every action', () => {
     for (const action of ALL) expect(choiceToAction(actionToChoice(action))).toEqual(action);
-    for (const bad of ['', 'move', 'move 0', 'move 1 dynamax', 'switch x', 'pass', 'move 1 mega extra', ' default', 'move 01', 'switch 1 mega']) {
+    for (const bad of ['', 'move', 'move 0', 'move 1 dynamax', 'switch x', 'pass', 'move 1 mega extra', ' default', 'move 01', 'switch 1 mega', 'move 99999999999999999999999']) {
       expect(() => choiceToAction(bad)).toThrow(TypeError);
     }
   });
