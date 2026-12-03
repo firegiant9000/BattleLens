@@ -44,21 +44,26 @@ describe('renderFormatSupport', () => {
   });
 
   it('follows the registry: a promoted format and its met criteria show up in the text', () => {
-    const allMet = Object.fromEntries(LEVEL1_CRITERIA.map((c) => [c.id, true])) as Record<Level1CriterionId, boolean>;
-    const promoted: FormatEntry[] = FORMATS.map((f) =>
-      f.id === 'gen9randombattle' ? { ...f, level: 1, level1: allMet } : f,
-    );
-    const changed = renderFormatSupport(promoted);
-    expect(changed).not.toBe(text);
+    // Both states are built here, so the test does not depend on which of them the registry holds today.
+    const criteria = (met: boolean) =>
+      Object.fromEntries(LEVEL1_CRITERIA.map((c) => [c.id, met])) as Record<Level1CriterionId, boolean>;
+    const withRandomBattle = (level: 0 | 1, met: boolean): FormatEntry[] =>
+      FORMATS.map((f) => (f.id === 'gen9randombattle' ? { ...f, level, level1: criteria(met) } : f));
+    const before = renderFormatSupport(withRandomBattle(0, false));
+    const changed = renderFormatSupport(withRandomBattle(1, true));
+    expect(changed).not.toBe(before);
+    expect(before).toContain('| `gen9randombattle` | generated | 0, recognized | 1, mechanically validated |');
+    expect(before).toContain(`| \`gen9randombattle\` |${' not met |'.repeat(LEVEL1_CRITERIA.length)}`);
     expect(changed).toContain('| `gen9randombattle` | generated | 1, mechanically validated | 1, mechanically validated |');
     expect(changed).toContain(`| \`gen9randombattle\` |${' met |'.repeat(LEVEL1_CRITERIA.length)}`);
   });
 
   it('shows a format note in the table of current levels', () => {
-    const noted: FormatEntry[] = FORMATS.map((f) =>
-      f.id === 'gen9ou' ? { ...f, note: 'mechanical checks pass on one team source' } : f,
-    );
+    const noted: FormatEntry[] = FORMATS.map((f) => (f.id === 'gen9monotype' ? { ...f, note: 'a note for this test' } : f));
     expect(renderFormatSupport(noted)).toContain(
+      '| `gen9monotype` | constructed | 0, recognized | 0, recognized | a note for this test |',
+    );
+    expect(text).toContain(
       '| `gen9ou` | constructed | 0, recognized | 0, recognized | mechanical checks pass on one team source |',
     );
   });

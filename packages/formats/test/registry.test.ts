@@ -79,9 +79,27 @@ describe('the registry', () => {
     expect(registryProblems(FORMATS)).toEqual([]);
   });
 
-  // Decision 0004, item 3: the note is added once the five mechanical checks have passed on the fixture
-  // teams at full-tier sizes in CI. Until then this stays visible in every test run.
-  it.todo('gives gen9ou and gen9nationaldexag the note "mechanical checks pass on one team source"');
+  it('holds gen9randombattle at level 1 and every other format at level 0', () => {
+    expect(FORMATS.filter((f) => f.level !== 0).map((f) => [f.id, f.level])).toEqual([['gen9randombattle', 1]]);
+  });
+
+  // Decisions 0004 (item 3) and 0015: the five mechanical checks pass on the fixture teams, which are one
+  // source, so the two formats carry the note, lack calculator coverage and team coverage, and stay at level 0.
+  it('gives gen9ou and gen9nationaldexag the note "mechanical checks pass on one team source"', () => {
+    for (const id of ['gen9ou', 'gen9nationaldexag']) {
+      const format = getFormat(id);
+      expect(format.note, id).toBe('mechanical checks pass on one team source');
+      expect(format.level, id).toBe(0);
+      expect(
+        LEVEL1_CRITERIA.filter((c) => !format.level1[c.id]).map((c) => c.id),
+        id,
+      ).toEqual(['calculator-coverage', 'team-coverage']);
+    }
+    expect(FORMATS.filter((f) => f.note === 'mechanical checks pass on one team source').map((f) => f.id)).toEqual([
+      'gen9ou',
+      'gen9nationaldexag',
+    ]);
+  });
 
   it('refuses to look up a format that is not registered', () => {
     expect(() => getFormat('gen8ou')).toThrow(/gen8ou/);

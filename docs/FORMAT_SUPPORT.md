@@ -42,9 +42,9 @@ Levels 2 to 4 have no criteria yet, so no format can be placed above level 1.
 
 | Format | Teams | Level | Stage 0 target | Note |
 | --- | --- | --- | --- | --- |
-| `gen9randombattle` | generated | 0, recognized | 1, mechanically validated |  |
-| `gen9ou` | constructed | 0, recognized | 0, recognized |  |
-| `gen9nationaldexag` | constructed | 0, recognized | 0, recognized |  |
+| `gen9randombattle` | generated | 1, mechanically validated | 1, mechanically validated |  |
+| `gen9ou` | constructed | 0, recognized | 0, recognized | mechanical checks pass on one team source |
+| `gen9nationaldexag` | constructed | 0, recognized | 0, recognized | mechanical checks pass on one team source |
 | `gen9nationaldex` | constructed | 0, recognized | 0, recognized |  |
 | `gen9nationaldexmonotype` | constructed | 0, recognized | 0, recognized |  |
 | `gen9monotype` | constructed | 0, recognized | 0, recognized |  |
@@ -59,9 +59,9 @@ Level 1 targets in Stage 0: `gen9randombattle`.
 
 | Format | team-legality | legal-actions | clone-fidelity | differential | tracker | calculator-coverage | team-coverage |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `gen9randombattle` | met | met | met | met | met | met | not met |
-| `gen9ou` | not met | not met | not met | not met | not met | not met | not met |
-| `gen9nationaldexag` | not met | not met | not met | not met | not met | not met | not met |
+| `gen9randombattle` | met | met | met | met | met | met | met |
+| `gen9ou` | met | met | met | met | met | not met | not met |
+| `gen9nationaldexag` | met | met | met | met | met | not met | not met |
 | `gen9nationaldex` | not met | not met | not met | not met | not met | not met | not met |
 | `gen9nationaldexmonotype` | not met | not met | not met | not met | not met | not met | not met |
 | `gen9monotype` | not met | not met | not met | not met | not met | not met | not met |

@@ -85,20 +85,50 @@ const NOTHING_MET: Readonly<Record<Level1CriterionId, boolean>> = {
 // The differential test and calculator coverage (S0-09) passed there the same way: the Nightly workflow
 // run on commit 1fd4b59. The tracker acceptance test (S0-10) passed there the same way: the Nightly
 // workflow run on commit 6ce0b6b.
+// Team coverage: every Random Battle team in those five tests comes from the format's own seeded
+// generator, and the full tier passed on both systems in the Nightly workflow run on commit e649525.
+// The project owner ruled on 2026-12-02 that this is the evidence for the criterion (decision 0015).
 const RANDOM_BATTLE_MET: Readonly<Record<Level1CriterionId, boolean>> = {
-  ...NOTHING_MET,
   'team-legality': true,
   'legal-actions': true,
   'clone-fidelity': true,
   differential: true,
   tracker: true,
   'calculator-coverage': true,
+  'team-coverage': true,
+};
+
+// Gen 9 OU and National Dex AG: the five mechanical tests passed on the fixture teams at full-tier sizes
+// on windows-latest and ubuntu-latest in the same Nightly runs. Calculator coverage is not run for
+// these formats, and the four fixture teams are one source, so both stay at level 0 (decision 0015).
+const ONE_TEAM_SOURCE_NOTE = 'mechanical checks pass on one team source';
+const MECHANICAL_MET: Readonly<Record<Level1CriterionId, boolean>> = {
+  ...NOTHING_MET,
+  'team-legality': true,
+  'legal-actions': true,
+  'clone-fidelity': true,
+  differential: true,
+  tracker: true,
 };
 
 export const FORMATS: readonly FormatEntry[] = [
-  { id: toFormatId('gen9randombattle'), teams: 'generated', level: 0, stage0Target: 1, level1: RANDOM_BATTLE_MET },
-  { id: toFormatId('gen9ou'), teams: 'constructed', level: 0, stage0Target: 0, level1: NOTHING_MET },
-  { id: toFormatId('gen9nationaldexag'), teams: 'constructed', level: 0, stage0Target: 0, level1: NOTHING_MET },
+  { id: toFormatId('gen9randombattle'), teams: 'generated', level: 1, stage0Target: 1, level1: RANDOM_BATTLE_MET },
+  {
+    id: toFormatId('gen9ou'),
+    teams: 'constructed',
+    level: 0,
+    stage0Target: 0,
+    note: ONE_TEAM_SOURCE_NOTE,
+    level1: MECHANICAL_MET,
+  },
+  {
+    id: toFormatId('gen9nationaldexag'),
+    teams: 'constructed',
+    level: 0,
+    stage0Target: 0,
+    note: ONE_TEAM_SOURCE_NOTE,
+    level1: MECHANICAL_MET,
+  },
   { id: toFormatId('gen9nationaldex'), teams: 'constructed', level: 0, stage0Target: 0, level1: NOTHING_MET },
   { id: toFormatId('gen9nationaldexmonotype'), teams: 'constructed', level: 0, stage0Target: 0, level1: NOTHING_MET },
   { id: toFormatId('gen9monotype'), teams: 'constructed', level: 0, stage0Target: 0, level1: NOTHING_MET },
