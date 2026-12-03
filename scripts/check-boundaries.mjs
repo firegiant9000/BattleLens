@@ -49,6 +49,7 @@ const ALLOWED_PACKAGE_IMPORTS = {
   'sim-adapter': ['core'],
   'calc-adapter': ['core'],
   tracker: ['core'],
+  agents: ['core'],
   testkit: ['core', 'sim-adapter', 'calc-adapter', 'tracker'],
 };
 
