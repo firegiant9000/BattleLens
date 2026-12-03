@@ -74,6 +74,18 @@ describe('the registry', () => {
     expect(entry.note).toBe('added in Stage 1 for the arena; not checked against the calculator or the tracker');
   });
 
+  it('gen7randombattle meets the legal-actions and clone-fidelity criteria only', () => {
+    expect(getFormat('gen7randombattle').level1).toEqual({
+      'team-legality': false,
+      'legal-actions': true,
+      'clone-fidelity': true,
+      differential: false,
+      tracker: false,
+      'calculator-coverage': false,
+      'team-coverage': false,
+    });
+  });
+
   it('records every level 1 criterion as met or unmet in every entry', () => {
     const ids = LEVEL1_CRITERIA.map((c) => c.id).sort();
     for (const format of FORMATS) {

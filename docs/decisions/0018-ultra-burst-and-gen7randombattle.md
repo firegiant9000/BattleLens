@@ -25,9 +25,10 @@ builder, and what it measured.
 3. **Dynamax and the X and Y Mega choices still throw.** `canDynamax`, `canMegaEvoX` and
    `canMegaEvoY` are unchanged. The Dynamax test uses `gen8randombattle`, which offers `canDynamax`
    in its first request, so no other format was needed for it.
-4. **`gen7randombattle` is registered** with generated teams, level 0, Stage 0 target 0 and
-   `NOTHING_MET`, with the note "added in Stage 1 for the arena; not checked against the calculator or
-   the tracker". `docs/FORMAT_SUPPORT.md` is regenerated.
+4. **`gen7randombattle` is registered** with generated teams, level 0, Stage 0 target 0 and the note
+   "added in Stage 1 for the arena; not checked against the calculator or the tracker". It was
+   registered with `NOTHING_MET` and is set to `GEN7_MET` after the runs named below (S1-05 Step 4).
+   `docs/FORMAT_SUPPORT.md` is regenerated each time.
 5. **The pinned counts of the rejection test.** The test's `MODIFIERS` gained `ultra`, so the universe
    of candidates is 26. The counts for `GAME_0` are unchanged (149 points, 1065 accepted, 447
    refused). The forced-move test's count of dropped modifiers changed from 2 to 3: the forced move
@@ -47,6 +48,11 @@ builder, and what it measured.
    | Clone fidelity, Generation 7 | full | 30 games, 309 checkpoints, no divergence | 3448 ms |
 
    The golden file and the B3 property are untouched.
+
+   The Generation 7 walks do not count how many `ultra` actions they list, so they do not show that
+   a generated team fielded a Pokémon that can Ultra Burst. Ultra Burst is covered by the named cases
+   (Necrozma-Dusk-Mane holding Ultranecrozium Z) in `packages/sim-adapter/test/adapter.test.ts` and
+   `packages/testkit/test/legal-actions.test.ts`.
 7. **The branch is stacked on `stage1/spec`.** Pull request #11 (the specification) is still open, so
    `stage1/gen7-ultra` branches from `stage1/spec` at `1b732ea`. The owner chose this on 2026-12-03.
    The pull request for this wave targets that stack until #11 is merged.
