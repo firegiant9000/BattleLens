@@ -42,6 +42,10 @@ function started(p1: string, p2: string): SimBattle {
   return battle;
 }
 
+// The simulator writes the wall-clock second into its log as "|t:|<seconds>" lines, so two battles
+// played across a second boundary differ in those lines alone; they are left out of the comparison.
+const stable = (battle: SimBattle): string[] => logOf(battle).filter((line) => !line.startsWith('|t:|'));
+
 describe('choose', () => {
   it('runs the turn only when both sides have chosen', () => {
     const battle = started(team(PIKACHU), team(BLISSEY));
@@ -143,9 +147,9 @@ describe('choose', () => {
           const action = actions[side];
           if (action) choose(byChoose, side, action);
         }
-        expect(logOf(byChoose)).toEqual(logOf(byStep));
+        expect(stable(byChoose)).toEqual(stable(byStep));
       }
-      expect(logOf(byChoose)).toEqual(logOf(byStep));
+      expect(stable(byChoose)).toEqual(stable(byStep));
       expect(statusOf(byChoose)).toEqual(statusOf(byStep));
     }
   });
