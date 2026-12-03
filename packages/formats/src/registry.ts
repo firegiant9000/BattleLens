@@ -82,11 +82,15 @@ const NOTHING_MET: Readonly<Record<Level1CriterionId, boolean>> = {
 
 // Team legality (S0-06), legal actions (S0-08) and clone fidelity (S0-07) passed for Gen 9 Random Battle
 // at full-tier sizes on windows-latest and ubuntu-latest: the Nightly workflow run on commit 1ed5ddf.
+// The differential test and calculator coverage (S0-09) passed there the same way: the Nightly workflow
+// run on commit 1fd4b59.
 const RANDOM_BATTLE_MET: Readonly<Record<Level1CriterionId, boolean>> = {
   ...NOTHING_MET,
   'team-legality': true,
   'legal-actions': true,
   'clone-fidelity': true,
+  differential: true,
+  'calculator-coverage': true,
 };
 
 export const FORMATS: readonly FormatEntry[] = [
