@@ -12,6 +12,11 @@ vi.mock('@battlelens/sim-adapter', async (importOriginal) => {
   return {
     ...original,
     choose: (battle: Parameters<typeof original.choose>[0], side: SideId, action: Action): void => {
+      // p2 still has to act when p1 is submitted: p2 must have been asked already at this point.
+      const p2Pending = side === 'p1' && original.legalActions(battle, 'p2', 'player').length > 0;
+      if (p2Pending && calls.lastIndexOf('ask:p2') < calls.lastIndexOf('ask:p1')) {
+        calls.push('submitted-p1-before-asking-p2');
+      }
       calls.push(`choose:${side}`);
       original.choose(battle, side, action);
     },
@@ -36,6 +41,7 @@ describe('playGame order', () => {
   it('asks every side that has to act before it submits anything', () => {
     calls.length = 0;
     playGame(gameOptions(toFormatId('gen9randombattle'), 2, { p1: recorder(random), p2: recorder(movesFirst) }));
+    expect(calls).not.toContain('submitted-p1-before-asking-p2');
     // One segment per decision point: a new one starts at an ask that follows a choose.
     const segments: string[][] = [];
     calls.forEach((call, i) => {
