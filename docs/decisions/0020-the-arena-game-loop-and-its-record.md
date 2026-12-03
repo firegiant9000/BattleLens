@@ -79,8 +79,8 @@ specification left the choice to the builder, and what it measured.
 
 ## What this does and does not show
 
-- Measured with `npm run repro` on Windows at `0274bba`: `repro: OK, 4 steps passed`, 39 test files
-  and 793 tests (33 and 762 at the start of the wave), 88 preserved files, and 88 files in the
+- Measured with `npm run repro` on Windows at `779c701`: `repro: OK, 4 steps passed`, 39 test files
+  and 794 tests (33 and 762 at the start of the wave), 88 preserved files, and 88 files in the
   boundary check (74 before). No pinned count in an existing test changed. All game tests run in
   about 0.4 s, so none has an explicit timeout.
 - CI and Nightly runs for this branch do not exist yet. A document cannot name a run of its own
