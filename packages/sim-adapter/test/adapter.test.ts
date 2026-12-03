@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { IllegalChoiceError, SimulatorError, toFormatId, toSeed } from '@battlelens/core';
 import type { Action, View } from '@battlelens/core';
 import {
@@ -81,8 +81,27 @@ describe('create', () => {
     expect(statusOf(battle).turn).toBe(1);
   });
 
+  // The simulator writes the wall-clock second into its log as "|t:|<seconds>" lines, so two battles
+  // made in different seconds differ in those lines and must differ in nothing else. The clock is
+  // moved between the two battles: comparing the snapshot texts passed whenever both were made in
+  // the same second and failed in CI when a second boundary fell between them.
   it('gives the same battle for the same format, seed and teams', () => {
-    expect(snapshot(randomBattle())).toBe(snapshot(randomBattle()));
+    const withoutClockLines = (text: string): unknown => {
+      const parsed = JSON.parse(text) as { log: string[] };
+      return { ...parsed, log: parsed.log.filter((line) => !line.startsWith('|t:|')) };
+    };
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+      const first = snapshot(randomBattle());
+      vi.setSystemTime(new Date('2026-01-01T00:00:05Z'));
+      const second = snapshot(randomBattle());
+      // The clock lines differ, or the comparison below would not show that they are left out.
+      expect(second).not.toBe(first);
+      expect(withoutClockLines(second)).toEqual(withoutClockLines(first));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   // The simulator resolves `ou` to gen9ou. An alias is refused so that an id names one format only.
