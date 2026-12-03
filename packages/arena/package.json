@@ -1,0 +1,13 @@
+{
+  "name": "@battlelens/arena",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Plays games between agents and records them. Depends on core, formats and sim-adapter.",
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@battlelens/core": "0.0.0",
+    "@battlelens/formats": "0.0.0",
+    "@battlelens/sim-adapter": "0.0.0"
+  }
+}

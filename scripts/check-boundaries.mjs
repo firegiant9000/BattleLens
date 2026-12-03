@@ -50,6 +50,7 @@ const ALLOWED_PACKAGE_IMPORTS = {
   'calc-adapter': ['core'],
   tracker: ['core'],
   agents: ['core'],
+  arena: ['core', 'formats', 'sim-adapter'],
   testkit: ['core', 'sim-adapter', 'calc-adapter', 'tracker'],
 };
 

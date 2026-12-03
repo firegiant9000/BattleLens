@@ -122,7 +122,7 @@ describe('PACKAGE-IMPORT', () => {
     expectFlag({ 'packages/core/src/x.ts': "import { f } from '@battlelens/formats';\n" }, 'PACKAGE-IMPORT', 'packages/core/src/x.ts:1');
   });
   it('flags any src importing testkit', () => {
-    for (const name of ['core', 'formats', 'sim-adapter', 'calc-adapter', 'tracker', 'agents']) {
+    for (const name of ['core', 'formats', 'sim-adapter', 'calc-adapter', 'tracker', 'agents', 'arena']) {
       expectFlag({ [`packages/${name}/src/x.ts`]: "import { t } from '@battlelens/testkit';\n" }, 'PACKAGE-IMPORT', `packages/${name}/src/x.ts:1`);
     }
   });
