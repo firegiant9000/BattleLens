@@ -2,7 +2,7 @@ import { SIDE_IDS, actionToChoice } from '@battlelens/core';
 import type { Action, FormatId, PlayerAgent, Seed, SideId } from '@battlelens/core';
 import { getFormat } from '@battlelens/formats';
 import { choose, create, legalActions, logOf, statusOf } from '@battlelens/sim-adapter';
-import { playerObservation } from './observe.js';
+import { jsonCopy, playerObservation } from './observe.js';
 import type { SideStream } from './observe.js';
 import { logHashOf } from './record.js';
 import type { GameEvent, GameRecord, Provenance, RecordAgent, RecordTeam } from './record.js';
@@ -62,14 +62,14 @@ export function playGame(options: PlayGameOptions): GameRecord {
     schema: 1,
     label: 'player',
     format,
-    seed,
-    teams: { p1: teams.p1, p2: teams.p2 },
-    agents: { p1: recordAgent(agents.p1, agentSeeds.p1), p2: recordAgent(agents.p2, agentSeeds.p2) },
+    seed: jsonCopy(seed),
+    teams: jsonCopy({ p1: teams.p1, p2: teams.p2 }),
+    agents: jsonCopy({ p1: recordAgent(agents.p1, agentSeeds.p1), p2: recordAgent(agents.p2, agentSeeds.p2) }),
     pair: options.pair ?? null,
     events,
     result: { ended: status.ended, winner: status.winner, turns: status.turn },
     logHash: logHashOf(logOf(battle)),
     compromised: null,
-    provenance: options.provenance,
+    provenance: jsonCopy(options.provenance),
   };
 }
