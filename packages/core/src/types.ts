@@ -43,7 +43,7 @@ export function toSeed(values: readonly number[]): Seed {
   return [a, b, c, d];
 }
 
-/** What a move can be combined with in the formats Stage 0 covers. */
+/** What a move can be combined with: Mega Evolution, a Z-Move, Ultra Burst (Generation 7, added in Stage 1) or Terastallization. */
 export type MoveModifier = 'mega' | 'zmove' | 'ultra' | 'terastallize';
 
 /**

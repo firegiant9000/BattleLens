@@ -342,7 +342,7 @@ describe('step when the simulator would accept a choice and drop its modifier', 
     return battle;
   }
 
-  it.each(['terastallize', 'mega'] as const)('refuses "move 1 %s" for a forced move and does not run the turn', (modifier) => {
+  it.each(['terastallize', 'mega', 'ultra'] as const)('refuses "move 1 %s" for a forced move and does not run the turn', (modifier) => {
     const battle = lockedIntoOutrage();
     let thrown: unknown;
     try {
