@@ -1,0 +1,55 @@
+== A1: team legality differs by format (TeamValidator) ==
+  gen9ou
+     OU_A  legal
+     OU_B  legal
+     ND_A  ILLEGAL (4): Charizard (Charizard-Mega-Y) does not exist in Gen 9.
+     ND_B  ILLEGAL (8): Ogerpon (Ogerpon-Hearthflame) is tagged Uber, which is banned.
+  gen9nationaldex
+     OU_A  ILLEGAL (1): Dragapult is tagged ND Uber, which is banned.
+     OU_B  legal
+     ND_A  legal
+     ND_B  ILLEGAL (1): Ogerpon (Ogerpon-Hearthflame) is tagged ND Uber, which is banned.
+  gen9nationaldexag
+     OU_A  legal
+     OU_B  legal
+     ND_A  legal
+     ND_B  legal
+  gen9nationaldexmonotype
+     OU_A  ILLEGAL (5): Great Tusk's item Booster Energy is banned.
+     OU_B  ILLEGAL (2): Raging Bolt's item Booster Energy is banned.
+     ND_A  legal
+     ND_B  ILLEGAL (2): Ogerpon-Hearthflame is banned.
+  gen9monotype
+     OU_A  ILLEGAL (4): Great Tusk's item Booster Energy is banned.
+     OU_B  ILLEGAL (2): Raging Bolt's item Booster Energy is banned.
+     ND_A  ILLEGAL (4): Charizard (Charizard-Mega-Y) does not exist in Gen 9.
+     ND_B  ILLEGAL (8): Scizor (Scizor-Mega) does not exist in Gen 9.
+  ok: OU teams legal in gen9ou
+  ok: NatDex team (Mega/Z) rejected by gen9ou
+  ok: NatDex teams legal in gen9nationaldexag
+
+== A2: gimmick availability reported by the request differs by format ==
+  gen9ou             {"p1":{"mega":0,"z":0,"tera":6,"megaOrZHolderWithTera":0},"p2":{"mega":0,"z":0,"tera":6,"megaOrZHolderWithTera":0}}
+  gen9nationaldexag  {"p1":{"mega":1,"z":1,"tera":4,"megaOrZHolderWithTera":0},"p2":{"mega":1,"z":1,"tera":4,"megaOrZHolderWithTera":0}}
+  ok: gen9ou offers Tera only
+  ok: natdex AG: 1 Mega user, 1 Z user, 4 Tera-capable on team A
+  ok: simulator never offers Tera to a Mega-Stone or Z-Crystal holder (a format rule a hand-written engine could easily miss)
+
+== A3: one battle uses Mega, Z-Move and Tera (NatDex AG) ==
+  ok: Z-Move is offered as a legal choice: move 2 zmove
+  ok: log shows Mega Evolution
+  ok: log shows Terastallization
+  ok: log shows Z-Power
+  ok: Z-Move no longer offered after use
+  ok: no Mega option remains for side that already Mega Evolved
+
+== A4: random full games complete in every format through the same wrapper ==
+  gen9ou               40/40 finished, avg turns 74.6, errors 0, 16.0 playouts/s
+  ok: gen9ou: all random playouts completed without illegal-choice errors
+  gen9nationaldex      40/40 finished, avg turns 77.8, errors 0, 18.7 playouts/s
+  ok: gen9nationaldex: all random playouts completed without illegal-choice errors
+  gen9nationaldexag    40/40 finished, avg turns 72.8, errors 0, 20.2 playouts/s
+  ok: gen9nationaldexag: all random playouts completed without illegal-choice errors
+  gen9randombattle     40/40 finished, avg turns 55.9, errors 0, 20.0 playouts/s
+  ok: gen9randombattle: all random playouts completed without illegal-choice errors
+exit 0

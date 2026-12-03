@@ -1,0 +1,6 @@
+{
+  "description": "Species and forme names a format can field that @smogon/calc cannot build, even through calc-adapter's cosmetic forme mapping. Edited by hand, each entry with a reason; no test writes this file. The coverage test fails for a fieldable name that is neither buildable nor listed here, and for a listed name that builds.",
+  "formats": {
+    "gen9randombattle": []
+  }
+}

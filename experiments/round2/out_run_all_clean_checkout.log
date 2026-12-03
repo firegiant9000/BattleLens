@@ -1,0 +1,19 @@
+>> a
+exit 0
+>> b
+exit 0
+>> b6
+exit 0
+>> c
+exit 0
+>> g1
+exit 0
+>> g1_naive_bridge
+exit 0
+>> h
+exit 0
+same array: true | original log grew from 22 to 38
+positions 391 move cases 1040
+out_a.txt:16
+out_b.txt:35
+no assertion failures

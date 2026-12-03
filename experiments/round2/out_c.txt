@@ -1,0 +1,97 @@
+position: gen9ou turn 10; p1 active Landorus (382/382), p2 active Zamazenta (388/388); alive 6v6
+== C1: action counts == with Tera variants: 13 x 13 = 169 joint actions; without: 9 x 9 = 81
+== C2: serial throughput == 599 evaluations/s (restore + reseed + one joint action + settle + eval), 1.67 ms each
+== C3: brute force == 8 worlds x 20 seeds x 9 x 9 = 12960 evaluations: 18.3 s serial (708/s)
+   with Tera variants it would be 27040 evaluations ≈ 38 s serial at the same rate
+== C4: worker_threads x1 (machine has 2 logical cores) == 17.9 s incl. worker start-up, 725/s, speed-up 1.02x
+== C4: worker_threads x2 (machine has 2 logical cores) == 10.9 s incl. worker start-up, 1187/s, speed-up 1.68x
+
+-- position 1: turn 10, Landorus (100%) vs Zamazenta (100%), alive 6v6; 9x9 joint actions; reference 12960 evals in 16.4 s
+   action                     vs equilibrium opp   worst case   vs uniform-random opp   equilibrium weight
+   Stealth Rock                   -0.073           -0.078           -0.073                0%
+   Earthquake                     -0.066           -0.073           -0.029               11%
+   U-turn                         -0.065           -0.068           -0.060               89%
+   Taunt                          -0.073           -0.078           -0.074                0%
+   switch Corviknight             -0.069           -0.088           -0.073                0%
+   switch Raging Bolt             -0.073           -0.119           -0.081                0%
+   switch Iron Valiant            -0.073           -0.092           -0.076                0%
+   switch Ogerpon                 -0.073           -0.114           -0.081                0%
+   switch Garganacl               -0.073           -0.110           -0.079                0%
+   best by equilibrium: U-turn | best by worst case: U-turn | best vs uniform: Earthquake | game value -0.065
+
+-- position 2: turn 10, Kingambit (100%) vs Raging Bolt (38%), alive 5v6; 8x9 joint actions; reference 11520 evals in 15.9 s
+   action                     vs equilibrium opp   worst case   vs uniform-random opp   equilibrium weight
+   Swords Dance                   -0.108           -0.150           -0.116                0%
+   Sucker Punch                   -0.108           -0.139           -0.099                0%
+   Kowtow Cleave                  -0.089           -0.094           -0.058               96%
+   Iron Head                      -0.091           -0.134           -0.083                4%
+   switch Slowking                -0.108           -0.143           -0.115                0%
+   switch Great Tusk              -0.108           -0.257           -0.125                0%
+   switch Gholdengo               -0.108           -0.154           -0.117                0%
+   switch Dragapult               -0.108           -0.257           -0.128                0%
+   best by equilibrium: Kowtow Cleave | best by worst case: Kowtow Cleave | best vs uniform: Kowtow Cleave | game value -0.090
+
+-- position 3: turn 4, Raging Bolt (82%) vs Slowking (76%), alive 6v6; 9x9 joint actions; reference 12960 evals in 23.3 s
+   action                     vs equilibrium opp   worst case   vs uniform-random opp   equilibrium weight
+   Thunderclap                    -0.037           -0.037           -0.023                0%
+   Draco Meteor                    0.056            0.023            0.089               63%
+   Calm Mind                      -0.032           -0.032           -0.027                0%
+   Thunderbolt                     0.055           -0.037            0.043               37%
+   switch Landorus                -0.056           -0.058           -0.052                0%
+   switch Iron Valiant            -0.182           -0.182           -0.175                0%
+   switch Corviknight             -0.026           -0.026           -0.020                0%
+   switch Ogerpon                 -0.060           -0.160           -0.067                0%
+   switch Garganacl               -0.035           -0.035           -0.029                0%
+   best by equilibrium: Draco Meteor | best by worst case: Draco Meteor | best vs uniform: Draco Meteor | game value 0.055
+
+-- position 4: turn 12, Dragapult (33%) vs Garganacl (100%), alive 6v5; 9x8 joint actions; reference 11520 evals in 18.3 s
+   action                     vs equilibrium opp   worst case   vs uniform-random opp   equilibrium weight
+   Shadow Ball                     0.153            0.144            0.214                0%
+   Draco Meteor                    0.182            0.173            0.216               67%
+   U-turn                          0.182            0.174            0.194               33%
+   Flamethrower                    0.149            0.140            0.214                0%
+   switch Gholdengo                0.174            0.166            0.188                0%
+   switch Zamazenta                0.177            0.176            0.187                0%
+   switch Kingambit                0.170            0.166            0.185                0%
+   switch Great Tusk               0.179            0.177            0.188                0%
+   switch Slowking                 0.162            0.148            0.183                0%
+   best by equilibrium: U-turn | best by worst case: switch Great Tusk | best vs uniform: Draco Meteor | game value 0.182
+
+-- position 5: turn 14, Gholdengo (94%) vs Landorus (65%), alive 6v6; 9x9 joint actions; reference 12960 evals in 20.2 s
+   action                     vs equilibrium opp   worst case   vs uniform-random opp   equilibrium weight
+   Make It Rain                   -0.024           -0.037            0.039               23%
+   Shadow Ball                    -0.024           -0.058            0.021               77%
+   Recover                        -0.069           -0.073           -0.069                0%
+   Nasty Plot                     -0.074           -0.079           -0.074                0%
+   switch Slowking                -0.074           -0.206           -0.091                0%
+   switch Zamazenta               -0.074           -0.108           -0.079                0%
+   switch Kingambit               -0.074           -0.175           -0.096                0%
+   switch Great Tusk              -0.076           -0.107           -0.081                0%
+   switch Dragapult               -0.084           -0.215           -0.100                0%
+   best by equilibrium: Make It Rain | best by worst case: Make It Rain | best vs uniform: Make It Rain | game value -0.024
+
+-- position 6: turn 13, Iron Valiant (32%) vs Zamazenta (73%), alive 6v6; 9x9 joint actions; reference 12960 evals in 20.0 s
+   action                     vs equilibrium opp   worst case   vs uniform-random opp   equilibrium weight
+   Close Combat                   -0.163           -0.163           -0.060                0%
+   Spirit Break                   -0.159           -0.159           -0.057                0%
+   Knock Off                      -0.180           -0.180           -0.067                0%
+   Encore                         -0.087           -0.087           -0.080              100%
+   switch Ogerpon                 -0.239           -0.239           -0.100                0%
+   switch Garganacl               -0.239           -0.239           -0.098                0%
+   switch Corviknight             -0.157           -0.157           -0.089                0%
+   switch Raging Bolt             -0.221           -0.221           -0.097                0%
+   switch Landorus                -0.117           -0.117           -0.083                0%
+   best by equilibrium: Encore | best by worst case: Encore | best vs uniform: Spirit Break | game value -0.087
+== C5 (all positions): common random numbers == mean sd of paired difference between the two best actions: same seed 0.0614 vs different seeds 0.0629 -> variance ratio 1.05x
+== C6 (all positions): anytime search under a hard deadline, one core ==
+   pruning rule @budget       mean evals   picked reference-best   picked a reference top-2   mean regret   (mean best-minus-worst spread)
+   none @250             ms       154              21/36                  35/36             0.0020     0.085
+   none @1000            ms       633              27/36                  36/36             0.0002     0.085
+   none @3000            ms      1835              22/36                  33/36             0.0005     0.085
+   uniform @250          ms       145              23/36                  34/36             0.0020     0.085
+   uniform @1000         ms       595              23/36                  35/36             0.0030     0.085
+   uniform @3000         ms      1741              16/36                  30/36             0.0123     0.085
+   equilibrium+CI @250   ms       155              23/36                  33/36             0.0021     0.085
+   equilibrium+CI @1000  ms       594              24/36                  33/36             0.0048     0.085
+   equilibrium+CI @3000  ms      1738              28/36                  33/36             0.0003     0.085
+exit 0

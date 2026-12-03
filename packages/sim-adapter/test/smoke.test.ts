@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { Battle, Teams } from 'pokemon-showdown';
+// The default import, because plain Node gives an ES module no named exports from this CommonJS package.
+import ps from 'pokemon-showdown';
+
+const { Battle, Teams } = ps;
 
 describe('pinned simulator (smoke)', () => {
   it('generates a seeded Random Battle team and reaches the first request', () => {

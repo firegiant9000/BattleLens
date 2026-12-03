@@ -1,0 +1,11 @@
+== B6: following a real battle by per-step rejection sampling (teams known, RNG unknown) ==
+  gen9randombattle (60 games): followed 54/60 games to the end (1547/1553 steps matched); of those, final visible state identical in 54/54
+     RNG re-rolls needed per step: median 1, 90th pct 3, 99th pct 39, max 339; mean 2.8; steps where the choice was illegal in the follower: 0
+     games lost at: step 15 turn 11; step 15 turn 10; step 15 turn 11; step 2 turn 2; step 10 turn 7; step 16 turn 13
+  gen9ou (20 games): followed 19/20 games to the end (605/606 steps matched); of those, final visible state identical in 19/19
+     RNG re-rolls needed per step: median 1, 90th pct 2, 99th pct 25, max 101; mean 2.1; steps where the choice was illegal in the follower: 0
+     games lost at: step 26 turn 18
+  gen9nationaldexag (20 games): followed 9/20 games to the end (429/440 steps matched); of those, final visible state identical in 9/9
+     RNG re-rolls needed per step: median 1, 90th pct 3, 99th pct 51, max 203; mean 3.2; steps where the choice was illegal in the follower: 1
+     games lost at: step 21 turn 16; step 27 turn 22; step 12 turn 10; step 10 turn 8; step 25 turn 20; step 32 turn 23
+exit 0

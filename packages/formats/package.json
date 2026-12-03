@@ -1,0 +1,11 @@
+{
+  "name": "@battlelens/formats",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Format registry: support levels, level 1 criteria and per-format configs.",
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@battlelens/core": "0.0.0"
+  }
+}

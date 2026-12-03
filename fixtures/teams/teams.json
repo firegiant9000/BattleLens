@@ -1,0 +1,15 @@
+{
+  "sources": [
+    {
+      "id": "handwritten-round2",
+      "description": "handwritten test fixture",
+      "origin": "Copied from experiments/round2/lib/teams.js. Test fixtures, not recommended competitive teams."
+    }
+  ],
+  "teams": [
+    { "id": "OU_A", "file": "ou-a.txt", "source": "handwritten-round2" },
+    { "id": "OU_B", "file": "ou-b.txt", "source": "handwritten-round2" },
+    { "id": "ND_A", "file": "nd-a.txt", "source": "handwritten-round2" },
+    { "id": "ND_B", "file": "nd-b.txt", "source": "handwritten-round2" }
+  ]
+}

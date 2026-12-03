@@ -1,0 +1,14 @@
+{
+  "name": "@battlelens/testkit",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Seeded helpers, fixture loaders and game drivers used by tests and benchmarks. May use ground truth.",
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@battlelens/calc-adapter": "0.0.0",
+    "@battlelens/core": "0.0.0",
+    "@battlelens/sim-adapter": "0.0.0",
+    "@battlelens/tracker": "0.0.0"
+  }
+}

@@ -1,0 +1,143 @@
+# Information boundaries
+
+A Showdown battle looks different to each party that watches it. BattleLens analysis will have to work
+from what a player could know, so Stage 0 keeps three viewpoints apart and keeps ground truth where
+only tests can reach it. This document says what each viewpoint knows, where ground truth may be used,
+and which of these rules a program enforces and which only review does.
+
+## 1. Three observers
+
+| | Simulator | Player | Spectator |
+| --- | --- | --- | --- |
+| Own team and sets | all of both teams | its own team, through its request | not given |
+| Opposing team | all of it | only what the stream has revealed | only what the stream has revealed |
+| Random seed | yes | no | no |
+| Own HP | exact | exact | as the public stream shows it |
+| Opposing HP | exact | as the stream shows it (a fraction: a percentage under the HP Percentage Mod) | as the stream shows it |
+| Moves, items, abilities of the opponent | all | only those the stream revealed | only those the stream revealed |
+| The log | the full log, private lines included | the protocol stream addressed to its side | the public stream |
+| Implemented in Stage 0 | yes | yes | **no** |
+
+**The simulator (omniscient).** The simulator holds both full teams, the seed, the exact HP of both
+sides, every running effect and the full log, including the private line that goes with each public
+line. In `sim-adapter`, `truthOf(battle)` reports the teams, HP and effects as plain data (not the
+seed), `logOf(battle)` returns the full log, `snapshot(battle)` returns the whole battle as text, and
+`legalActions(battle, side, 'omniscient')` reads the real state.
+
+**A player.** A player knows its own team and its own request (`requestOf(battle, side)`, which holds
+that side's private information only). It also receives the protocol stream as addressed to its side,
+which `playerLogOf(battle, side)` returns. In that stream its own Pokémon's HP is exact, and the
+opposing Pokémon's HP is the public version of the line, a fraction. Only moves, items and abilities
+that have been revealed in play appear. `playerLogOf` does this by the simulator's own function for
+splitting the log by recipient: after a `|split|pN` marker the log holds a private and a public version
+of a line, and the function gives the owner the private one and the other side the public one
+(decision 0009). It reads the stored log and runs no simulator code, so it also works on a restored
+battle. A request is not part of the log, so `requestOf` is separate.
+
+**A spectator.** **Not implemented and untested in Stage 0.** Nothing in `packages/`, `bench/` or
+`scripts/` produces or consumes a spectator stream: the only division of the log by recipient is the
+per-side one in `playerLogOf`, which takes `p1` or `p2`. In Showdown's protocol in general, a spectator
+gets the public version of every line and no request, so it knows neither side's team nor exact HP.
+What a spectator stream would contain in the pinned simulator version has not been checked here.
+
+## 2. Where ground truth may be used
+
+Ground truth means the full opposing team, the seed, exact opposing HP, and anything else a player
+could not see. It is allowed only in `testkit`, in tests and in `bench/` (specification, section 7).
+The functions that expose it are `truthOf`, `logOf` and `snapshot` (a snapshot string holds the whole
+battle, both teams included); `legalActions` with `view: 'omniscient'` reads real state too. The doc
+comment of `truthOf` says it is "for tests and benchmarks, never for analysis code".
+
+This is why `packages/tracker` is isolated. It receives a player-view stream and nothing else, and
+outside `testkit` no package's source may import `sim-adapter`. A package's own tests may import any
+package (section 6).
+
+## 3. What the tracker receives
+
+`packages/tracker` has three functions: `createTracker()`, `feed(tracker, lines)` and
+`viewOf(tracker)`. `feed` takes protocol lines as strings. The tracker never imports `sim-adapter`,
+and its only `@battlelens/*` import is `core`. It has no side parameter: which side's HP is exact is a
+property of the stream it was fed, not a setting. Its `TrackedPokemon` doc comment says so: for the
+side whose stream it is, `hp` and `maxHp` are exact; for the other side `hp / maxHp` is a fraction.
+
+The tracker's view holds only what the stream carried. A `testkit` driver, `runTrackerGame`, feeds it
+`playerLogOf(battle, own)` lines and nothing else.
+
+## 4. The `view` argument of `legalActions`
+
+`legalActions(battle, side, view)` lists what a side may choose at its pending request. `view` is
+`'omniscient'` or `'player'` (type `View` in `core`); any other value throws a `TypeError`. The two
+differ where the request does not say whether a choice will be accepted:
+
+- **`maybeTrapped`.** With `'omniscient'`, the real `trapped` state of the Pokémon decides: if it is
+  trapped (including a trap the request reports only as `maybeTrapped`) no switch is listed. With
+  `'player'`, only the request is read: if it says `maybeTrapped`, every switch is listed with
+  `possiblyIllegal: true`, because the player cannot know whether the simulator will accept it.
+- **`maybeDisabled`.** With `'omniscient'`, a move that a hidden effect (Imprison) disables is not
+  listed. With `'player'`, the moves the request shows as usable are listed and each carries
+  `possiblyIllegal: true`. Z-Moves are not flagged and are listed from the request in both views;
+  that they ignore a disabled base move was read from the simulator's code and is untested (decision
+  0007).
+
+One more difference follows from the second case: when a hidden effect disables every move, the
+omniscient view lists every move slot (the simulator takes each as Struggle), which the request alone
+does not show. Everything else is the same in both views. Note that `legalActions` takes the battle
+handle in both cases: `view: 'player'` is a promise about what the function reads, kept by the function, and it
+does not stop a caller from also holding the battle. Stage 1 requirement 1 (in
+`docs/ARCHITECTURE.md`) is about closing that gap.
+
+## 5. How the tracker is checked against truth
+
+The check is a test design, not a feature of the tracker. `runTrackerGame` in `testkit`:
+
+1. plays a seeded random game with the simulator;
+2. at each decision point feeds the tracker the new lines of `playerLogOf(battle, own)` only. It
+   also checks that the lines already fed have not changed, and records a change as an error;
+3. reads `viewOf(tracker)` and `truthOf(battle)` and passes both to `trackerMismatches(view, truth,
+   own)`, a pure function that compares two plain values and returns the failed checks, or `null`
+   for a position that is not compared (a side has no active Pokémon, or an active Pokémon has 0 HP).
+
+The tracker only ever receives the stream. The truth goes into the comparison function and nowhere
+else, so the tracker cannot see what it is being compared with. The seven checks are own HP, opposing
+HP, status, stat stages, weather, hazards, and that the opposing Pokémon's revealed moves are a subset
+of its real moves (checked against the whole opposing team when it has an unexposed Illusion user;
+decision 0009). Opposing HP is compared as a fraction, within one point. The driver returns
+`{ record, errors }`, and the tests assert `errors` is empty and that each check was exercised at
+least once.
+
+The `feedFrom` option of `runTrackerGame` feeds the other side's stream while comparing as `own`. It
+exists only to test that a wrong feed is caught.
+
+## 6. What is enforced by code and what only by review
+
+| Rule | Enforced by | How |
+| --- | --- | --- |
+| `pokemon-showdown` only in `sim-adapter`, `@smogon/calc` only in `calc-adapter`, `@pkmn/*` only in `tracker` | the boundary check | `scripts/check-boundaries.mjs`, rule `THIRD-PARTY` |
+| `tracker` does not import `sim-adapter`; only `testkit` imports the adapters | the boundary check | table of allowed `@battlelens/*` imports, rule `PACKAGE-IMPORT`; its `src/` only. Tests may import any package |
+| A new package cannot skip the table | the boundary check | rule `UNKNOWN-PACKAGE` |
+| `packages/` opens no network connection | the boundary check, partly | rule `NETWORK`: network modules, `fetch`, `WebSocket`, `XMLHttpRequest`, `EventSource`. Not through a dependency or an alias |
+| Nothing under `packages/`, `bench/` or `scripts/` has a relative import into `research/` or `experiments/` | the boundary check | rule `PRESERVED`. `research/` itself is not scanned, and a read by path is not an import (review) |
+| Snapshots cross as strings | the adapter's interface and types; a cast is left to review | `snapshot` returns a string, `restore` throws a `TypeError` for anything else, `SimBattle` is opaque in its type. At run time the handle is the simulator's object, and `testkit` and `bench/` hold one, so a cast there would reach `fromJSON` |
+| `tracker` receives a player-view stream only | test design and review | `feed` takes any strings and has no side parameter; the driver feeds `playerLogOf` only. See the row on `logOf` below |
+| The tracker never sees the truth it is compared with | test design | `trackerMismatches` is a pure function over two values, and the tracker's API cannot take a truth |
+| Ground truth only in `testkit`, tests and `bench` | the boundary check for `packages/` | no package `src/` other than `testkit` may import `sim-adapter`. `bench/` and `scripts/` are not restricted by the table |
+| `view: 'player'` reads only the request | the function's own code | not checked by a program for callers; the caller still holds the battle |
+| Nobody feeds the tracker `logOf` (the omniscient log) instead of `playerLogOf` | review | `testkit` may import both, and no check separates them. Untested: what the tracker does with an omniscient log |
+| No choice is submitted to a real battle | review | nothing in the repository has a network client to do it with (decision 0011) |
+| No download of replays, datasets, teams or model weights | review | the boundary check does not read dependencies, and `research/` is not scanned for `NETWORK` |
+| No wall-clock value in an assertion | review | decision 0011 |
+
+## 7. Safety rules
+
+These come from section 7 of the specification and apply to everything in the repository:
+
+- No code in `packages/` may open a network connection. The boundary check looks for network modules
+  and the network globals under `packages/` and fails on one.
+- No code may submit, or help submit, a choice to a real battle. No script checks this. Stage 0 has no
+  network client and no connection to Pokémon Showdown's servers or replay service, so there is
+  nothing that could submit one.
+- Do not download replays, datasets, teams or model weights. The fixture teams are handwritten, the
+  simulator and tools are pinned npm and pip packages, and the replication under `research/ml` reads
+  only the preserved files under `experiments/`. Review keeps it so.
+- Ground truth is available only in `testkit`, tests and `bench` (section 2 above), and `tracker`
+  receives only a player-view protocol stream (section 3).

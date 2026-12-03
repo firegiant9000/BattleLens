@@ -1,0 +1,99 @@
+== B1: why does re-using one parsed JSON object corrupt later clones? ==
+  restored.log === parsed.log (same array object)? true
+  restored pokemon.set === parsed set object? true
+  parsed.log length before=54 after stepping the first clone=65
+  ok: stepping a clone MUTATES the shared parsed object (log array is aliased)
+  parsed.log === ORIGINAL battle.log (toJSON does not copy the log)? true | original battle log length is now 65
+  ok: the ORIGINAL battle's log was also extended by the clone's turn: source, parsed object and every clone share one array
+  ok: second clone shares its log array with the first clone
+  ok: second clone is at turn 2 but its log already contains "|turn|3"
+  ok: fresh JSON.parse per clone: 200/200 clones identical after one step
+  ok: structuredClone per clone also safe
+
+== B2: property test — snapshot/restore must not change the future ==
+  gen9randombattle (60 games): 533 snapshot points, 0 divergences
+  ok: gen9randombattle (60 games): original and restored clone stay log-identical for 4 further decisions
+  gen9nationaldexag (30 games): 339 snapshot points, 0 divergences
+  ok: gen9nationaldexag (30 games): original and restored clone stay log-identical for 4 further decisions
+  gen9ou (30 games): 354 snapshot points, 0 divergences
+  ok: gen9ou (30 games): original and restored clone stay log-identical for 4 further decisions
+
+== B3: named mechanics survive snapshot/restore (scripted) ==
+  ok: Choice lock: restored request offers only Knock Off
+  ok: PP: Knock Off 31/32 after one use, preserved
+  ok: Consumed/removed item: Blissey has no item after Knock Off, preserved
+  ok: Entry hazard: Stealth Rock on p1 side preserved
+  ok: Weather: snow with 3 turns left, preserved
+  ok: Screen: Aurora Veil duration 7 (8 with Light Clay, minus one end-of-turn), preserved
+  ok: Protect counter: stall volatile counter=3, preserved
+  ok: Encore: move=protect, duration=2, preserved
+  ok: Encore: restored request offers exactly one move
+  ok: Disable/Encore volatiles identical after restore: encore,stall
+  ok: Delayed move: Future Sight pending, lands on turn 8, preserved
+  ok: After restore, 5 more decisions (incl. Future Sight landing, screen/weather expiry) are log-identical
+  (Garganacl survived; forcing a faint path instead)
+  ok: Forced switch: pending forceSwitch request (and opponent wait) preserved
+  ok: Battle.requestState === "switch" preserved
+  ok: Restored battle accepts the forced switch and proceeds to the next move request
+  ok: Substitute: sub HP 75 preserved
+  ok: Tera: used flag and Tera type preserved; no longer offered
+  ok: Temporary type change (Tera) preserved: Water
+  ok: Form change preserved: Ogerpon-Wellspring-Tera
+  ok: OU scripted line: 6 further decisions log-identical after restore
+
+== B4: which fields does a from-scratch reconstruction need? (ablation) ==
+  gen9randombattle, 120 positions: positions whose next 3 decisions DIVERGE from truth when one field group is reverted to its fresh-battle value
+    revert turn_counter           120/120  100%
+    revert forme_types_gimmick    120/120  100%
+    revert positions              119/120   99%
+    revert hp_status              116/120   97%
+    revert prng                    89/120   74%
+    revert pending_request         44/120   37%
+    revert other_battle            40/120   33%
+    revert other_pokemon_history   38/120   32%
+    revert items_abilities         31/120   26%
+    revert side_conditions         30/120   25%
+    revert boosts                  17/120   14%
+    revert field                   12/120   10%
+    revert pp_moves                12/120   10%
+    revert volatiles                7/120    6%
+    revert (none reverted)          0/120    0%
+    revert other_side               0/120    0%
+    revert side_history             0/120    0%
+    revert gimmick_flags            0/120    0%
+  ok: control: reverting nothing reproduces the truth exactly
+  gen9nationaldexag, 60 positions: positions whose next 3 decisions DIVERGE from truth when one field group is reverted to its fresh-battle value
+    revert turn_counter            60/60  100%
+    revert positions               59/60   98%
+    revert forme_types_gimmick     59/60   98%
+    revert hp_status               58/60   97%
+    revert prng                    40/60   67%
+    revert items_abilities         26/60   43%
+    revert field                   23/60   38%
+    revert other_pokemon_history   14/60   23%
+    revert side_conditions         12/60   20%
+    revert other_battle            11/60   18%
+    revert pending_request         11/60   18%
+    revert volatiles                5/60    8%
+    revert gimmick_flags            4/60    7%
+    revert boosts                   2/60    3%
+    revert (none reverted)          0/60    0%
+    revert other_side               0/60    0%
+    revert side_history             0/60    0%
+    revert pp_moves                 0/60    0%
+  ok: natdex AG control: reverting nothing reproduces the truth exactly
+  keys in other_battle: sentRequests, forceRandomChance, formatData, gameType, activePerHalf, faintQueue, sentEnd, midTurn, started, ended, effect, effectState, event, events, eventDepth, activeMove, activePokemon, activeTarget, lastMove, lastMoveLine, lastSuccessfulMoveThisTurn, lastDamage, effectOrder, quickClawRoll, speedOrder
+  keys in other_side: foe, allySide, lastSelectedMoveSlot, lastEnemySelectedMove, lastEnemyMove
+  keys in other_pokemon_history: m, speciesState, dynamaxLevel, gigantamax, ppUps, itemKnockedOff, trapped, maybeTrapped, maybeDisabled, maybeLocked, subFainted, baseTypes, switchFlag, forceSwitchFlag, skipBeforeSwitchOutEventFlag, draggedIn, newlySwitched, beingCalledBack, lastMove, lastMoveEncore, lastMoveUsed, moveThisTurn, statsRaisedThisTurn, statsLoweredThisTurn, hurtThisTurn, lastDamage, attackedBy, timesAttacked, activeTurns, activeMoveActions, previouslySwitchedIn, truantTurn, bondTriggered, heroMessageDisplayed, swordBoost, shieldBoost, syrupTriggered, stellarBoostedTypes, isStarted, duringMove, lastMoveTargetLoc, moveLastTurnResult, moveThisTurnResult, pendingStaleness
+
+== B5: cost of the three reconstruction strategies ==
+  ok: replay-from-start with the same seed and inputs reproduces the battle exactly (turn 34, 40 decisions)
+  snapshot (toJSON+stringify): 0.39 ms | restore (parse+fromJSON): 0.73 ms | replay 40 decisions from turn 0: 24.3 ms | state size 60 KB
+
+== B1b: reproduce the round-1 "Infinite loop" failure and tie it to the shared log ==
+  shared object: 69/300 clones succeeded; first error "Infinite loop" when shared log had grown from 35 to 1006 lines (clone's sentLogPos=0)
+  ok: round-1 failure reproduced: later clones throw "Infinite loop"
+  ok: the throw happens exactly when log.length - sentLogPos exceeds the simulator's 1000-line guard
+  ok: fresh parse per clone: 300/300
+  shared parsed object with ONLY the log array copied per clone: 300/300 succeeded (other nested objects are rebuilt by deserializeWithRefs; pokemon.set objects remain shared)
+exit 0

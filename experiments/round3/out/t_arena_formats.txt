@@ -1,0 +1,10 @@
+gen9randombattle   100 games: re-run identical 100/100; replay from compact record 100/100; recorded choice errors 0; unfinished 0; mega 0, z-move 0
+   calculator: 26704 calculate() calls, 0 threw and were scored as zero damage by the helper; 154 Pokemon() constructions threw
+      154x Pokemon(): Cannot read properties of undefined (reading 'hp')
+gen7randombattle   100 games: re-run identical 100/100; replay from compact record 100/100; recorded choice errors 0; unfinished 0; mega 84, z-move 38
+   calculator: 25458 calculate() calls, 0 threw and were scored as zero damage by the helper; 296 Pokemon() constructions threw
+      296x Pokemon(): Cannot read properties of undefined (reading 'hp')
+gen9ou             100 games: re-run identical 100/100; replay from compact record 100/100; recorded choice errors 0; unfinished 0; mega 0, z-move 0
+   calculator: 24860 calculate() calls, 0 threw and were scored as zero damage by the helper; 0 Pokemon() constructions threw
+gen9nationaldexag  100 games: re-run identical 100/100; replay from compact record 100/100; recorded choice errors 0; unfinished 0; mega 193, z-move 78
+   calculator: 22562 calculate() calls, 0 threw and were scored as zero damage by the helper; 0 Pokemon() constructions threw

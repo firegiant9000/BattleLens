@@ -1,0 +1,34 @@
+
+== H [gen9randombattle] 60 games, mean 19.1 turns, 15340 protocol lines, handler errors 0 ==
+  tracker vs truth at 1143 decision points:
+    own active HP exact                            1143/1143 (100.0%)
+    opposing active HP within 1 point              1143/1143 (100.0%)
+    status both actives                            1143/1143 (100.0%)
+    stat stages both actives                       1143/1143 (100.0%)
+    weather                                        1143/1143 (100.0%)
+    hazards both sides                             1143/1143 (100.0%)
+    revealed moves are a subset of the true moves  1143/1143 (100.0%)
+  still hidden when the game ended: opposing Pokémon never seen 18/360 (5%); moves unrevealed 976/1434 (68%); of Pokémon seen: item unknown 185/342 (54%), ability unknown 266/342 (78%)
+
+== H [gen9ou] 20 games, mean 19.9 turns, 5950 protocol lines, handler errors 0 ==
+  tracker vs truth at 399 decision points:
+    own active HP exact                            399/399 (100.0%)
+    opposing active HP within 1 point              399/399 (100.0%)
+    status both actives                            399/399 (100.0%)
+    stat stages both actives                       399/399 (100.0%)
+    weather                                        399/399 (100.0%)
+    hazards both sides                             399/399 (100.0%)
+    revealed moves are a subset of the true moves  399/399 (100.0%)
+  still hidden when the game ended: opposing Pokémon never seen 0/120 (0%); moves unrevealed 336/480 (70%); of Pokémon seen: item unknown 46/120 (38%), ability unknown 60/120 (50%)
+
+== H [gen9nationaldexag] 20 games, mean 18.6 turns, 5000 protocol lines, handler errors 0 ==
+  tracker vs truth at 373 decision points:
+    own active HP exact                            373/373 (100.0%)
+    opposing active HP within 1 point              373/373 (100.0%)
+    status both actives                            373/373 (100.0%)
+    stat stages both actives                       373/373 (100.0%)
+    weather                                        373/373 (100.0%)
+    hazards both sides                             373/373 (100.0%)
+    revealed moves are a subset of the true moves  373/373 (100.0%)
+  still hidden when the game ended: opposing Pokémon never seen 0/120 (0%); moves unrevealed 350/480 (73%); of Pokémon seen: item unknown 110/120 (92%), ability unknown 72/120 (60%)
+exit 0

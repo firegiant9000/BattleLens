@@ -1,0 +1,21 @@
+p1-visible protocol lines: 52 | sample of HP lines as p1 sees them:
+    |switch|p1a: Dragonite|Dragonite, M|323/323
+    |switch|p2a: Ogerpon|Ogerpon-Hearthflame, F|100/100
+    |-damage|p1a: Dragonite|207/323
+    |-damage|p2a: Ogerpon|35/100
+same lines as a spectator sees them:
+    |switch|p1a: Dragonite|Dragonite, M|100/100
+    |switch|p2a: Ogerpon|Ogerpon-Hearthflame, F|100/100
+    |-damage|p1a: Dragonite|65/100
+    |-damage|p2a: Ogerpon|35/100
+client-tracked opponent active: {
+  species: 'Ogerpon-Hearthflame-Tera',
+  hpPct: 35,
+  revealedMoves: [ 'rocktomb', 'swordsdance' ],
+  boosts: { atk: 3 },
+  terastallized: 'Fire',
+  itemKnown: '(unknown)',
+  abilityKnown: 'embodyaspecthearthflame'
+}
+client-tracked my active: { species: 'Dragonite', hp: '207/323', boosts: { spe: 0, atk: 1 } }
+handler errors: 0 | turn: 3

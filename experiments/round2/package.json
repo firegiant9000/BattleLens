@@ -1,0 +1,30 @@
+{
+  "name": "battlelens-round2-experiments",
+  "version": "1.0.0",
+  "description": "Reproducible experiments for the BattleLens second-round assessment",
+  "main": "index.js",
+  "scripts": {
+    "all": "sh run_all.sh",
+    "a": "node exp/a_formats.js",
+    "b": "node exp/b_state.js",
+    "b6": "node exp/b6_follow.js",
+    "c": "node exp/c_search_perf.js",
+    "g1": "node exp/g_differential.js",
+    "h": "node exp/h_observable.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@pkmn/client": "0.7.4",
+    "@pkmn/data": "0.11.0",
+    "@pkmn/dex": "0.11.0",
+    "@pkmn/protocol": "0.7.4",
+    "@smogon/calc": "0.12.0",
+    "pokemon-showdown": "0.11.11"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  }
+}

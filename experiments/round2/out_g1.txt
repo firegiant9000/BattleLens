@@ -1,0 +1,12 @@
+== G1: @smogon/calc vs official simulator, turn-1 single-hit damage (corrected bridge) ==
+  move cases: 1490 (random battle 1136, hand-built OU/NatDex 354); skipped multi-hit: 19; calc could not build: 8
+  non-critical hits observed: 6175 -> inside calc roll set: 6130 (99.27%), outside: 45
+  critical hits observed:     342 -> inside calc crit roll set: 342 (100.00%), outside: 0
+  misses observed (excluded, not errors): 268
+  distinct mismatching matchups: 5
+   [randbats/HIT] Hydrapple [Regenerator/assaultvest] Fickle Beam -> Forretress [Sturdy/leftovers]: sim 135,134,126,124 vs calc 59-70  {-activate|p1a: Hydrapple|move: Fickle Beam}
+   [randbats/HIT] Oinkologne-F [Thick Fat/choicescarf] Body Slam -> Oinkologne-F [Thick Fat/leftovers]: sim 108,109 vs calc 90-106
+   [randbats/HIT] Wo-Chien [Tablets of Ruin/leftovers] Ruination -> Azumarill [Huge Power/choiceband]: sim 74 vs calc 0-0
+   [randbats/HIT] Mightyena [Intimidate/assaultvest] Super Fang -> Gouging Fire [Protosynthesis/heavydutyboots]: sim 111 vs calc 0-0
+   [randbats/HIT] Grafaiai [Poison Touch/assaultvest] Super Fang -> Quaquaval [Moxie/lifeorb]: sim 30 vs calc 0-0
+exit 0

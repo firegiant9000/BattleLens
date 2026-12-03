@@ -1,0 +1,1 @@
+gen9randombattle heuristic eps=0.1: 600 games, p1 284 / p2 316 / tie 0 / unfinished 0; rows 10636; choice errors 0; mega uses 0, z-move uses 0; 34 s -> data/g9_heuristic01.csv

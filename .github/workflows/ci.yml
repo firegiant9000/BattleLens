@@ -11,6 +11,7 @@ jobs:
   node:
     name: Node 22 on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -32,3 +33,47 @@ jobs:
         run: npm run typecheck
       - name: Tests (smoke tier)
         run: npm test
+      - name: Preserved experiments match their manifest
+        run: npm run verify:preserved
+      - name: Import and error-handling boundaries
+        run: npm run check:boundaries
+      - name: Runner self-test (a deliberately failing step must fail the runner)
+        run: npm run repro:selftest
+      # The reproduction command itself, as a developer runs it. It repeats the type-check, the tests
+      # and the two checks above in one command; the handoff asks CI to show that it exits zero.
+      - name: Reproduction runner
+        run: npm run repro
+      # Five preserved round-2 scripts are run in a temporary copy on the pinned packages, and their
+      # output is compared with the output captured in round 2. Its unit tests are part of `npm test`.
+      - name: Historical re-run
+        run: npm run repro:historical
+      # Also after a failed re-run, which is when a stray write is most likely.
+      - name: The historical re-run wrote nothing inside experiments/
+        if: ${{ !cancelled() }}
+        run: npm run verify:preserved
+
+  # The one Python job. Python is supported on Linux only, so there is no Windows entry here.
+  research-ml:
+    name: research/ml replication, Python 3.13 on ubuntu-latest
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Show tool versions
+        run: python --version
+      - name: Fresh virtual environment from the pinned requirements
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install --requirement research/ml/requirements.txt
+      - name: The environment holds the pinned packages and nothing else
+        run: .venv/bin/python -m pip freeze | diff - research/ml/requirements.txt
+      - name: Replication test
+        run: .venv/bin/python -m pytest research/ml -v
+      # The test only says "within 0.001". This puts the values themselves in the log.
+      - name: Measured values
+        run: .venv/bin/python research/ml/evaluator_replication.py
+      - name: The replication left the repository as it was
+        run: git status --porcelain --untracked-files=all | diff - /dev/null

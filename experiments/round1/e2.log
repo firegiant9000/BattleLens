@@ -1,0 +1,17 @@
+2a. serialized state size (bytes): 27586
+    two clones, same choices -> identical logs: true
+    original untouched (turn): 2 | clone turn: 3
+2b. deserialize from JSON string: 0.73 ms per clone (300 clones)
+    serialize: 0.21 ms per call
+2c. 200 reseeded samples of (Earthquake, Ivy Cudgel) after DD/SD turn: {
+  'Dragonite alive / Ogerpon alive': 184,
+  'Dragonite alive / Ogerpon KO': 9,
+  'Dragonite KO / Ogerpon alive': 7
+}
+2d. injected: Ogerpon boosts {"atk":1,"def":0,"spa":0,"spd":0,"spe":0,"accuracy":0,"evasion":0} tera Fire | types [ 'Fire' ] | SR on my side: true | Skarmory hp 133/334 | Metagross status par
+    survives serialize round trip: true
+2e. legal actions p1: move 1 | move 2 | move 3 | move 3 zmove | move 4 | switch 2 | switch 3 | switch 4
+    legal actions p2: move 1 | move 2 | move 3 | move 4 | switch 2 | switch 3 | switch 4
+2f. clone + one turn: 1.92 ms each -> 522 one-turn evaluations/sec (single thread)
+    200 random playouts to the end: 18.2 ms each (55/sec), avg 18.1 turns, 1.01 ms per turn; results { Me: 26, Opp: 174, '': 0 }
+2g. reusing one parsed object across clones FAILS: Infinite loop

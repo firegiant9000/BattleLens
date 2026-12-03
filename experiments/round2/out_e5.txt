@@ -1,0 +1,2 @@
+search_lr_om chose a voluntary switch on 1622/6896 move decisions (23.5%)
+search_lr_om vs maxdmg: search_lr_om won 263/300 (87.7%); pairs: search_lr_om won both 115, maxdmg won both 2, split 33

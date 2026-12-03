@@ -1,0 +1,35 @@
+{
+  "description": "Matchups in which the simulator's turn-one damage falls outside @smogon/calc's roll set, found by the full tier of the differential test. Built once from the full tier and edited by hand, each entry with its reason; no test writes this file. The smoke tier fails for a mismatch that is not listed; the full tier also fails for a listed mismatch that is no longer found.",
+  "mismatches": [
+    {
+      "format": "gen9randombattle",
+      "kind": "hit",
+      "matchup": "Hydrapple [regenerator/assaultvest] Fickle Beam -> Forretress [sturdy/leftovers]",
+      "reason": "Fickle Beam doubles its power three times in ten, which the simulator announces with an -activate line. The calculator has one power for it, 80. The simulator's 124 to 135 are about twice the calculator's 59 to 70; the hits that did not double are inside the roll set."
+    },
+    {
+      "format": "gen9randombattle",
+      "kind": "hit",
+      "matchup": "Medicham [purepower/choiceband] Bullet Punch -> Mimikyu [disguise/lifeorb]",
+      "reason": "Mimikyu's intact Disguise takes the hit: the simulator logs the ability and a damage of 0. The calculator does not model an intact Disguise and returns the full roll, 132 to 156."
+    },
+    {
+      "format": "gen9randombattle",
+      "kind": "hit",
+      "matchup": "Wo-Chien [tabletsofruin/leftovers] Ruination -> Azumarill [hugepower/choiceband]",
+      "reason": "Ruination takes half of the target's current HP: 149 of Azumarill's 298. The calculator has no rule for the move and returns 0."
+    },
+    {
+      "format": "gen9randombattle",
+      "kind": "hit",
+      "matchup": "Mightyena [intimidate/assaultvest] Super Fang -> Gouging Fire [protosynthesis/heavydutyboots]",
+      "reason": "Super Fang takes half of the target's current HP: 138 of Gouging Fire's 277. The calculator has no rule for the move and returns 0."
+    },
+    {
+      "format": "gen9randombattle",
+      "kind": "hit",
+      "matchup": "Grafaiai [poisontouch/assaultvest] Super Fang -> Quaquaval [moxie/lifeorb]",
+      "reason": "Super Fang takes half of the target's current HP: 132 of Quaquaval's 264. The calculator has no rule for the move and returns 0."
+    }
+  ]
+}

@@ -1,0 +1,191 @@
+# Reproducing the results
+
+Every command in this repository, what it runs, what a pass proves, and on which operating systems
+it has been verified. "Verified in CI" means a run of the workflows in `.github/workflows/` on
+GitHub's `windows-latest` and `ubuntu-latest` runners with Node 22. Anything else is marked.
+
+The table under "Where each command has been verified" gives the state of each command and names
+the CI runs behind it.
+
+macOS is untested everywhere. Python is supported on Linux only.
+
+## Setup
+
+Windows (PowerShell):
+
+```powershell
+nvm install 22; nvm use 22        # nvm-windows; any other version manager works too
+node --version                    # must print v22
+git clone -c core.autocrlf=false https://github.com/firegiant9000/BattleLens.git battlelens
+cd battlelens
+npm ci
+```
+
+Linux: the same commands with any Node version manager.
+
+- `npm ci` installs exactly what `package-lock.json` lists. After the clone it is the only step that
+  needs the network. Every version is pinned without a range; do not upgrade one.
+- Git settings are local to the clone. Never use `git config --global` or `--system` for this
+  repository. In an existing clone: `git config --local core.autocrlf false`. The committed
+  `.gitattributes` is what guarantees line endings (LF for text, no conversion at all under
+  `experiments/`); the clone option only prevents a conversion during checkout on a machine whose
+  global setting differs.
+- Every script is a Node program. There are no shell or batch scripts to run.
+
+## The two commands to start with
+
+| Command | What it runs | Time |
+| --- | --- | --- |
+| `npm run repro` | Type-check, tests (smoke tier), preserved-file check, boundary check, then a summary table | About a minute |
+| `npm run repro:historical` | Five preserved round-2 scripts, compared with their captured output | One to two minutes |
+
+Both exit non-zero when anything fails. Neither runs the other.
+
+## Every command
+
+### Checks
+
+| Command | What it runs | What a pass proves |
+| --- | --- | --- |
+| `npm ci`, then `git diff --exit-code package-lock.json` | Installs from the lockfile and compares the lockfile with the committed one | The pinned dependencies install on this system and the install did not change the lockfile |
+| `npm run typecheck` | `tsc -p tsconfig.json` over the packages, their tests, `scripts/test` and `bench` | The code type-checks under strict TypeScript |
+| `npm test` | Vitest over `packages/*/test`, `scripts/test` and `bench/test` at small sample sizes (the smoke tier) | Nothing is grossly broken: the same tests as the full tier, on fewer games. For the differential test: every mismatch found is on the known list and agreement is at least 95% |
+| `npm run test:slow` | The same test files with `BATTLELENS_TIER=full`: the round-2 sample sizes (the full tier) | The system still reproduces its validated behaviour. For the differential test: at least 99.0% agreement per format, non-critical and critical hits separately, and the mismatches found are exactly the known list |
+| `npm run verify:preserved` | Hashes every file under `experiments/round1`, `round2`, `round3` and compares with `experiments/MANIFEST.sha256` | No preserved file was modified, removed or added (88 files) |
+| `npm run check:boundaries` | `scripts/check-boundaries.mjs` over `packages/`, `bench/` and `scripts/` | The import rules hold, no code under `packages/` uses a network interface, and no `catch` block is empty. What it cannot check is listed in decision 0011 |
+| `npm run repro` | The four checks above that need no network (`typecheck`, `test`, `verify:preserved`, `check:boundaries`), each as a child process without a shell | All four pass. Every step runs even after a failure, the summary names each failing step, and the exit code is 1 if any failed |
+| `npm run repro:full` | The same with the full tier in place of the smoke tier | As `npm run repro`, at full sample sizes |
+| `npm run repro:selftest` | `scripts/test/repro.test.ts` alone (it is also part of `npm test`) | The runner can fail: given a step that exits 3 between two that pass, it exits 1 and names that step |
+| `npm run repro:historical` | See the next section | The five round-2 scripts still print what they printed in round 2, on the pinned packages |
+
+The smoke tier and the full tier contain the same tests. Only sample sizes differ, and the
+differential test's pass rule as described above. No assertion in either tier reads a time; that
+rule is kept by review, not by a program (decision 0011).
+
+### The historical re-run
+
+`npm run repro:historical` (`scripts/repro-historical.mjs`, decision 0016):
+
+1. compares the installed versions of `pokemon-showdown`, `@smogon/calc`, `@pkmn/client`,
+   `@pkmn/protocol`, `@pkmn/data` and `@pkmn/dex` with the versions pinned in
+   `experiments/round2/package.json`, and stops with exit code 1 on any difference;
+2. copies `experiments/round2` to a new temporary folder and runs there, never in place, after
+   checking from the copy that each of those packages would be loaded from this repository's
+   `node_modules` and not from a `node_modules` folder above the temporary directory;
+3. runs `exp/a_formats.js`, `exp/b_state.js`, `exp/b6_follow.js`, `exp/g_differential.js` and
+   `exp/h_observable.js` with the current Node binary, without a shell, two at a time;
+4. normalises each script's output and its capture (`out_a.txt`, `out_b.txt`, `out_b6.txt`,
+   `out_g1.txt`, `out_h.txt`) in the same way and compares them line by line.
+
+The normalisation converts CRLF to LF, drops lines that are only `exit <number>`, replaces the
+number before ` playouts/s` and before ` ms` with `<T>`, and trims trailing whitespace and trailing
+blank lines. Only timing values are masked; the rest of a timing line is compared. A script that
+does not exit 0, or one differing character, fails the command, which prints the first differing
+line.
+
+Options: `--list` prints the scripts and captures without running anything; `--only exp/a_formats.js`
+runs one script; `--concurrency <n>` sets how many run at once.
+
+What a pass does not prove: that the experiments were sound. `exp/b6_follow.js` used information a
+player does not have (`docs/EXPERIMENT_LOG.md`). The re-run shows only that the scripts' behaviour
+has not changed.
+
+### Other commands
+
+| Command | What it does | Notes |
+| --- | --- | --- |
+| `npm run bench:throughput` | Measures snapshot and restore time, one-turn evaluations per second, random playouts per second, and one against two worker processes. Writes `bench/results/<UTC timestamp>-throughput/` with `manifest.json`, `raw.json` and `output.txt` | Refuses to write into a folder that exists. Never part of a test. The numbers describe one machine at one commit and prove nothing about correctness (decision 0010). No result folder is committed |
+| `npm run docs:formats` | Writes `docs/FORMAT_SUPPORT.md` from the format registry | Run it after changing `packages/formats/src/registry.ts`; a test fails when the file and the registry differ. Never edit the file by hand |
+
+### Python: the research replication (Linux only)
+
+From the repository root, with Python 3.13:
+
+```sh
+python3.13 -m venv .venv
+.venv/bin/python -m pip install --requirement research/ml/requirements.txt
+.venv/bin/python -m pytest research/ml
+.venv/bin/python research/ml/evaluator_replication.py    # prints the measured values
+```
+
+It repeats the logistic-regression part of round-2 Experiment F on the preserved data and requires
+round 2's numbers: held-out log-loss 0.5661 for the 17-feature model and 0.5767 for the HP-only
+model, each within 0.001, with 2,400 training games, 600 test games and 56,066 rows. It reads two
+files under `experiments/round2` and writes nothing there. See `research/ml/README.md` for what the
+result does and does not mean.
+
+No npm script starts Python. Python is not part of the Windows setup, and the replication has never
+been run on Windows: Windows is unsupported and untested for it.
+
+## What CI runs
+
+`.github/workflows/ci.yml`, on every push:
+
+- A Node 22 job on `windows-latest` and on `ubuntu-latest`: `npm ci`; the lockfile comparison;
+  `npm run typecheck`; `npm test`; `npm run verify:preserved`; `npm run check:boundaries`;
+  `npm run repro:selftest`; `npm run repro`; `npm run repro:historical`; then
+  `npm run verify:preserved` again, to show that the re-run wrote nothing under `experiments/`.
+- A Python 3.13 job on `ubuntu-latest` only: a fresh virtual environment from
+  `research/ml/requirements.txt`, a check that `pip freeze` equals that file, `pytest research/ml`,
+  the script that prints the values, and a check that the working tree is unchanged afterwards.
+
+`.github/workflows/nightly.yml` runs `npm run test:slow` on both systems. GitHub starts a schedule
+only from the default branch, so the nightly schedule begins once the workflow file is on `main`.
+Until then it runs when it is started by hand on a branch, and on a push that changes the workflow
+file itself.
+
+No step is allowed to fail: there is no `continue-on-error`.
+
+## Where each command has been verified
+
+The table gives the state at commit `1152b5c`, the commit that added the historical re-run. A later
+commit that changes only documents does not change it.
+
+| Command | Windows | Linux |
+| --- | --- | --- |
+| `npm ci` and the unchanged lockfile | Verified in CI | Verified in CI |
+| `npm run typecheck` | Verified in CI | Verified in CI |
+| `npm test` | Verified in CI | Verified in CI |
+| `npm run test:slow` | Verified in CI at `e649525` (Nightly workflow, started by hand on the branch) | Verified in CI at `e649525` (Nightly workflow, started by hand on the branch) |
+| `npm run verify:preserved` | Verified in CI | Verified in CI |
+| `npm run check:boundaries` | Verified in CI | Verified in CI |
+| `npm run repro` | Verified in CI | Verified in CI |
+| `npm run repro:selftest` | Verified in CI | Verified in CI |
+| `npm run repro:full` | Not verified as one command. Its steps are verified separately, the full tier by the Nightly workflow | Not verified as one command. Its steps are verified separately, the full tier by the Nightly workflow |
+| `npm run repro:historical` and its unit tests | Verified in CI: all five scripts match (54, 98, 10, 11 and 33 lines compared) | Verified in CI: all five scripts match (the same line counts) |
+| `npm run verify:preserved` after the historical re-run | Verified in CI: 88 files unchanged | Verified in CI: 88 files unchanged |
+| `npm run bench:throughput` | Not run in CI. Its code is tested at small sizes by `npm test` | Not run in CI. Its code is tested at small sizes by `npm test` |
+| `npm run docs:formats` | Run on the development machine only | Untested. A test in `npm test` compares its output function with the committed file on both systems |
+| Python replication | Unsupported and untested | Verified in CI |
+
+The CI runs behind this table:
+
+- CI run 47042244530 at commit `1152b5c`: both Node jobs (30 test files, 743 tests, `repro: OK, 4
+  steps passed`, the historical re-run and the second preserved-file check) and the Python job
+  (`4 passed`).
+- Nightly run 47032146991 at commit `e649525`, both systems: the full tier. The commits between
+  `e649525` and `1152b5c` change the format registry with its tests, give three tests a longer time
+  limit and add the tests of the historical re-run. A Nightly run at a later commit is named in the
+  pull request that carries it, since a document cannot name a run of its own commit.
+
+The three verifications the specification asks for on both systems are in that CI run: `npm ci`
+from the committed lockfile leaves `package-lock.json` unchanged; `npm run repro` and
+`npm run repro:historical` exit zero and the runner self-test fails on its deliberately failing
+step; the normalisation unit tests pass and the five historical comparisons pass with the captures
+as stored.
+
+## If something fails
+
+- **Every test suite fails on Windows with "Cannot read properties of undefined (reading
+  'config')".** The working directory has a lower-case drive letter (`c:\...`), which makes Vitest
+  load itself twice. Start the command from a path with an upper-case drive letter, or run
+  `npm --prefix "C:/path/to/battlelens" test`. CI is not affected.
+- **Tests time out at 5,000 ms and the suite takes much longer than usual.** The machine is busy.
+  Run the suite again with nothing else running before suspecting a change.
+- **`npm run verify:preserved` reports a problem.** A file under `experiments/` was changed, removed
+  or added. Restore it from Git (`git status experiments` shows what changed). Never regenerate the
+  manifest.
+- **`npm run repro:historical` reports a version difference.** `node_modules` does not match the
+  lockfile. Run `npm ci`.
+- **`npm run repro:historical` reports a differing line.** That is a finding, not noise: the
+  normalisation masks timing values only. Do not add a rule to make it pass.
