@@ -34,3 +34,11 @@ jobs:
         run: npm test
       - name: Preserved experiments match their manifest
         run: npm run verify:preserved
+      - name: Import and error-handling boundaries
+        run: npm run check:boundaries
+      - name: Runner self-test (a deliberately failing step must fail the runner)
+        run: npm run repro:selftest
+      # The reproduction command itself, as a developer runs it. It repeats the type-check, the tests
+      # and the two checks above in one command; the handoff asks CI to show that it exits zero.
+      - name: Reproduction runner
+        run: npm run repro
