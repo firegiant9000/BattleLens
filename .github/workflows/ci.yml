@@ -42,3 +42,26 @@ jobs:
       # and the two checks above in one command; the handoff asks CI to show that it exits zero.
       - name: Reproduction runner
         run: npm run repro
+
+  # The one Python job. Python is supported on Linux only, so there is no Windows entry here.
+  research-ml:
+    name: research/ml replication, Python 3.13 on ubuntu-latest
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Show tool versions
+        run: python --version
+      - name: Fresh virtual environment from the pinned requirements
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install --requirement research/ml/requirements.txt
+      - name: The environment holds the pinned packages and nothing else
+        run: .venv/bin/python -m pip freeze | diff - research/ml/requirements.txt
+      - name: Replication test
+        run: .venv/bin/python -m pytest research/ml -v
+      - name: The replication left the repository as it was
+        run: git status --porcelain --untracked-files=all | diff - /dev/null
