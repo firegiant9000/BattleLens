@@ -45,9 +45,10 @@ describe('level 1 criteria', () => {
 });
 
 describe('the registry', () => {
-  it('registers the seven Stage 0 formats', () => {
+  it('registers the Stage 0 formats and gen7randombattle', () => {
     expect(FORMATS.map((f) => f.id)).toEqual([
       'gen9randombattle',
+      'gen7randombattle',
       'gen9ou',
       'gen9nationaldexag',
       'gen9nationaldex',
@@ -65,6 +66,12 @@ describe('the registry', () => {
 
   it('records gen9randombattle as a generated-team format', () => {
     expect(getFormat('gen9randombattle').teams).toBe('generated');
+  });
+
+  it('gen7randombattle is a generated-team format at level 0', () => {
+    const entry = getFormat('gen7randombattle');
+    expect(entry).toMatchObject({ teams: 'generated', level: 0, stage0Target: 0 });
+    expect(entry.note).toBe('added in Stage 1 for the arena; not checked against the calculator or the tracker');
   });
 
   it('records every level 1 criterion as met or unmet in every entry', () => {

@@ -114,6 +114,14 @@ const MECHANICAL_MET: Readonly<Record<Level1CriterionId, boolean>> = {
 export const FORMATS: readonly FormatEntry[] = [
   { id: toFormatId('gen9randombattle'), teams: 'generated', level: 1, stage0Target: 1, level1: RANDOM_BATTLE_MET },
   {
+    id: toFormatId('gen7randombattle'),
+    teams: 'generated',
+    level: 0,
+    stage0Target: 0,
+    note: 'added in Stage 1 for the arena; not checked against the calculator or the tracker',
+    level1: NOTHING_MET,
+  },
+  {
     id: toFormatId('gen9ou'),
     teams: 'constructed',
     level: 0,
