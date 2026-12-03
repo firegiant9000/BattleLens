@@ -67,6 +67,11 @@ export interface PokemonTruth {
   readonly level: number;
   /** The id of its current ability. */
   readonly ability: string;
+  /**
+   * The id of the ability of its forme when nothing has replaced it. Mummy, or an ability copied by
+   * Transform, changes `ability` only; a Mega Evolution changes both.
+   */
+  readonly baseAbility: string;
   /** The nature its set names; empty when the set names none. */
   readonly nature: string;
   /** The effort values of its set. */
@@ -104,6 +109,8 @@ export interface BattleStats {
 export interface SideTruth {
   /** `null` until the battle has left team preview. A fainted Pokémon stays here until it is replaced. */
   readonly active: PokemonTruth | null;
+  /** Every Pokémon of the side, the active one included, in the simulator's current order. */
+  readonly team: readonly PokemonTruth[];
   /** Side conditions: entry hazards and screens. */
   readonly conditions: EffectsTruth;
   /** What is pending on the active slot, such as a delayed move that will hit it. */
@@ -157,6 +164,7 @@ function pokemonTruth(pokemon: Pokemon): PokemonTruth {
     volatiles: effectsTruth(pokemon.volatiles),
     level: pokemon.level,
     ability: pokemon.ability,
+    baseAbility: pokemon.baseAbility,
     nature: pokemon.set.nature ?? '',
     evs: statTable(pokemon.set.evs, 'EVs'),
     ivs: statTable(pokemon.set.ivs, 'IVs'),
@@ -197,6 +205,7 @@ export function truthOf(battle: SimBattle): BattleTruth {
     const active: Pokemon | null | undefined = side.active[0];
     return {
       active: active ? pokemonTruth(active) : null,
+      team: side.pokemon.map(pokemonTruth),
       conditions: effectsTruth(side.sideConditions),
       slotConditions: effectsTruth(side.slotConditions[0]),
     };

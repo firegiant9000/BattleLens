@@ -15,3 +15,12 @@ export type {
 } from './differential.js';
 export { randomActions, randomPlayout } from './playout.js';
 export type { PlayoutOptions, PlayoutRecord, PlayoutResult } from './playout.js';
+export { runTrackerGame } from './tracker-game.js';
+export type {
+  TrackerGameMismatch,
+  TrackerGameOptions,
+  TrackerGameRecord,
+  TrackerGameResult,
+} from './tracker-game.js';
+export { HAZARD_IDS, TRACKER_CHECKS, hasIllusionUser, trackerMismatches } from './tracker-check.js';
+export type { TrackerCheck, TrackerMismatch } from './tracker-check.js';

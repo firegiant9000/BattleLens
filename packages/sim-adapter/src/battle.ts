@@ -1,5 +1,7 @@
 import ps from 'pokemon-showdown';
 import type { Battle, Side } from 'pokemon-showdown';
+// The package's entry point does not export the function that divides a log by recipient.
+import simBattle from 'pokemon-showdown/dist/sim/battle.js';
 import { IllegalChoiceError, SIDE_IDS, SimulatorError, actionToChoice } from '@battlelens/core';
 import type { Action, FormatId, MoveModifier, Seed, SideId } from '@battlelens/core';
 import { pendingRequest } from './actions.js';
@@ -150,4 +152,28 @@ function winnerOf(sim: Battle): SideId | 'tie' | null {
 /** A copy of the battle's protocol log so far. It is omniscient: it holds both sides' private lines. */
 export function logOf(battle: SimBattle): string[] {
   return [...unwrap(battle).log];
+}
+
+/**
+ * The protocol lines the simulator has addressed to `side` so far: what that player's client is sent,
+ * and nothing the other side alone is told. Where the log holds a private and a public version of a
+ * line (after `|split|`), the side that owns it gets the private one and the other side the public one,
+ * so exact HP appears for the side's own Pokémon only. Requests are not part of the log; `requestOf`
+ * gives them. It reads the stored log and runs nothing, so it also works on a restored battle.
+ *
+ * The division is the simulator's own: the function its battle stream uses to give each player their
+ * lines.
+ *
+ * Between two decision points the lines of the earlier call are normally a prefix of the later call's,
+ * but that is not guaranteed. The simulator adds `[miss]` or `[still]` to the last `|move|` line it
+ * wrote, or removes that line, and it does not forget which line that was when the turn ends: a
+ * delayed move (Future Sight) that misses in a turn in which nothing else moved changes a line of an
+ * earlier turn. A real client keeps such a line as it was first sent. A caller that feeds a consumer
+ * step by step must therefore check that the lines it has fed are unchanged, and not assume it.
+ */
+export function playerLogOf(battle: SimBattle, side: SideId): string[] {
+  if (!SIDE_IDS.includes(side)) throw new TypeError(`side must be p1 or p2, got ${JSON.stringify(side)}`);
+  const channel = side === 'p1' ? 1 : 2;
+  const log = unwrap(battle).log.join('\n');
+  return simulate(`reading the lines sent to ${side}`, () => simBattle.extractChannelMessages(log, [channel])[channel]);
 }

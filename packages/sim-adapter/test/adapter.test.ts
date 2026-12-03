@@ -431,8 +431,21 @@ describe('logOf', () => {
 describe('truthOf', () => {
   it('has no active Pokémon, no weather and no conditions during team preview', () => {
     const battle = create({ format: AG, seed: SEED, teams: { p1: STRONG, p2: WEAK_THREE } });
-    const empty = { active: null, conditions: {}, slotConditions: {} };
-    expect(truthOf(battle)).toEqual({ weather: null, terrain: null, sides: { p1: empty, p2: empty } });
+    const empty = { active: null, team: expect.any(Array), conditions: {}, slotConditions: {} };
+    const truth = truthOf(battle);
+    expect(truth).toEqual({ weather: null, terrain: null, sides: { p1: empty, p2: empty } });
+    expect(truth.sides.p1.team.map((p) => p.species)).toEqual(['Pikachu', 'Blissey']);
+    expect(truth.sides.p2.team.map((p) => p.species)).toEqual(['Magikarp', 'Feebas', 'Caterpie']);
+  });
+
+  it('reports the whole team of each side, the active Pokémon included, with the moves of those on the bench', () => {
+    const battle = started(STRONG, WEAK_THREE);
+    const { p1, p2 } = truthOf(battle).sides;
+    expect(p1.team).toHaveLength(2);
+    expect(p1.team[0]).toEqual(p1.active);
+    expect(p1.team[1]).toMatchObject({ species: 'Blissey', ability: 'naturalcure', baseAbility: 'naturalcure' });
+    expect(p1.team[1]?.moves.map((m) => m.id)).toEqual(['seismictoss', 'softboiled']);
+    expect(p2.team.map((p) => p.species)).toEqual(['Magikarp', 'Feebas', 'Caterpie']);
   });
 
   it("reports the active Pokémon's forme, item, Tera state and the PP left on each move", () => {
@@ -569,6 +582,8 @@ describe('truthOf', () => {
     const { p1, p2 } = truthOf(battle).sides;
     expect(p2.active).toMatchObject({ species: 'Blissey', transformed: false, level: 100 });
     expect(p1.active).toMatchObject({ species: 'Blissey', transformed: true, level: 50, ability: 'naturalcure' });
+    // The copied ability replaces `ability` only: the base ability is still its own.
+    expect(p1.active?.baseAbility).toBe('imposter');
     expect(p1.active?.stats).toEqual(p2.active?.stats);
     expect(p1.active?.maxHp).toBeLessThan(p2.active?.maxHp ?? 0);
   });

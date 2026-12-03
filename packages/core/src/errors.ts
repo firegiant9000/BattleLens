@@ -22,9 +22,10 @@ export class SimulatorError extends Error {
 
 /**
  * Why an adapter could not answer. `unsupported-species`: the calculator cannot build that Pokémon.
- * `calculator-exception`: the calculator threw for any other reason.
+ * `calculator-exception`: the calculator threw for any other reason. `protocol-exception`: the tracker
+ * could not apply a protocol line, or the protocol client holds something the tracker has no name for.
  */
-export type AdapterErrorReason = 'unsupported-species' | 'calculator-exception';
+export type AdapterErrorReason = 'unsupported-species' | 'calculator-exception' | 'protocol-exception';
 
 /** An adapter could not answer. It is thrown; an adapter never returns a substitute value. */
 export class AdapterError extends Error {
