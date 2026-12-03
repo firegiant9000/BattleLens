@@ -26,6 +26,7 @@ import { fixtureTeam, mulberry32, randomActions, randomTeam, seed4, tierSize } f
 const OU = toFormatId('gen9ou');
 const ND_AG = toFormatId('gen9nationaldexag');
 const RANDOM = toFormatId('gen9randombattle');
+const GEN7_RANDOM = toFormatId('gen7randombattle');
 
 const DEFAULT: Action = { kind: 'default' };
 const BOTH_DEFAULT: StepActions = { p1: DEFAULT, p2: DEFAULT };
@@ -221,13 +222,17 @@ describe('B2: snapshot and restore do not change the future (property)', () => {
     p1: fixtureTeam(a),
     p2: fixtureTeam(b),
   });
-  const randomTeams = (game: number): Record<SideId, string> => ({
-    p1: randomTeam(RANDOM, 2 * game + 101),
-    p2: randomTeam(RANDOM, 2 * game + 102),
-  });
+  const randomTeamsOf =
+    (format: FormatId) =>
+    (game: number): Record<SideId, string> => ({
+      p1: randomTeam(format, 2 * game + 101),
+      p2: randomTeam(format, 2 * game + 102),
+    });
+  const randomTeams = randomTeamsOf(RANDOM);
 
   const cases: readonly (readonly [FormatId, number, (game: number) => Record<SideId, string>])[] = [
     [RANDOM, tierSize({ smoke: 20, full: 60 }), randomTeams],
+    [GEN7_RANDOM, tierSize({ smoke: 10, full: 30 }), randomTeamsOf(GEN7_RANDOM)],
     [ND_AG, tierSize({ smoke: 10, full: 30 }), fixed('ND_A', 'ND_B')],
     [OU, tierSize({ smoke: 10, full: 30 }), fixed('OU_A', 'OU_B')],
   ];
