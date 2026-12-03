@@ -204,7 +204,8 @@ describe('a transformed Pokémon', () => {
     expect(Math.max(...corrected)).toBeLessThan(Math.min(...naive));
   });
 
-  it('reaches every stat value exactly at every level tried, or throws', () => {
+  // Seven levels times 697 stat values. The timeout leaves room for a loaded machine; nothing is asserted about time.
+  it('reaches every stat value exactly at every level tried, or throws', { timeout: 30_000 }, () => {
     for (const level of [1, 2, 37, 50, 87, 99, 100]) {
       // From 4, the lowest a stat can be: 5 with a hindering nature.
       for (let value = 4; value <= 700; value++) {

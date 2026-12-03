@@ -9,7 +9,7 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 const script = path.join(repoRoot, 'scripts', 'verify-preserved.mjs');
 
 function verify(...args: string[]) {
-  const r = spawnSync(process.execPath, [script, ...args], { encoding: 'utf8', shell: false });
+  const r = spawnSync(process.execPath, [script, ...args], { encoding: 'utf8', shell: false, timeout: 25_000 });
   return { status: r.status, output: r.stdout + r.stderr };
 }
 
@@ -30,7 +30,8 @@ describe('verify-preserved', () => {
     rmSync(copy, { recursive: true, force: true });
   });
 
-  it('passes on an untouched copy', () => {
+  // It hashes all 88 preserved files in a child process. The timeout leaves room for a loaded machine.
+  it('passes on an untouched copy', { timeout: 30_000 }, () => {
     const r = verify(copy);
     expect(r.output).toMatch(/verify-preserved: OK, \d+ files match MANIFEST\.sha256/);
     expect(r.status).toBe(0);

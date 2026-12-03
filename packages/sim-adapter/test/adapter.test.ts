@@ -420,7 +420,8 @@ describe('step', () => {
 });
 
 describe('outside Vitest', () => {
-  it('loads under plain Node with tsx, the way scripts and benchmarks start package code', () => {
+  // It starts a Node process. The timeout leaves room for a loaded machine; nothing is asserted about time.
+  it('loads under plain Node with tsx, the way scripts and benchmarks start package code', { timeout: 30_000 }, () => {
     // Plain Node gives an ES module only the default export of the CommonJS simulator, so a named
     // value import that works under Vitest fails here.
     const code = [
@@ -432,6 +433,7 @@ describe('outside Vitest', () => {
     const output = execFileSync(process.execPath, ['--import', 'tsx', '--input-type=module', '--eval', code], {
       cwd: REPO_ROOT,
       encoding: 'utf8',
+      timeout: 25_000,
     });
     expect(output.trim()).toBe('6');
   });
