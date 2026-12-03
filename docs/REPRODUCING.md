@@ -154,7 +154,7 @@ commit that changes only documents does not change it. The rows for `npm run tes
 | `npm run check:boundaries` | Verified in CI | Verified in CI |
 | `npm run repro` | Verified in CI | Verified in CI |
 | `npm run repro:selftest` | Verified in CI | Verified in CI |
-| `npm run repro:full` | Verified as one command on the development machine, on the code of `ed63e17` (`repro: OK, 4 steps passed`). In CI: verified by the Nightly run named in the pull request that carries decision 0017 | Verified by the Nightly run named in the pull request that carries decision 0017 |
+| `npm run repro:full` | Verified in CI at `69fb9fd` (Nightly workflow, started by the push that changed the workflow file). Also run as one command on the development machine, on the code of `ed63e17` | Verified in CI at `69fb9fd` (Nightly workflow, started by the push that changed the workflow file) |
 | `npm run repro:historical` and its unit tests | Verified in CI: all five scripts match (54, 98, 10, 11 and 33 lines compared) | Verified in CI: all five scripts match (the same line counts) |
 | `npm run verify:preserved` after the historical re-run | Verified in CI: 88 files unchanged | Verified in CI: 88 files unchanged |
 | `npm run bench:throughput` | Not run in CI. Its code is tested at small sizes by `npm test` | Not run in CI. Its code is tested at small sizes by `npm test` |
@@ -173,9 +173,11 @@ The CI runs behind this table:
   on the code of `ed63e17` with the Stage 1 specification and plan in the tree as untracked files:
   exit code 0, `repro: OK, 4 steps passed`; 30 test files and 743 tests at the full tier, 88
   preserved files matching, 69 files passing the boundary check. Decision 0017 records it.
-- From decision 0017 on, the Nightly workflow runs `npm run repro:full`. The first run that does so
-  is named in the pull request that carries the change, since a document cannot name a run of its
-  own commit.
+- Nightly run 47053732759 at commit `69fb9fd`, the commit that made the Nightly workflow run
+  `npm run repro:full`, both systems: `repro: OK, 4 steps passed`, with 30 test files and 743 tests
+  at the full tier, 88 preserved files matching and 69 files passing the boundary check. The commit
+  that added this entry changes documents only. A Nightly run at a later commit is named in the
+  pull request that carries it, since a document cannot name a run of its own commit.
 
 The three verifications the specification asks for on both systems are in that CI run: `npm ci`
 from the committed lockfile leaves `package-lock.json` unchanged; `npm run repro` and

@@ -31,14 +31,17 @@ had never been run as one command; the owner had not confirmed the ruling in dec
 3. **The Nightly workflow runs `npm run repro:full`.** Its last step was `npm run test:slow`. The
    one command contains that step and adds the type-check, the preserved-file check and the boundary
    check, so the workflow now verifies `repro:full` on Windows and Linux each night and whenever the
-   workflow file changes. The first such run is started by the push of this change and is named in
-   the pull request, since a document cannot name a run of its own commit.
+   workflow file changes. The first such run is Nightly run 47053732759 at `69fb9fd`, started by the
+   push of this change: `repro: OK, 4 steps passed` on `windows-latest` and on `ubuntu-latest`, with
+   30 test files and 743 tests at the full tier on each. The run was added to this record in the
+   commit after `69fb9fd`, since a document cannot name a run of its own commit.
 4. **The schedule has not fired yet, and could not have.** The workflow file reached `main` with the
    merge `ed63e17` at 05:41 UTC on 2026-12-03, and the schedule is `17 7 * * *`, so its first slot is
    07:17 UTC on the same day. At 06:40 UTC, `gh run list --workflow nightly.yml --event schedule`
    listed no run. The one Nightly run on `main` so far (47044485611, green on both systems) was
-   started by the merge, which changed the workflow file. Whether the schedule has fired is checked
-   again when the pull request is opened, and the pull request says what the check shows.
+   started by the merge, which changed the workflow file. A second check at 07:03 UTC listed none
+   either. This item stays open: the check is repeated in the next wave, and that wave's decision
+   record says what it shows.
 5. **The owner confirms the ruling in decision 0015, point 3.** On 2026-12-03 the project owner
    confirmed it as written: the five mechanical criteria are recorded as met for `gen9ou` and
    `gen9nationaldexag`, on two fixture teams each, and both formats stay at level 0 with the note
@@ -50,8 +53,7 @@ had never been run as one command; the owner had not confirmed the ruling in dec
 ## What this does and does not show
 
 - The Windows run of point 2 is one run on one machine, not a CI run. The CI evidence for
-  `repro:full` on both systems is the Nightly run of point 3, which does not exist until the change
-  is pushed.
+  `repro:full` on both systems is the one Nightly run of point 3.
 - Point 4 records that nothing has gone wrong with the schedule, not that the schedule works. GitHub
   can start a scheduled run late, and stops schedules in a repository with no activity for 60 days.
 - The confirmation in point 5 is of the record, not of the formats. Decision 0015's own limits
@@ -62,6 +64,7 @@ had never been run as one command; the owner had not confirmed the ruling in dec
 
 - `docs/REPRODUCING.md` is updated in the same change: what the Nightly workflow runs, the rows for
   `npm run test:slow` and `npm run repro:full`, and the list of runs behind the table.
-- The Nightly workflow takes a few seconds longer per system. Its time limit of 30 minutes is
-  unchanged.
+- In run 47053732759 the three steps the workflow gained took 1.0 second together on Windows and
+  0.8 seconds on Linux, beside 316 and 258 seconds for the full tier. The job's time limit of 30
+  minutes is unchanged.
 - The nine `stage0/*` branches are kept, by the owner's decision on 2026-12-03.
