@@ -1,7 +1,9 @@
 name: Nightly
 
-# The full tier, `npm run test:slow`: the same tests as `npm test`, at the round-2 sample sizes.
-# GitHub runs a schedule only from the default branch, so this starts once the file is on `main`.
+# `npm run repro:full`: the reproduction runner with the full tier in place of the smoke tier. The
+# full tier is `npm run test:slow`: the same tests as `npm test`, at the round-2 sample sizes. The
+# runner's other three steps are the type-check, the preserved-file check and the boundary check.
+# GitHub runs a schedule only from the default branch; this file has been on `main` since `ed63e17`.
 # It also runs when this file changes, so that a change to it is tested on the branch that makes it.
 on:
   schedule:
@@ -36,5 +38,5 @@ jobs:
         run: npm ci
       - name: Lockfile unchanged by install
         run: git diff --exit-code package-lock.json
-      - name: Tests (full tier)
-        run: npm run test:slow
+      - name: Reproduction runner at the full tier
+        run: npm run repro:full

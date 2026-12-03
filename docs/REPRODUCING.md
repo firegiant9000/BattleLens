@@ -129,29 +129,32 @@ been run on Windows: Windows is unsupported and untested for it.
   `research/ml/requirements.txt`, a check that `pip freeze` equals that file, `pytest research/ml`,
   the script that prints the values, and a check that the working tree is unchanged afterwards.
 
-`.github/workflows/nightly.yml` runs `npm run test:slow` on both systems. GitHub starts a schedule
-only from the default branch, so the nightly schedule begins once the workflow file is on `main`.
-Until then it runs when it is started by hand on a branch, and on a push that changes the workflow
-file itself.
+`.github/workflows/nightly.yml` runs `npm run repro:full` on both systems: the full tier
+(`npm run test:slow`) with the type-check, the preserved-file check and the boundary check, as one
+command (decision 0017). GitHub starts a schedule only from the default branch. The workflow file
+has been on `main` since `ed63e17`, and the schedule is set for 07:17 UTC each day. The workflow
+also runs when it is started by hand on a branch, and on a push that changes the workflow file
+itself.
 
 No step is allowed to fail: there is no `continue-on-error`.
 
 ## Where each command has been verified
 
 The table gives the state at commit `1152b5c`, the commit that added the historical re-run. A later
-commit that changes only documents does not change it.
+commit that changes only documents does not change it. The rows for `npm run test:slow` and
+`npm run repro:full` are newer and name their own commits (decision 0017).
 
 | Command | Windows | Linux |
 | --- | --- | --- |
 | `npm ci` and the unchanged lockfile | Verified in CI | Verified in CI |
 | `npm run typecheck` | Verified in CI | Verified in CI |
 | `npm test` | Verified in CI | Verified in CI |
-| `npm run test:slow` | Verified in CI at `e649525` (Nightly workflow, started by hand on the branch) | Verified in CI at `e649525` (Nightly workflow, started by hand on the branch) |
+| `npm run test:slow` | Verified in CI at `ed63e17` on `main` (Nightly workflow, started by the merge) | Verified in CI at `ed63e17` on `main` (Nightly workflow, started by the merge) |
 | `npm run verify:preserved` | Verified in CI | Verified in CI |
 | `npm run check:boundaries` | Verified in CI | Verified in CI |
 | `npm run repro` | Verified in CI | Verified in CI |
 | `npm run repro:selftest` | Verified in CI | Verified in CI |
-| `npm run repro:full` | Not verified as one command. Its steps are verified separately, the full tier by the Nightly workflow | Not verified as one command. Its steps are verified separately, the full tier by the Nightly workflow |
+| `npm run repro:full` | Verified as one command on the development machine, on the code of `ed63e17` (`repro: OK, 4 steps passed`). In CI: verified by the Nightly run named in the pull request that carries decision 0017 | Verified by the Nightly run named in the pull request that carries decision 0017 |
 | `npm run repro:historical` and its unit tests | Verified in CI: all five scripts match (54, 98, 10, 11 and 33 lines compared) | Verified in CI: all five scripts match (the same line counts) |
 | `npm run verify:preserved` after the historical re-run | Verified in CI: 88 files unchanged | Verified in CI: 88 files unchanged |
 | `npm run bench:throughput` | Not run in CI. Its code is tested at small sizes by `npm test` | Not run in CI. Its code is tested at small sizes by `npm test` |
@@ -163,10 +166,16 @@ The CI runs behind this table:
 - CI run 47042244530 at commit `1152b5c`: both Node jobs (30 test files, 743 tests, `repro: OK, 4
   steps passed`, the historical re-run and the second preserved-file check) and the Python job
   (`4 passed`).
-- Nightly run 47032146991 at commit `e649525`, both systems: the full tier. The commits between
-  `e649525` and `1152b5c` change the format registry with its tests, give three tests a longer time
-  limit and add the tests of the historical re-run. A Nightly run at a later commit is named in the
-  pull request that carries it, since a document cannot name a run of its own commit.
+- Nightly run 47044485611 at commit `ed63e17`, the merge that put Stage 0 on `main`, both systems:
+  the full tier as `npm run test:slow` (30 test files, 743 tests). CI run 47044485549 at the same
+  commit is green in all three jobs. Between `1152b5c` and `ed63e17` only documents changed.
+- `npm run repro:full` as one command on the development machine (Windows 11, Node 22), 2026-12-03,
+  on the code of `ed63e17` with the Stage 1 specification and plan in the tree as untracked files:
+  exit code 0, `repro: OK, 4 steps passed`; 30 test files and 743 tests at the full tier, 88
+  preserved files matching, 69 files passing the boundary check. Decision 0017 records it.
+- From decision 0017 on, the Nightly workflow runs `npm run repro:full`. The first run that does so
+  is named in the pull request that carries the change, since a document cannot name a run of its
+  own commit.
 
 The three verifications the specification asks for on both systems are in that CI run: `npm ci`
 from the committed lockfile leaves `package-lock.json` unchanged; `npm run repro` and
