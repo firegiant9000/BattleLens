@@ -5,3 +5,4 @@ export { AdapterError, IllegalChoiceError, SimulatorError } from './errors.js';
 export type { AdapterErrorReason } from './errors.js';
 export { buildResultManifest } from './manifest.js';
 export type { ResultManifest, ResultManifestInput } from './manifest.js';
+export type { AgentInfo, GameStart, JsonObject, JsonValue, PlayerAgent, PlayerObservation } from './agent.js';
