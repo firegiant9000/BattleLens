@@ -51,10 +51,8 @@ format registry:
 You need Git and Node 22 (`.nvmrc`; developed on 22.20 and 22.23). After the clone, `npm ci` is the
 only step that uses the network.
 
-**Windows support is unverified.** The commands below pass on the development machine (Windows 11),
-and CI has passed on `windows-latest` for everything that existed at its last run. CI has not yet
-run `npm run repro:historical`, or the latest change to the format registry and its tests, on either
-system. `docs/REPRODUCING.md` has the state of each command.
+The commands below are verified in CI on `windows-latest` and `ubuntu-latest` with Node 22.
+`docs/REPRODUCING.md` has the state of each command and the CI runs behind it.
 
 Windows (PowerShell), with nvm-windows (another version manager works too, as long as
 `node --version` prints v22):

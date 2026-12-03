@@ -4,9 +4,8 @@ Every command in this repository, what it runs, what a pass proves, and on which
 it has been verified. "Verified in CI" means a run of the workflows in `.github/workflows/` on
 GitHub's `windows-latest` and `ubuntu-latest` runners with Node 22. Anything else is marked.
 
-**Windows support is unverified.** CI has not yet run `npm run repro:historical` or its unit tests
-on Windows, or on Linux. They have passed only on the development machine (Windows 11). The table
-under "Where each command has been verified" gives the state of each command.
+The table under "Where each command has been verified" gives the state of each command and names
+the CI runs behind it.
 
 macOS is untested everywhere. Python is supported on Linux only.
 
@@ -139,32 +138,41 @@ No step is allowed to fail: there is no `continue-on-error`.
 
 ## Where each command has been verified
 
-The table gives the state at commit `e649525`, the last commit CI ran before this document was
-written. The change that adds this document also adds the historical re-run, promotes Gen 9 Random
-Battle in the format registry (with its tests) and gives three tests a longer time limit. Those
-parts have run on the development machine only, and CI has yet to show them on either system.
+The table gives the state at commit `1152b5c`, the commit that added the historical re-run. A later
+commit that changes only documents does not change it.
 
 | Command | Windows | Linux |
 | --- | --- | --- |
 | `npm ci` and the unchanged lockfile | Verified in CI | Verified in CI |
 | `npm run typecheck` | Verified in CI | Verified in CI |
 | `npm test` | Verified in CI | Verified in CI |
-| `npm run test:slow` | Verified in CI (Nightly workflow, started by hand on the branch) | Verified in CI (Nightly workflow, started by hand on the branch) |
+| `npm run test:slow` | Verified in CI at `e649525` (Nightly workflow, started by hand on the branch) | Verified in CI at `e649525` (Nightly workflow, started by hand on the branch) |
 | `npm run verify:preserved` | Verified in CI | Verified in CI |
 | `npm run check:boundaries` | Verified in CI | Verified in CI |
 | `npm run repro` | Verified in CI | Verified in CI |
 | `npm run repro:selftest` | Verified in CI | Verified in CI |
 | `npm run repro:full` | Not verified as one command. Its steps are verified separately, the full tier by the Nightly workflow | Not verified as one command. Its steps are verified separately, the full tier by the Nightly workflow |
-| `npm run repro:historical` and its unit tests | Passed on the development machine (Windows 11, Node 22.20.0) on 2026-12-02. **Not yet shown in CI** | **Not yet shown in CI.** The reference script it was ported from passed on Linux |
+| `npm run repro:historical` and its unit tests | Verified in CI: all five scripts match (54, 98, 10, 11 and 33 lines compared) | Verified in CI: all five scripts match (the same line counts) |
+| `npm run verify:preserved` after the historical re-run | Verified in CI: 88 files unchanged | Verified in CI: 88 files unchanged |
 | `npm run bench:throughput` | Not run in CI. Its code is tested at small sizes by `npm test` | Not run in CI. Its code is tested at small sizes by `npm test` |
 | `npm run docs:formats` | Run on the development machine only | Untested. A test in `npm test` compares its output function with the committed file on both systems |
 | Python replication | Unsupported and untested | Verified in CI |
 
-The CI runs behind this table, at commit `e649525`: CI run 47031610325 (both Node jobs and the Python
-job) and Nightly run 47032146991 (both systems).
+The CI runs behind this table:
 
-Until CI has shown `npm run repro:historical` and the normalisation tests on Windows, Windows support
-is unverified.
+- CI run 47042244530 at commit `1152b5c`: both Node jobs (30 test files, 743 tests, `repro: OK, 4
+  steps passed`, the historical re-run and the second preserved-file check) and the Python job
+  (`4 passed`).
+- Nightly run 47032146991 at commit `e649525`, both systems: the full tier. The commits between
+  `e649525` and `1152b5c` change the format registry with its tests, give three tests a longer time
+  limit and add the tests of the historical re-run. A Nightly run at a later commit is named in the
+  pull request that carries it, since a document cannot name a run of its own commit.
+
+The three verifications the specification asks for on both systems are in that CI run: `npm ci`
+from the committed lockfile leaves `package-lock.json` unchanged; `npm run repro` and
+`npm run repro:historical` exit zero and the runner self-test fails on its deliberately failing
+step; the normalisation unit tests pass and the five historical comparisons pass with the captures
+as stored.
 
 ## If something fails
 

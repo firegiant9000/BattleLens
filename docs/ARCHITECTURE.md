@@ -25,8 +25,7 @@ Section 6 describes what Stage 1 is planned to add. None of it is built.
 | `.github/workflows/` | `ci.yml` and `nightly.yml`. |
 
 CI runs the Node checks on `windows-latest` and `ubuntu-latest` (Node 22). The Python replication is
-supported and tested on Linux only. Windows support is unverified until CI has shown the historical
-re-run there; `docs/REPRODUCING.md` has the state of each command.
+supported and tested on Linux only. `docs/REPRODUCING.md` has the state of each command.
 
 ### `packages/core`
 
