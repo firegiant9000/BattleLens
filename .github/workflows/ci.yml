@@ -63,5 +63,8 @@ jobs:
         run: .venv/bin/python -m pip freeze | diff - research/ml/requirements.txt
       - name: Replication test
         run: .venv/bin/python -m pytest research/ml -v
+      # The test only says "within 0.001". This puts the values themselves in the log.
+      - name: Measured values
+        run: .venv/bin/python research/ml/evaluator_replication.py
       - name: The replication left the repository as it was
         run: git status --porcelain --untracked-files=all | diff - /dev/null
