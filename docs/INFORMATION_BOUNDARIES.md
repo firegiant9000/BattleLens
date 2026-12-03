@@ -78,7 +78,7 @@ differ where the request does not say whether a choice will be accepted:
   `possiblyIllegal: true`. Z-Moves are not flagged and are listed from the request in both views;
   that they ignore a disabled base move was read from the simulator's code and is untested (decision
   0007). The `ultra` variant (Ultra Burst, Generation 7) is flagged with its base move, as `mega` and
-  `terastallize` are (decision 0018).
+  `terastallize` are; this was read from the adapter's code and is untested (decision 0018).
 
 One more difference follows from the second case: when a hidden effect disables every move, the
 omniscient view lists every move slot (the simulator takes each as Struggle), which the request alone

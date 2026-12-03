@@ -6,7 +6,9 @@ benchmark, a reproduction runner and a research sandbox. No analysis feature exi
 estimates a hidden team or recommends anything, and nothing chooses a move apart from the random and
 scripted drivers that tests and the benchmark need.
 
-Section 6 describes what Stage 1 is planned to add. None of it is built.
+Section 6 describes what Stage 1 is planned to add. None of the arena is built. Wave 1 of Stage 1
+changed Stage 0 packages as `docs/STAGE1_SPEC.md` section 6.2 says (Ultra Burst and the format
+`gen7randombattle`; decision 0018), and this document notes those changes where they apply.
 
 ## 1. What exists in Stage 0
 

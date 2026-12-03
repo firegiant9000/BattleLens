@@ -19,7 +19,8 @@ builder, and what it measured.
 2. **Where the simulator records it.** The pinned simulator records an Ultra Burst in the action's
    `mega` field (`dist/sim/side.js:581`, `mega: mega || ultra`). `step` therefore reads the recorded
    `mega` field when it checks that an `ultra` choice kept its modifier, and `droppedModifier` keeps
-   `ultra` when the simulator recorded `mega`. A dropped `ultra` on a forced move (a Dragonite locked
+   `ultra` when the simulator recorded `mega`. This replaces what decisions 0005 and 0007 say about
+   a request that offers Ultra Burst throwing; they are not edited. A dropped `ultra` on a forced move (a Dragonite locked
    into Outrage) is an `IllegalChoiceError`, as it is for `mega` and `terastallize`.
 3. **Dynamax and the X and Y Mega choices still throw.** `canDynamax`, `canMegaEvoX` and
    `canMegaEvoY` are unchanged. The Dynamax test uses `gen8randombattle`, which offers `canDynamax`
@@ -31,6 +32,10 @@ builder, and what it measured.
    of candidates is 26. The counts for `GAME_0` are unchanged (149 points, 1065 accepted, 447
    refused). The forced-move test's count of dropped modifiers changed from 2 to 3: the forced move
    chosen with `ultra` is also a dropped modifier, so the count of dropped modifiers includes it.
+   Growing the universe from 25 to 26 also changed two pinned assertions whose text did not change:
+   the team-preview case (`refused: 2 * UNIVERSE.length`, 50 to 52) and the Revival Blessing case
+   (`refused: UNIVERSE.length - 1`, 24 to 25). The full-tier walks now try 26 candidates per decision
+   point in every format, so their unpinned counts change too.
 6. **Sample sizes for Generation 7.** The rejection test adds `gen7randombattle` with generated teams
    at `tierSize({ smoke: 4, full: 20 })`. The clone-fidelity property adds it at `tierSize({ smoke:
    10, full: 30 })`. Both keep their existing time limits (900,000 ms and 600,000 ms).
