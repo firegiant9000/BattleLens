@@ -375,6 +375,7 @@ describe('S0-08: named cases, each tried against every choice an Action can expr
     expect(choices(battle, 'p2')).toEqual(['move 1']);
     expect(refusal(text, 'p2', { kind: 'move', slot: 1, modifier: 'terastallize' })).toMatch(/dropped "terastallize"/);
     expect(refusal(text, 'p2', { kind: 'move', slot: 1, modifier: 'mega' })).toMatch(/dropped "mega"/);
+    expect(refusal(text, 'p2', { kind: 'move', slot: 1, modifier: 'ultra' })).toMatch(/dropped "ultra"/);
 
     const tally = examineAll(battle);
     expect(tally.failures).toEqual([]);
