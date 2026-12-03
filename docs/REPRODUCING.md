@@ -178,6 +178,10 @@ The CI runs behind this table:
   at the full tier, 88 preserved files matching and 69 files passing the boundary check. The commit
   that added this entry changes documents only. A Nightly run at a later commit is named in the
   pull request that carries it, since a document cannot name a run of its own commit.
+- Stage 1 wave 1 (branch `stage1/gen7-ultra`, decision 0018): measured with `npm run repro` on the
+  development machine (Windows) at `92508f0`: `repro: OK, 4 steps passed`, 30 test files and 751
+  tests (743 before the wave), 88 preserved files matching, 69 files passing the boundary check. CI
+  for this branch has not run when this is written; the pull request names the runs.
 
 The three verifications the specification asks for on both systems are in that CI run: `npm ci`
 from the committed lockfile leaves `package-lock.json` unchanged; `npm run repro` and

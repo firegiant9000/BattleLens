@@ -34,6 +34,8 @@ Shared types, the error classes and the small helpers every other package uses. 
 
 - Types: `FormatId`, `SideId`, `View`, `Seed`, `Action`, `MoveModifier`, `ResultManifest`,
   `ResultManifestInput`, `AdapterErrorReason`.
+  `MoveModifier` is `'mega'`, `'zmove'`, `'ultra'` or `'terastallize'`; `ultra` (Ultra Burst, written
+  `move N ultra`) was added in Stage 1 (decision 0018).
 - Functions and constants: `toFormatId`, `toSeed`, `opponentOf`, `actionToChoice`, `SIDE_IDS`, `VIEWS`,
   `buildResultManifest`.
 - Error classes: `AdapterError`, `IllegalChoiceError`, `SimulatorError` (section 3).
@@ -59,12 +61,16 @@ and exposes plain functions. It exports (from `packages/sim-adapter/src/index.ts
 - Battle control: `create`, `step`, `snapshot`, `restore`, `reseed`, `statusOf`.
 - Reading a battle: `logOf` (the omniscient log), `playerLogOf` (the lines addressed to one side),
   `requestOf` (a side's own request), `truthOf` (ground truth: both teams, exact HP, effects).
-- Actions: `legalActions(battle, side, view)`, type `LegalAction`.
+- Actions: `legalActions(battle, side, view)`, type `LegalAction`. Each move is listed plain and then with
+  the `mega`, `ultra` and `terastallize` variants the request offers, then Z-Moves, then switches. Dynamax and the X and Y Mega choices still throw (decision 0018).
 - Teams and data: `generateTeam`, `importTeam`, `leadWith`, `teamSize`, `validateTeam`,
   `fieldableSpecies`, `moveInfo`, `speciesInfo`.
 - Types: `CreateOptions`, `StepActions`, `BattleStatus`, `BattleTruth`, `SideTruth`, `PokemonTruth`,
   `MoveTruth`, `EffectTruth`, `EffectsTruth`, `BoostTable`, `StatTable`, `BattleStats`, `BaseStats`,
   `MoveInfo`, `SpeciesInfo`.
+
+`fieldableSpecies` mirrors only `gen9randombattle`; Generation 7 teams come from `generateTeam`, which
+uses the format's own generator (a known gap, decision 0018).
 
 Third-party imports: `pokemon-showdown`, and only here. The adapter's one import from inside that
 package is `pokemon-showdown/dist/sim/battle.js`, for the function that divides a log by recipient
