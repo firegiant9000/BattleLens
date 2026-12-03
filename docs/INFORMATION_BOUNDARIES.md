@@ -87,17 +87,34 @@ handle in both cases: `view: 'player'` is a promise about what the function read
 does not stop a caller from also holding the battle. Stage 1 requirement 1 (in
 `docs/ARCHITECTURE.md`) is about closing that gap.
 
-### The player-view interface (Stage 1, types only)
+### The player-view interface (Stage 1)
 
 Wave 2 of Stage 1 put the interface that an agent is handed into `core` (`packages/core/src/agent.ts`;
-decision 0019). It is types only: `AgentInfo`, `GameStart`, `PlayerObservation`, `PlayerAgent`,
-`JsonValue` and `JsonObject`, with `LegalAction` (also in `core` now). No `agents` package and no arena
-exist yet, so nothing builds an observation, copies it, or checks it, and nothing here is enforced by
-code. What the types say an agent is handed (`docs/STAGE1_SPEC.md` section 6.3) is the game's format
-and its own side, its own seed, the JSON text of its own request, its legal actions listed with view
-`'player'`, the new lines of its own side's stream, and the refused action when it is asked again.
-That is the player column of section 1 and nothing from the simulator column. Whether the arena keeps
-to it is for wave 3 to build and test.
+decision 0019): `AgentInfo`, `GameStart`, `PlayerObservation`, `PlayerAgent`, `JsonValue` and
+`JsonObject`, with `LegalAction` (also in `core` now). What the types say an agent is handed
+(`docs/STAGE1_SPEC.md` section 6.3) is the game's format and its own side, its own seed, the JSON text
+of its own request, its legal actions listed with view `'player'`, the new lines of its own side's
+stream, and the refused action when it is asked again. That is the player column of section 1 and
+nothing from the simulator column.
+
+Wave 3 built the code that hands it over (decision 0020):
+
+- **`agents`** imports `core` only, so an agent sees core types and the `PlayerObservation` it is
+  given, and has no route to the battle, `sim-adapter` or `formats`.
+- **`arena`** (`playerObservation` in `packages/arena/src/observe.ts`) hands each side only its own
+  stream (`playerLogOf`), its own request (`requestOf`, which throws when there is none) and the
+  legal actions listed with view `'player'`. It does not import `agents`; agents reach `playGame` as
+  arguments.
+- **`StreamRewrittenError`** guards the prefix already handed: if what was handed is not a prefix of
+  the side's current stream, the observation is not built. `newLines` is the lines after that prefix,
+  and the prefix grows only after the observation is built.
+- **The observation is a JSON copy** (`jsonCopy`), so an agent cannot reach the arena's own objects
+  through it, and a record holds copies of the caller's seed, teams, agents and provenance.
+- `newLines` keeps the simulator's `|t:|` lines as the side's stream carries them. The game record
+  holds no log, only a hash that drops them (decision 0020).
+
+This is enforced by tests of `observe.ts` and `playGame`, and by the boundary rows for `agents` and
+`arena`. It is not shown for refusals and failures, which are not built yet.
 
 ## 5. How the tracker is checked against truth
 
@@ -127,6 +144,7 @@ exists only to test that a wrong feed is caught.
 | --- | --- | --- |
 | `pokemon-showdown` only in `sim-adapter`, `@smogon/calc` only in `calc-adapter`, `@pkmn/*` only in `tracker` | the boundary check | `scripts/check-boundaries.mjs`, rule `THIRD-PARTY` |
 | `tracker` does not import `sim-adapter`; only `testkit` imports the adapters | the boundary check | table of allowed `@battlelens/*` imports, rule `PACKAGE-IMPORT`; its `src/` only. Tests may import any package |
+| `agents` imports `core` only; `arena` imports `core`, `formats` and `sim-adapter` | the boundary check | the same table, rows added in wave 3 (decision 0020); `src/` only |
 | A new package cannot skip the table | the boundary check | rule `UNKNOWN-PACKAGE` |
 | `packages/` opens no network connection | the boundary check, partly | rule `NETWORK`: network modules, `fetch`, `WebSocket`, `XMLHttpRequest`, `EventSource`. Not through a dependency or an alias |
 | Nothing under `packages/`, `bench/` or `scripts/` has a relative import into `research/` or `experiments/` | the boundary check | rule `PRESERVED`. `research/` itself is not scanned, and a read by path is not an import (review) |
