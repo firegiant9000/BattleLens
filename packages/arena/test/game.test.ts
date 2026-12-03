@@ -52,7 +52,7 @@ describe('playGame', () => {
     expect(JSON.parse(JSON.stringify(a))).toStrictEqual(a);
   });
 
-  it('asks every side that has to act before it submits anything', () => {
+  it('when both sides act, both are asked at the same turn', () => {
     const seen: { side: SideId; obs: PlayerObservation }[] = [];
     const options = gameOptions(RANDOM, 2, { p1: recorder(random, seen), p2: recorder(movesFirst, seen) });
     const record = playGame(options);
@@ -67,8 +67,20 @@ describe('playGame', () => {
       }
     }
     expect(pairs).toBeGreaterThan(0);
-    // One event per question, none submitted before the questions of its decision point were all asked.
+    // One event per question. The order of asking and submitting is checked in game-order.test.ts.
     expect(record.events.length).toBe(seen.length);
+  });
+
+  it('the record holds copies of what the caller passed in', () => {
+    const pair = { index: 3, game: 1 as const };
+    const options = { ...gameOptions(RANDOM, 0, AGENTS), pair, provenance: { ...PROVENANCE } };
+    const record = playGame(options);
+    const before = JSON.stringify(record);
+    pair.index = 99;
+    (options.teams.p1 as { packed: string }).packed = 'changed';
+    (options.provenance as { commit: string }).commit = 'changed';
+    expect(JSON.stringify(record)).toBe(before);
+    expect(record.pair).toEqual({ index: 3, game: 1 });
   });
 
   it('asks only the side that has to act', () => {

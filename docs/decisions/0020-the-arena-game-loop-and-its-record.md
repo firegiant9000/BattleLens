@@ -95,6 +95,8 @@ specification left the choice to the builder, and what it measured.
   `'oracle'` label yet. The types for them are already in `record.ts`.
 - The observation's guarantees are those of the tests of `observe.ts` and `playGame`; the type
   checker alone does not enforce them.
+- The boundary check sees only static `@battlelens/*` imports. A runtime `require` or a file read
+  (for example of `fixtures/teams`) from `agents` is caught by review only.
 
 ## Consequences
 

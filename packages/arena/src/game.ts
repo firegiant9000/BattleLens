@@ -42,7 +42,8 @@ export function playGame(options: PlayGameOptions): GameRecord {
     const actions: Partial<Record<SideId, Action>> = {};
     for (const side of SIDE_IDS) {
       if (legalActions(battle, side, 'player').length === 0) continue;
-      actions[side] = deciders[side](playerObservation(battle, format, side, streams[side], null));
+      // The answer is copied the same way as the observation, before it is used.
+      actions[side] = jsonCopy(deciders[side](playerObservation(battle, format, side, streams[side], null)));
     }
     let submitted = 0;
     for (const side of SIDE_IDS) {
@@ -65,7 +66,7 @@ export function playGame(options: PlayGameOptions): GameRecord {
     seed: jsonCopy(seed),
     teams: jsonCopy({ p1: teams.p1, p2: teams.p2 }),
     agents: jsonCopy({ p1: recordAgent(agents.p1, agentSeeds.p1), p2: recordAgent(agents.p2, agentSeeds.p2) }),
-    pair: options.pair ?? null,
+    pair: options.pair === undefined ? null : jsonCopy(options.pair),
     events,
     result: { ended: status.ended, winner: status.winner, turns: status.turn },
     logHash: logHashOf(logOf(battle)),

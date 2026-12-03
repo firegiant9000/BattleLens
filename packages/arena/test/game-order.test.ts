@@ -36,9 +36,19 @@ describe('playGame order', () => {
   it('asks every side that has to act before it submits anything', () => {
     calls.length = 0;
     playGame(gameOptions(toFormatId('gen9randombattle'), 2, { p1: recorder(random), p2: recorder(movesFirst) }));
-    for (let i = 0; i + 1 < calls.length; i++) {
-      expect(`${calls[i]} ${calls[i + 1]}`).not.toBe('choose:p1 ask:p2');
+    // One segment per decision point: a new one starts at an ask that follows a choose.
+    const segments: string[][] = [];
+    calls.forEach((call, i) => {
+      if (i === 0 || (call.startsWith('ask:') && calls[i - 1]!.startsWith('choose:'))) segments.push([]);
+      segments.at(-1)!.push(call);
+    });
+    // All asks, then all chooses, for the same sides, p1 before p2.
+    for (const segment of segments) {
+      expect(segment.join(',') + ',').toMatch(/^(ask:p1,)?(ask:p2,)?(choose:p1,)?(choose:p2,)?$/);
+      const asked = segment.filter((c) => c.startsWith('ask:')).map((c) => c.slice(4));
+      const chosen = segment.filter((c) => c.startsWith('choose:')).map((c) => c.slice(7));
+      expect(chosen).toEqual(asked);
     }
-    expect(calls.join(',')).toContain('ask:p1,ask:p2,choose:p1,choose:p2');
+    expect(segments.some((s) => s.join(',') === 'ask:p1,ask:p2,choose:p1,choose:p2')).toBe(true);
   });
 });

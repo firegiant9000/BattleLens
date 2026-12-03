@@ -100,7 +100,7 @@ nothing from the simulator column.
 Wave 3 built the code that hands it over (decision 0020):
 
 - **`agents`** imports `core` only, so an agent sees core types and the `PlayerObservation` it is
-  given, and has no route to the battle, `sim-adapter` or `formats`.
+  given, and has no static import of the battle, `sim-adapter` or `formats`.
 - **`arena`** (`playerObservation` in `packages/arena/src/observe.ts`) hands each side only its own
   stream (`playerLogOf`), its own request (`requestOf`; `playerObservation` throws when it is
   null) and the legal actions listed with view `'player'`. It does not import `agents`; agents
@@ -156,6 +156,7 @@ exists only to test that a wrong feed is caught.
 | Nobody feeds the tracker `logOf` (the omniscient log) instead of `playerLogOf` | review | `testkit` may import both, and no check separates them. Untested: what the tracker does with an omniscient log |
 | No choice is submitted to a real battle | review | nothing in the repository has a network client to do it with (decision 0011) |
 | No download of replays, datasets, teams or model weights | review | the boundary check does not read dependencies, and `research/` is not scanned for `NETWORK` |
+| An agent does not reach the battle, `sim-adapter` or the fixture teams at run time | review | the boundary check sees only static `@battlelens/*` specifiers; a runtime `require` (`createRequire`) or a file read (`node:fs`) from `agents` is not flagged |
 | No wall-clock value in an assertion | review | decision 0011 |
 
 ## 7. Safety rules
