@@ -184,6 +184,11 @@ The CI runs behind this table:
   `05d5503`, CI run 47207050718 passed on Windows and Linux and the Nightly run 47207050177 passed
   the full tier on both systems. Later commits on the branch change the registry, its test, the
   generated table and documents; the pull request names their runs.
+- Stage 1 wave 2 (branch `stage1/choose`, decision 0019): measured with `npm run repro` on the
+  development machine (Windows) at `ebec9fb`: `repro: OK, 4 steps passed`, 33 test files and 762
+  tests (30 and 752 at the start of the wave), 88 preserved files matching, 74 files passing the
+  boundary check (69 before). No CI or Nightly run exists yet for this branch; the pull request
+  names them once it is pushed.
 
 The three verifications the specification asks for on both systems are in that CI run: `npm ci`
 from the committed lockfile leaves `package-lock.json` unchanged; `npm run repro` and

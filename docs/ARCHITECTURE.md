@@ -8,7 +8,9 @@ scripted drivers that tests and the benchmark need.
 
 Section 6 describes what Stage 1 is planned to add. None of the arena is built. Wave 1 of Stage 1
 changed Stage 0 packages as `docs/STAGE1_SPEC.md` section 6.2 says (Ultra Burst and the format
-`gen7randombattle`; decision 0018), and this document notes those changes where they apply.
+`gen7randombattle`; decision 0018), and wave 2 added `choose` to `sim-adapter` and moved
+`LegalAction` and `mulberry32` into `core`, with the player-view types (decision 0019). This document
+notes those changes where they apply.
 
 ## 1. What exists in Stage 0
 
@@ -38,8 +40,13 @@ Shared types, the error classes and the small helpers every other package uses. 
   `ResultManifestInput`, `AdapterErrorReason`.
   `MoveModifier` is `'mega'`, `'zmove'`, `'ultra'` or `'terastallize'`; `ultra` (Ultra Burst, written
   `move N ultra`) was added in Stage 1 (decision 0018).
+- Also in Stage 1 (decision 0019): the type `LegalAction` (moved here from `sim-adapter`, which
+  re-exports it) and the player-view types `JsonValue`, `JsonObject`, `AgentInfo`, `GameStart`,
+  `PlayerObservation` and `PlayerAgent` (`packages/core/src/agent.ts`, type-only; no package uses them
+  yet).
 - Functions and constants: `toFormatId`, `toSeed`, `opponentOf`, `actionToChoice`, `SIDE_IDS`, `VIEWS`,
-  `buildResultManifest`.
+  `buildResultManifest`, and `mulberry32` (the seeded generator, moved here from `testkit`, which
+  re-exports it; decision 0019).
 - Error classes: `AdapterError`, `IllegalChoiceError`, `SimulatorError` (section 3).
 
 Third-party imports: none.
@@ -60,10 +67,12 @@ The only package that talks to the Pokémon Showdown simulator. It wraps a battl
 and exposes plain functions. It exports (from `packages/sim-adapter/src/index.ts`):
 
 - The handle: type `SimBattle`.
-- Battle control: `create`, `step`, `snapshot`, `restore`, `reseed`, `statusOf`.
+- Battle control: `create`, `step`, `choose`, `snapshot`, `restore`, `reseed`, `statusOf`. `choose(battle,
+  side, action)` submits one side's choice and runs the turn once every side that has to act has chosen;
+  it was added in Stage 1 so a refused side can be asked again (decision 0019). `step` is unchanged.
 - Reading a battle: `logOf` (the omniscient log), `playerLogOf` (the lines addressed to one side),
   `requestOf` (a side's own request), `truthOf` (ground truth: both teams, exact HP, effects).
-- Actions: `legalActions(battle, side, view)`, type `LegalAction`. Each move is listed plain and then with
+- Actions: `legalActions(battle, side, view)`, type `LegalAction` (defined in `core`, re-exported). Each move is listed plain and then with
   the `mega`, `ultra` and `terastallize` variants the request offers, then Z-Moves, then switches. Dynamax and the X and Y Mega choices still throw (decision 0018).
 - Teams and data: `generateTeam`, `importTeam`, `leadWith`, `teamSize`, `validateTeam`,
   `fieldableSpecies`, `moveInfo`, `speciesInfo`.

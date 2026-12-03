@@ -87,6 +87,18 @@ handle in both cases: `view: 'player'` is a promise about what the function read
 does not stop a caller from also holding the battle. Stage 1 requirement 1 (in
 `docs/ARCHITECTURE.md`) is about closing that gap.
 
+### The player-view interface (Stage 1, types only)
+
+Wave 2 of Stage 1 put the interface that an agent is handed into `core` (`packages/core/src/agent.ts`;
+decision 0019). It is types only: `AgentInfo`, `GameStart`, `PlayerObservation`, `PlayerAgent`,
+`JsonValue` and `JsonObject`, with `LegalAction` (also in `core` now). No `agents` package and no arena
+exist yet, so nothing builds an observation, copies it, or checks it, and nothing here is enforced by
+code. What the types say an agent is handed (`docs/STAGE1_SPEC.md` section 6.3) is the game's format
+and its own side, its own seed, the JSON text of its own request, its legal actions listed with view
+`'player'`, the new lines of its own side's stream, and the refused action when it is asked again.
+That is the player column of section 1 and nothing from the simulator column. Whether the arena keeps
+to it is for wave 3 to build and test.
+
 ## 5. How the tracker is checked against truth
 
 The check is a test design, not a feature of the tracker. `runTrackerGame` in `testkit`:
