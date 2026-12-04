@@ -39,7 +39,7 @@ class CompromiseSignal extends Error {
 }
 
 /** `value instanceof type`, false when the check itself throws (a revoked Proxy has no prototype to read). */
-function isInstance(value: unknown, type: abstract new (...args: never[]) => object): boolean {
+export function isInstance(value: unknown, type: abstract new (...args: never[]) => object): boolean {
   try {
     return value instanceof type;
   } catch {
@@ -49,7 +49,8 @@ function isInstance(value: unknown, type: abstract new (...args: never[]) => obj
   }
 }
 
-function messageOf(error: unknown): string {
+/** The message `playGame` records for a thrown value; `replayGame` derives it the same way. */
+export function messageOf(error: unknown): string {
   try {
     return isInstance(error, Error) ? String((error as Error).message) : String(error);
   } catch {
