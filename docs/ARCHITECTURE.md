@@ -365,9 +365,9 @@ Stage 1 built an arena: a place where agents play battles against each other und
 the information boundaries honest. It was built in waves. Wave 3 (decision 0020) added
 `packages/agents`, which holds two player agents, `random` and `movesFirst`, and `packages/arena`,
 which holds the game record types and helpers (`record.ts`), the player observation (`observe.ts`)
-and `playGame` (`game.ts`), the game loop. Wave 4 (decision 0021) added refusals and compromised games: an
-ordinary refusal asks the refused side again (a refused action that is still listed, or any earlier
-one refused at the same decision point, is not ordinary); an agent that throws or answers with
+and `playGame` (`game.ts`), the game loop. Wave 4 (decision 0021) added refusals and compromised
+games: an ordinary refusal asks the refused side again (a refused action that is still listed, or
+any earlier one refused at the same decision point, is not ordinary); an agent that throws or answers with
 anything but a listed action, a refusal that is not the ordinary kind, a simulator error or a
 rewritten stream ends the game with a record whose `compromised` names one of six reasons. Wave 5
 (decision 0022) added `replayGame(record)` (`replay.ts`): it creates the battle from the record's

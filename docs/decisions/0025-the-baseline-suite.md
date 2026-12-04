@@ -129,8 +129,8 @@ Noted, and not counted as partial:
 - **7.2.** The key-name check is on the top level of an observation only.
 - The suite's manifest (versions, commit) is built by `buildResultManifest`. The baseline test does
   not assert its contents.
-- **7.10** is a process check, not one of the 39 clauses. `ci.yml` runs `npm run repro` and `nightly.yml` runs
-  `npm run repro:full`, on `windows-latest` and `ubuntu-latest`. The pull request names the runs for
+- **7.10** is a process check, not one of the 39 clauses. `ci.yml` runs `npm run repro` and
+  `nightly.yml` runs `npm run repro:full`, on `windows-latest` and `ubuntu-latest`. The pull request names the runs for
   this branch.
 
 ## Known gaps and what is open
