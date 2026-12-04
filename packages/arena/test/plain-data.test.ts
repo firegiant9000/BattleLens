@@ -20,7 +20,12 @@ function inspecting(inner: PlayerAgent, problems: string[]): PlayerAgent {
         if (Object.keys(o).sort().join() !== 'format,legalActions,newLines,refused,request,side') {
           problems.push(`keys: ${Object.keys(o)}`);
         }
-        if (JSON.stringify(JSON.parse(JSON.stringify(o))) !== JSON.stringify(o)) problems.push('not plain data');
+        // toStrictEqual sees undefined-valued keys, class instances, Dates and NaN (which JSON turns into null) at every depth.
+        try {
+          expect(o).toStrictEqual(JSON.parse(JSON.stringify(o)));
+        } catch {
+          problems.push('not plain data');
+        }
         return decide(o);
       };
     },

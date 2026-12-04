@@ -82,6 +82,17 @@ describe('ordinary refusals', () => {
     expect(refused).toHaveLength(1);
     expect(refused[0]).toMatchObject({ side: 'p2', choice: 'move 1', reason: expect.stringMatching(/disabled/) });
     expect(p2.observations.filter((o) => o.refused !== null)).toHaveLength(1);
+    expect(record.events[record.events.findIndex((e) => e.outcome === 'refused') + 1]).toMatchObject({
+      side: 'p2',
+      outcome: 'accepted',
+    });
+    const again = p2.observations.find((o) => o.refused !== null)!;
+    expect(again.refused).toEqual({ action: { kind: 'move', slot: 1 }, reason: expect.stringMatching(/disabled/) });
+    expect(again.newLines).toEqual([]);
+    const move1 = JSON.parse(again.request).active[0].moves[0];
+    expect(move1.disabled).toBe(true);
+    expect(again.legalActions.some((a) => a.kind === 'move' && a.slot === 1)).toBe(false);
+    expect(p1.observations.every((o) => o.refused === null)).toBe(true);
   });
 
   it('both sides refused at one decision point: p1 is settled first, then p2', { timeout: 20_000 }, () => {

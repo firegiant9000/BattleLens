@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { toFormatId } from '@battlelens/core';
-import type { Action, PlayerAgent } from '@battlelens/core';
+import type { Action, LegalAction, PlayerAgent, PlayerObservation } from '@battlelens/core';
 import { movesFirst, random } from '@battlelens/agents';
 import { choose, create, logOf, statusOf } from '@battlelens/sim-adapter';
 import { choiceToAction, logHashOf, playGame, replayGame } from '../src/index.js';
@@ -39,8 +39,37 @@ function trapRecord(): GameRecord {
   return playGame({ ...options, teams: { p1: fixedTeam(team(blissey, pikachu)), p2: fixedTeam(team(dugtrio)) } });
 }
 
+/** The Imprison game of refusals.test.ts: p2's second decision picks the move Imprison disabled, is refused, then plays on. */
+function imprisonRecord(): GameRecord {
+  const mew = set('Mew', ['Ability: Synchronize'], ['Imprison', 'Seismic Toss']);
+  const blissey = set('Blissey', ['Ability: Natural Cure'], ['Seismic Toss', 'Splash']);
+  const agent = (pick: (o: PlayerObservation, calls: number) => LegalAction): PlayerAgent => {
+    let calls = 0;
+    return {
+      kind: 'player',
+      info: { id: 'scripted', version: '1', settings: {}, datasets: [] },
+      start() {
+        return (o): Action => {
+          const preview = o.legalActions.find((a) => a.kind === 'default');
+          if (preview !== undefined) return preview;
+          const action = pick(o, calls);
+          calls += 1;
+          return action;
+        };
+      },
+    };
+  };
+  const p1 = agent((o) => o.legalActions[0]!);
+  const p2 = agent((o, calls) =>
+    calls === 1 ? o.legalActions.find((a) => a.kind === 'move' && a.slot === 1)! : o.legalActions.at(-1)!,
+  );
+  const options = gameOptions(AG, 0, { p1, p2 });
+  return playGame({ ...options, teams: { p1: fixedTeam(team(mew)), p2: fixedTeam(team(blissey)) } });
+}
+
 const record = playGame(gameOptions(RANDOM, 0, AGENTS));
 const trap = trapRecord();
+const imprison = imprisonRecord();
 
 /** The first agent-unlisted-action game: p1 answers its third decision with an action that is not listed. */
 function unlistedRecord(): GameRecord {
@@ -69,6 +98,12 @@ describe('replayGame', () => {
   it('a record with a refused event replays', { timeout: 20_000 }, () => {
     expect(trap.events.some((e) => e.outcome === 'refused')).toBe(true);
     expect(replayGame(trap)).toEqual([]);
+  });
+
+  it('a record with an Imprison refused event replays', { timeout: 20_000 }, () => {
+    expect(imprison.compromised).toBeNull();
+    expect(imprison.events.filter((e) => e.outcome === 'refused')).toHaveLength(1);
+    expect(replayGame(imprison)).toEqual([]);
   });
 
   it('a compromised record replays up to where it stopped', { timeout: 20_000 }, () => {
