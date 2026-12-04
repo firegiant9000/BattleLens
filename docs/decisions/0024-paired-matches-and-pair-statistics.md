@@ -89,9 +89,9 @@ been open since decision 0017.
   interval is `[1, 1]`. That does not mean the true score is certain; it means the resamples have
   nothing to vary.
 - **It is coarse with few pairs.** The resample means fall on a grid of multiples of `0.25 / n`, so
-  the bounds hardly move with the seed. In the tests, 6 and 10 pairs with varied scores gave the
-  same interval for 20 seeds, and the test that two seeds give different intervals needed 45
-  pairs.
+  the bounds hardly move with the seed. In trial runs while the tests were written (not kept), 6
+  and 10 pairs with varied scores gave the same interval for 20 seeds; the committed test that two
+  seeds give different intervals uses 45 pairs.
 - **It covers complete pairs only.** It is a percentile bootstrap of the pair scores of the complete
   pairs. Incomplete pairs are left out, so it says nothing about them. If compromises are not
   random, the interval is about the games that did not fail, and a reader must look at `pairs` and
