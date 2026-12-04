@@ -1,8 +1,9 @@
 # BattleLens
 
 BattleLens is being built as a multi-format analysis engine for Pokémon Showdown singles battles.
-This repository holds **Stage 0**: the tested, reproducible foundation that later stages build on.
-No analysis feature exists yet.
+This repository holds **Stage 0**, the tested, reproducible foundation, and **Stage 1**, an arena
+where scripted agents play paired games under information boundaries. No analysis feature exists
+yet.
 
 ## What it is
 
@@ -15,6 +16,9 @@ No analysis feature exists yet.
 - Three rounds of earlier experiments, preserved unchanged under `experiments/`, with a hash
   manifest, a log of what each one found and what was wrong with it, and a command that re-runs five
   of them and compares the output with what was captured at the time.
+- An arena (Stage 1): player and oracle agent interfaces, a game record that replays, compromised
+  games that are counted and never hidden, paired matches with pair statistics, and a baseline suite
+  that plays three scripted agents against each other.
 - A throughput benchmark, a research sandbox with one replicated result, and an empty model
   registry.
 
@@ -23,21 +27,23 @@ only what a player can see; nothing fails silently.
 
 ## What it is not
 
-- Not a battle bot. Nothing here chooses moves, beyond the random and scripted drivers that tests
-  need, and nothing can submit a choice to a real battle.
+- Not a battle bot. Nothing here chooses moves, beyond the scripted agents (`random`, `moves-first`
+  and the oracle `oracle-max-damage`) and the drivers that tests need, and nothing can submit a
+  choice to a real battle.
 - Not connected to anything. No code under `packages/` opens a network connection. Nothing talks to
   Pokémon Showdown's servers or its replay API, and nothing downloads replays, teams, datasets or
   model weights.
-- Not an analysis tool yet. There is no arena, search, belief tracking, report, command-line tool,
-  browser extension or user interface. Those belong to Stage 1 and later
-  (`docs/ARCHITECTURE.md`).
+- Not an analysis tool yet. There is no search, belief tracking, report, browser extension or user
+  interface. Those belong to later stages (`docs/ARCHITECTURE.md`). The arena's only command-line
+  programs are the two benchmark suites.
 - Not a trained model. The research sandbox repeats one round-2 result (two small logistic models)
   and stops there.
 
 ## Current stage
 
-Stage 0. What it supports, per format, is in `docs/FORMAT_SUPPORT.md`, which is generated from the
-format registry:
+Stage 1 is complete on the branch `stage1/baseline`, pending review. What is supported, per format,
+is in `docs/FORMAT_SUPPORT.md`, which is generated from the format registry. Stage 1 added the
+format `gen7randombattle` there, at level 0 ("recognized"). The levels Stage 0 set:
 
 - Gen 9 Random Battle is at level 1, "mechanically validated".
 - Gen 9 OU and National Dex AG are at level 0 with the note "mechanical checks pass on one team
@@ -94,9 +100,9 @@ supported on Linux only.
 
 | Path | What it holds |
 | --- | --- |
-| `packages/` | `core`, `formats`, `sim-adapter`, `calc-adapter`, `tracker`, `testkit` |
+| `packages/` | `core`, `formats`, `sim-adapter`, `calc-adapter`, `tracker`, `testkit`; from Stage 1 `agents`, `arena`, `oracle-agents` |
 | `fixtures/` | Fixture teams and golden files used by the tests |
-| `bench/` | The throughput benchmark and its tests |
+| `bench/` | The throughput benchmark, the baseline suite (`npm run bench:baseline`) and their tests |
 | `scripts/` | The reproduction runner, the preserved-file check, the boundary check, the historical re-run |
 | `experiments/` | The three preserved rounds of experiments. Read-only |
 | `research/` | The research sandbox. Isolated from the packages. Linux only |
@@ -105,7 +111,7 @@ supported on Linux only.
 
 ## Documents
 
-- `docs/ARCHITECTURE.md`: the packages, the import rules, the two tracks, what Stage 1 will add.
+- `docs/ARCHITECTURE.md`: the packages, the import rules, the two tracks, what Stage 1 built.
 - `docs/INFORMATION_BOUNDARIES.md`: what a spectator, a player and the simulator each know, and
   where ground truth may be used.
 - `docs/REPRODUCING.md`: every command, what it runs and what it proves.

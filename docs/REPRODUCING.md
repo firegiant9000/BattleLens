@@ -95,6 +95,7 @@ has not changed.
 | Command | What it does | Notes |
 | --- | --- | --- |
 | `npm run bench:throughput` | Measures snapshot and restore time, one-turn evaluations per second, random playouts per second, and one against two worker processes. Writes `bench/results/<UTC timestamp>-throughput/` with `manifest.json`, `raw.json` and `output.txt` | Refuses to write into a folder that exists. Never part of a test. The numbers describe one machine at one commit and prove nothing about correctness (decision 0010). No result folder is committed |
+| `npm run bench:baseline -- [--pairs <n>] [--results-dir <dir>] [--stamp <UTC stamp>]` | Plays three matches of paired games in `gen9randombattle` (`moves-first` vs `random`, `oracle-max-damage` vs `moves-first`, `oracle-max-damage` vs `random`), 200 pairs each by default. Writes `bench/results/player/<stamp>-baseline/` and `bench/results/oracle/<stamp>-baseline/`, each with `manifest.json`, `games.jsonl` and `summary.json`, and prints one line per match | Refuses to write into a folder that exists, before it plays anything. Exit 0 means it ran (compromised games are counted, not failures), 1 means it could not run, 2 means bad arguments. Never part of a test at the default size. The oracle rows use ground truth and are not a player-view result. No result folder is committed (decision 0025) |
 | `npm run docs:formats` | Writes `docs/FORMAT_SUPPORT.md` from the format registry | Run it after changing `packages/formats/src/registry.ts`; a test fails when the file and the registry differ. Never edit the file by hand |
 
 ### Python: the research replication (Linux only)
@@ -160,6 +161,7 @@ commit that changes only documents does not change it. The rows for `npm run tes
 | `npm run repro:historical` and its unit tests | Verified in CI: all five scripts match (54, 98, 10, 11 and 33 lines compared) | Verified in CI: all five scripts match (the same line counts) |
 | `npm run verify:preserved` after the historical re-run | Verified in CI: 88 files unchanged | Verified in CI: 88 files unchanged |
 | `npm run bench:throughput` | Not run in CI. Its code is tested at small sizes by `npm test` | Not run in CI. Its code is tested at small sizes by `npm test` |
+| `npm run bench:baseline` | Not run in CI. Its code is tested at a very small size by `npm test`. Run once at the default size on the development machine (decision 0025) | Not run in CI. Its code is tested at a very small size by `npm test` |
 | `npm run docs:formats` | Run on the development machine only | Untested. A test in `npm test` compares its output function with the committed file on both systems |
 | Python replication | Unsupported and untested | Verified in CI |
 
@@ -221,6 +223,15 @@ The CI runs behind this table:
   918 at the start of the wave), 88 preserved files matching, 105 files passing the boundary check
   (101 before). No CI or Nightly run exists yet for this branch; the pull request names them once
   it is pushed.
+- Stage 1 wave 8 (branch `stage1/baseline`, decision 0025): measured with `npm run repro` on the
+  development machine (Windows) at `1b5c0e5`, the last code commit (the commit that added this
+  entry changes documents only): `repro: OK, 4 steps passed`, 51 test files and 960 tests (50 and
+  953 at the start of the wave), 88 preserved files matching, 108 files passing the boundary check
+  (105 before). The new test file is `bench/test/baseline.test.ts` (6 tests); the other new test is
+  the Imprison replay test in `packages/arena/test/replay.test.ts`. No CI or Nightly run is named
+  here, since a document cannot name a run of its own commit; the pull request names them.
+  `npm run bench:baseline` was run once at the default size on a clean tree at `bf1d22f`; decision
+  0025 has its lines. Its results are not committed.
 
 The three verifications the specification asks for on both systems are in that CI run: `npm ci`
 from the committed lockfile leaves `package-lock.json` unchanged; `npm run repro` and

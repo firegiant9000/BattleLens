@@ -56,6 +56,11 @@ exports, is held by review); a game with an oracle on either side is labelled `o
 is computed by `playGame`, never passed in. A player agent still gets `PlayerObservation` and no
 truth.
 
+Since wave 8 (decision 0025) the baseline suite in `bench/` plays `oracle-max-damage`, which reads
+both teams. Its games are labelled `oracle` and written to the `oracle/` results folder, apart from
+the `player/` folder; the writer throws on a record whose label is not the folder's. The suite is
+in `bench/`, so ground truth is allowed there (above). Its oracle rows are not a player-view result.
+
 This is why `packages/tracker` is isolated. It receives a player-view stream and nothing else, and
 in `packages/*/src` only `testkit`, `arena` and `oracle-agents` import `sim-adapter`, and only
 `testkit` and `oracle-agents` import `calc-adapter`. A package's own tests may import any package
@@ -127,10 +132,13 @@ Wave 4 added what keeps the view when something goes wrong (decision 0021):
 - **The arena's own copy of each list.** The arena keeps a JSON copy of the legal actions before the
   agent decides, so an agent that changes its observation cannot change how its answer or a refusal
   is judged. `packages/arena/test/plain-data.test.ts` checks, in four formats, that each
-  observation is plain data with exactly the six fields. Its test that an agent which wrecks its
-  observation leaves the record unchanged is one game (game 0) in `gen9randombattle`.
-  `packages/arena/test/refusals.test.ts` has an agent that strips the flags and empties its list and
-  still gets the ordinary re-ask.
+  observation is plain data with exactly the six fields, and since wave 8 it compares each one with
+  `toStrictEqual` to its JSON copy at every depth (it was a string comparison, which a `Date` or an
+  `undefined` key would pass). Its test that an agent which wrecks its observation leaves the record
+  unchanged is one game (game 0) in `gen9randombattle`. `packages/arena/test/refusals.test.ts` has an
+  agent that strips the flags and empties its list and still gets the ordinary re-ask. Since wave 8
+  its Imprison test also reads the re-ask: it carries the updated request, and the flagged move is
+  gone from the legal actions.
 - **An exact answer check.** An answer counts only if it has exactly the fields of a listed action.
   Anything else, or a throw, compromises the game and nothing is submitted.
 - **The stream check.** A side whose already-handed lines have changed or gone gets no observation;
@@ -160,6 +168,14 @@ it. `pairStatistics` reads finished records, which hold both teams and every
 event, so it is a consumer of results like `replayGame`: it is never given to an agent, and that is
 held by review, not by the boundary check. It adds no import edge (it imports `mulberry32` from
 `core` and the record types), and the rows of the boundary table are unchanged.
+
+Wave 8 added the baseline suite (`bench/suites/baseline/`, decision 0025). It runs the agents of
+`agents` and `oracle-agents` through `playMatch`, so every agent is handed what its interface gives
+it and nothing more. Those imports are in `bench/`, which the package table does not cover, so
+nothing in the boundary check sees them. The suite's agents (`random`, `moves-first`,
+`oracle-max-damage`) keep no state across `start` calls; that is still held by review. The suite
+reads finished records only to count them (`pairStatistics`), as above. No test fails if an agent
+reads the battle by another route.
 
 ## 5. How the tracker is checked against truth
 
@@ -206,6 +222,9 @@ exists only to test that a wrong feed is caught.
 | Nobody feeds the tracker `logOf` (the omniscient log) instead of `playerLogOf` | review | `testkit` may import both, and no check separates them. Untested: what the tracker does with an omniscient log |
 | No choice is submitted to a real battle | review | nothing in the repository has a network client to do it with (decision 0011) |
 | No download of replays, datasets, teams or model weights | review | the boundary check does not read dependencies, and `research/` is not scanned for `NETWORK` |
+| The baseline suite keeps oracle games apart from player games | tests | `bench/test/baseline.test.ts`: a run writes `player/` and `oracle/` folders, and `writeLabelFolder` throws on a record in the wrong one (decision 0025) |
+| `bench/` imports `agents`, `arena` and `oracle-agents` | nothing | the package table covers `packages/` only; `bench/` may import ground truth by design. Which agent plays is a choice in `bench/suites/baseline/suite.ts` |
+| A dataset builder drops every compromised record | review | no builder exists; the rule is in `docs/ARCHITECTURE.md`, section 3 |
 | An agent does not reach the battle, `sim-adapter` or the fixture teams at run time | review | the boundary check sees only static `@battlelens/*` specifiers; a runtime `require` (`createRequire`) or a file read (`node:fs`) from `agents` is not flagged |
 | No wall-clock value in an assertion | review | decision 0011 |
 

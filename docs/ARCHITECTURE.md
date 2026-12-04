@@ -7,7 +7,7 @@ estimates a hidden team or recommends anything, and nothing chooses a move apart
 scripted drivers that tests and the benchmark need and, since Stage 1, the arena's agents (`random`,
 `movesFirst` and the oracle `oracle-max-damage`; sections 1 and 6).
 
-Section 6 describes what Stage 1 is planned to add. Part of the arena is built. Wave 1 of Stage 1
+Section 6 describes what Stage 1 built and the requirements it was held to. Wave 1 of Stage 1
 changed Stage 0 packages as `docs/STAGE1_SPEC.md` section 6.2 says (Ultra Burst and the format
 `gen7randombattle`; decision 0018), and wave 2 added `choose` to `sim-adapter` and moved
 `LegalAction` and `mulberry32` into `core`, with the player-view types (decision 0019). Wave 3 added
@@ -15,7 +15,8 @@ two packages, `agents` and `arena` (decision 0020; section 6), and wave 4 added 
 compromised games to the arena (decision 0021). Wave 5 added `replayGame` and determinism tests in
 four formats (decision 0022). Wave 6 added the oracle interface to `arena` and a third Stage 1
 package, `oracle-agents` (decision 0023). Wave 7 added paired matches and pair statistics to
-`arena` (decision 0024). This document notes those changes where they apply.
+`arena` (decision 0024). Wave 8 added the baseline suite to `bench/` (decision 0025) and closed
+Stage 1. This document notes those changes where they apply.
 
 ## 1. What exists in Stage 0
 
@@ -25,7 +26,7 @@ package, `oracle-agents` (decision 0023). Wave 7 added paired matches and pair s
 | --- | --- |
 | `packages/` | The nine workspace packages: six from Stage 0, `agents`, `arena` and `oracle-agents` from Stage 1 (npm workspaces, source only; decision 0003). |
 | `fixtures/` | `teams/` (four handwritten fixture teams) and `golden/` (recorded expected values). |
-| `bench/` | The throughput benchmark (`bench/suites/throughput/`) and its tests (`bench/test/`). Each run writes one new dated folder, under `bench/results/` unless another results folder is named on the command line. |
+| `bench/` | The throughput benchmark (`bench/suites/throughput/`), the baseline suite (`bench/suites/baseline/`) and their tests (`bench/test/`). Each run writes new dated folders, under `bench/results/` unless another results folder is named on the command line. |
 | `scripts/` | Node programs: `repro.mjs`, `repro-historical.mjs` with `historical-normalize.mjs`, `check-boundaries.mjs`, `verify-preserved.mjs`, `write-format-support.mjs`. Tests of the first four are in `scripts/test/`. |
 | `research/` | The research track. `research/ml/` holds one Python replication of a round-2 result. Isolated from everything else. |
 | `models/` | `registry.json`, an empty list. |
@@ -188,6 +189,19 @@ only, which the boundary check does not enforce (`docs/INFORMATION_BOUNDARIES.md
 
 Third-party imports: none.
 
+### The baseline suite (`bench/suites/baseline/`)
+
+Wave 8, decision 0025. It is not a package: it lives in `bench/`, so the package import table does
+not cover it. `npm run bench:baseline` plays three matches in `gen9randombattle`, in this order:
+`moves-first` against `random`, `oracle-max-damage` against `moves-first`, and `oracle-max-damage`
+against `random`. Each is 200 pairs by default (`--pairs`). The first agent of each match is the one
+scored. Every match uses the same pairs: pair `k` has battle seed `seed4(1_000_000 + k)` and two
+generated teams. It writes `player/` and `oracle/` folders under the results folder, each with
+`manifest.json`, `games.jsonl` and `summary.json`, and refuses an existing folder before it plays.
+`summary.json` holds `pairStatistics` per match, with compromised games by reason and by side.
+`bench/suites/baseline/suite.ts` has the code and `run.ts` the command line. The command is in
+`docs/REPRODUCING.md`.
+
 ## 2. Import rules
 
 `scripts/check-boundaries.mjs` (`npm run check:boundaries`) reads every `.ts`, `.mts`, `.cts`, `.js`,
@@ -222,8 +236,9 @@ packages it may import are:
 
 The last three rows were added in Stage 1 (decisions 0020 and 0023); the boundary check covered 88
 files at the end of wave 3 (74 before), 92 at the end of wave 4, 95 at the end of wave 5 and 101 at
-the end of wave 6. A package's own
-tests may import any of them.
+the end of wave 6, 105 at the end of wave 7 and 108 at the end of wave 8 (the baseline suite and its
+test add three files). The suite's imports of `agents`, `arena` and `oracle-agents` are in `bench/`,
+which the table does not cover. A package's own tests may import any of them.
 A package folder that has no row in the table is a finding (`UNKNOWN-PACKAGE`), so a new package
 needs a row in the same change. The table keeps ground truth out of `tracker` and keeps `testkit` out of everything else.
 
@@ -289,6 +304,22 @@ The types, in `packages/core/src/errors.ts`:
 
 A wrong argument type, such as a parsed object given to `restore`, is a plain `TypeError`.
 
+**Compromised games (Stage 1, decisions 0021 and 0024).** In the arena, once the battle exists, a
+failure does not leave `playGame` as a throw. The game stops and its record has `compromised` set to
+one of six reasons: `agent-unlisted-action`, `choice-refused`, `calculator-error`, `agent-error`,
+`simulator-error` and `stream-rewritten`. Such a game has no winner. A calculator error is never
+turned into zero damage, and a refused choice is never turned into an ordinary outcome. Three things
+follow.
+
+- `pairStatistics` leaves a pair with a compromised game out of the mean and the interval, and counts
+  it. It reports `compromisedGames` by reason and `compromisedBy`, the same games by whose side it
+  was (`agent`, `opponent` or `arena`).
+- The baseline suite counts them in `summary.json` and prints them beside each result. A compromised
+  game does not make the suite fail: it exits 0 if it ran.
+- **A dataset builder drops every compromised record.** No dataset builder exists yet. When one is
+  written, it must drop each record whose `compromised` is not `null`.
+  Nothing in the code enforces this today; it is a rule for that builder and is held by review.
+
 ## 4. The two tracks
 
 BattleLens is organised as two tracks that share one core.
@@ -319,21 +350,21 @@ supported on Linux only.
   (decision 0008, point 6). A scheduled workflow (`.github/workflows/nightly.yml`) runs it.
 - **Golden files**, `fixtures/golden/`: recorded expected values that tests compare against
   (`calc-unsupported.json`, `clone-fidelity.json`, `known-mismatches.json`).
-- **Benchmark**, `bench/`: the throughput benchmark, run with `npm run bench:throughput`. Each run
-  writes a new dated folder under `bench/results/` and refuses to write into an existing one
-  (decision 0010).
+- **Benchmark**, `bench/`: the throughput benchmark, run with `npm run bench:throughput`, and the
+  baseline suite, run with `npm run bench:baseline`. Each run writes new dated folders under
+  `bench/results/` and refuses to write into an existing one (decisions 0010 and 0025).
 - **Reproduction**: `npm run repro` runs the type-check, the smoke tests, `verify:preserved` and
   `check:boundaries`, and exits non-zero if any step failed. `npm run repro:historical` re-runs five
   preserved round-2 scripts in a temporary copy and compares their output with the output captured in
   round 2 (decision 0016). `docs/REPRODUCING.md` lists every command, what it proves, and on which
   systems it has been verified.
 
-## 6. What Stage 1 will add
+## 6. What Stage 1 built
 
-Stage 1 is planned to add an arena: a place where agents play battles against each other under rules
-that keep the information boundaries honest. **Part of it is built (wave 3, decision 0020).**
-`packages/agents` holds two player agents, `random` and `movesFirst`. `packages/arena` holds the game
-record types and helpers (`record.ts`), the player observation (`observe.ts`) and `playGame`
+Stage 1 built an arena: a place where agents play battles against each other under rules that keep
+the information boundaries honest. It was built in waves. Wave 3 (decision 0020) added
+`packages/agents`, which holds two player agents, `random` and `movesFirst`, and `packages/arena`,
+which holds the game record types and helpers (`record.ts`), the player observation (`observe.ts`) and `playGame`
 (`game.ts`), the game loop. Wave 4 (decision 0021) added refusals and compromised games: an
 ordinary refusal asks the refused side again (a refused action that is still listed, or any earlier
 one refused at the same decision point, is not ordinary); an agent that throws or answers with
@@ -347,29 +378,68 @@ hash, `ended`, winner and turns, and checks the last-event rules of spec 6.9 for
 and `failed`. It needs no agent and does not import `agents`. Wave 6 (decision 0023) added the
 oracle interface to the arena and `packages/oracle-agents` with `oracle-max-damage`; a game with an
 oracle agent on either side is labelled `oracle`. Wave 7 (decision 0024) added `playMatch` and
-`pairStatistics` (requirement 7 below). Stage 0
-had no arena, reconstruction, particles, beliefs, search, payoff tables, reports, CLI, neural
-network, browser extension, server or network client, and still none of those except the arena
-parts above exists. The requirements below were recorded before Stage 1 so that it starts from
-them.
+`pairStatistics`. Wave 8 (decision 0025) added the baseline suite. Stage 0 had no arena,
+reconstruction, particles, beliefs, search, payoff tables, reports, neural network, browser
+extension, server or network client. Of those, only the arena exists. Its agents are scripted:
+`random`, `moves-first` and the oracle `oracle-max-damage`. Nothing here learns, and no agent is
+claimed to be good.
 
 ## Stage 1 arena requirements
 
-1. Player-visible information boundaries are enforced by the agent interface itself: an agent is
-   handed a player view and a request, and has no reference to the battle object.
-2. Oracle experiments are explicitly separate: a different interface, a label on every record, and
-   separate result files.
-3. A calculator exception is never converted to zero damage, and an invalid choice is never converted
-   to an ordinary valid outcome. Either one marks the game as compromised.
-4. Compromised games are excluded from training datasets and reported separately in benchmarks, with
-   their count.
-5. Arena determinism and replay reproduction are tested in several formats, not only Gen 9 Random
-   Battle.
-6. Legal Tera, Mega Evolution, Z-Move and other relevant action variants are offered wherever the
-   format supports them.
-7. Paired matches are evaluated with pair-level statistics. (Built in wave 7: `playMatch` and
-   `pairStatistics`, decision 0024.)
-8. Every record stores complete version, seed, format, team, policy and dataset provenance.
+These were recorded before Stage 1. Each is now shown by tests, listed below with the numbering of
+`docs/STAGE1_SPEC.md` section 7 (tests 1 to 10). The tests are under `packages/arena/test/` unless
+a path says otherwise.
+
+1. **Player-visible information boundaries are enforced by the agent interface itself:** an agent is
+   handed a player view and a request, and has no reference to the battle object. Shown by
+   `observe.test.ts` and `plain-data.test.ts` (every observation is plain data with six fields, in
+   four formats; an agent that wrecks its observation changes nothing), and by
+   `scripts/test/check-boundaries.test.ts` (the `agents` row of the table; the other two rows by the
+   test that the real repository passes). An agent that reaches the battle by a route the check
+   cannot see is caught by review only.
+2. **Oracle experiments are explicitly separate:** a different interface, a label on every record,
+   and separate result files. Shown by `oracle.test.ts` (a game with an oracle agent on either side
+   is labelled `oracle`; a player agent gets no truth) and by `bench/test/baseline.test.ts` (the
+   suite writes `player/` and `oracle/` folders, and the writer refuses a record in the wrong one).
+3. **A calculator exception is never converted to zero damage, and an invalid choice is never
+   converted to an ordinary valid outcome.** Shown by
+   `packages/oracle-agents/test/calculator-error.test.ts` (a damage query the calculator really
+   refuses compromises the game) and by `refusals.test.ts` and `compromised-adapter.test.ts` (an
+   ordinary refusal is asked again; a refusal that is not ordinary compromises).
+4. **Compromised games are excluded from training datasets and reported separately in benchmarks,
+   with their count.** The count is shown by `compromised.test.ts` and
+   `compromised-adapter.test.ts` (each of the six reasons), `statistics.test.ts` (left out of the
+   mean, counted by reason and by side) and `bench/test/baseline.test.ts` (a faulty agent's game is
+   counted in the summary and the suite still exits 0). The exclusion from datasets is a rule for a
+   builder that does not exist yet (section 3).
+5. **Arena determinism and replay reproduction are tested in several formats, not only Gen 9 Random
+   Battle.** Shown by `determinism.test.ts` (four formats: played twice the records are equal, each
+   replays, one pinned log hash per format) and `replay.test.ts`. The four hashes were produced on
+   Windows; whether Linux agrees is shown only when CI runs them.
+6. **Legal Tera, Mega Evolution, Z-Move and other relevant action variants are offered wherever the
+   format supports them.** Shown by `determinism.test.ts` (over the sample, at least one `mega` and
+   one `zmove` where the format has them, one `terastallize` in each Generation 9 format, and a
+   named game for `ultra`).
+7. **Paired matches are evaluated with pair-level statistics.** Shown by `statistics.test.ts` (a
+   known mean, incomplete pairs left out and counted, the same seed gives the same interval, no
+   complete pair gives no statistic) and `match.test.ts`.
+8. **Every record stores complete version, seed, format, team, policy and dataset provenance.**
+   Shown by `record.test.ts` (`provenanceOf`), `determinism.test.ts` and, for the suite's manifest,
+   `bench/test/baseline.test.ts`.
+
+**What the tests do not show** (the controller's check of spec 7 at `4cc99a5`: 33 clauses met, 6
+partial, none unmet; three of the six were closed by test changes in this wave):
+
+- Spec 7.1: the boundary tests cover the `agents` row as the spec words it. The `arena` and
+  `oracle-agents` rows are exercised only by "the real repository passes".
+- Spec 7.2: the check on the key names of an observation reads the top level only.
+- Spec 7.5: that each game has its own generated teams, and that games differ by battle seed, hold by
+  construction in `packages/arena/test/helpers.ts` and no test asserts them.
+- Spec 7.10 is a process check, not a test: `ci.yml` runs `npm run repro` and `nightly.yml` runs
+  `npm run repro:full`, each on `windows-latest` and `ubuntu-latest`. The runs for the branch are
+  named in its pull request.
+- The three closed in this wave: plain-data observations are now compared with `toStrictEqual` to
+  their JSON copy, the Imprison refusal test inspects the re-ask, and the Imprison record replays.
 
 Long-term items, none of which has a schedule:
 
