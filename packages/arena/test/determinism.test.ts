@@ -50,7 +50,7 @@ describe('determinism and replay in four formats', () => {
       records.push(record);
     }
     // Spec 7.5: the games differ by battle seed; in the two random formats each game has its own generated teams.
-    expect(new Set(records.map((r) => r.seed)).size, `${format} battle seeds`).toBe(records.length);
+    expect(new Set(records.map((r) => JSON.stringify(r.seed))).size, `${format} battle seeds`).toBe(records.length);
     if (format === 'gen9randombattle' || format === 'gen7randombattle') {
       const teams = records.flatMap((r) => [r.teams.p1, r.teams.p2]);
       expect(teams.every((t) => t.source.kind === 'generated'), `${format} team sources`).toBe(true);
