@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,7 +7,8 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { random } from '@battlelens/agents';
 import { oracleMaxDamage } from '@battlelens/oracle-agents';
 import { playMatch, provenanceOf, replayGame } from '@battlelens/arena';
-import type { GameRecord, PairStatistics } from '@battlelens/arena';
+import type { GameRecord, OracleAgent, PairStatistics } from '@battlelens/arena';
+import { resultFolderName } from '../suites/throughput/results.js';
 import { buildResultManifest } from '@battlelens/core';
 import type { PlayerAgent } from '@battlelens/core';
 import { generateTeam } from '@battlelens/sim-adapter';
@@ -77,10 +78,49 @@ describe('baseline suite', () => {
   });
 
   it('refuses to write into an existing folder and plays nothing', () => {
-    const root = join(scratch, 'twice');
-    const matches = [{ agents: [random, faulty] as const }];
-    runBaseline({ repoRoot, resultsRoot: root, at: AT, pairs: 1, command: ['test'], matches });
-    expect(() => runBaseline({ repoRoot, resultsRoot: root, at: AT, pairs: 1, command: ['test'], matches })).toThrow(/refusing/);
+    let started = 0;
+    const spy: PlayerAgent = {
+      kind: 'player',
+      info: { id: 'spy-test', version: '1', settings: {}, datasets: [] },
+      start() {
+        started += 1;
+        throw new Error('the spy must never start');
+      },
+    };
+    const oracleSpy: OracleAgent = {
+      kind: 'oracle',
+      info: { id: 'oracle-spy-test', version: '1', settings: {}, datasets: [] },
+      start() {
+        started += 1;
+        throw new Error('the oracle spy must never start');
+      },
+    };
+    const stamp = resultFolderName(AT, 'baseline');
+    for (const [name, label, matches] of [
+      ['player exists', 'player', [{ agents: [spy, random] as const }]],
+      ['oracle exists', 'oracle', [{ agents: [spy, random] as const }, { agents: [oracleSpy, random] as const }]],
+    ] as const) {
+      const root = join(scratch, `twice-${name}`);
+      mkdirSync(join(root, label, stamp), { recursive: true });
+      expect(() => runBaseline({ repoRoot, resultsRoot: root, at: AT, pairs: 1, command: ['test'], matches })).toThrow(
+        /refusing to write into/,
+      );
+      expect(started).toBe(0);
+      expect(readdirSync(join(root, label, stamp))).toEqual([]);
+    }
+  });
+
+  it('run.ts exits 1 and refuses before playing when the folder exists', { timeout: 30_000 }, () => {
+    const root = join(scratch, 'cli-existing');
+    mkdirSync(join(root, 'player', resultFolderName(AT, 'baseline')), { recursive: true });
+    const out = spawnSync(
+      process.execPath,
+      ['--import', 'tsx', runPath, '--results-dir', root, '--stamp', '20261203T000000Z', '--pairs', '1'],
+      { cwd: repoRoot, shell: false, encoding: 'utf8', timeout: 25_000 },
+    );
+    if (out.error) throw out.error;
+    expect(out.status).toBe(1);
+    expect(out.stderr).toContain('refusing');
   });
 
   it('refuses a record in the wrong folder', { timeout: 60_000 }, () => {
@@ -118,6 +158,10 @@ describe('baseline suite', () => {
     const summary = JSON.parse(readFileSync(join(result.folders.player as string, 'summary.json'), 'utf8')) as PairStatistics[];
     expect(summary[0]!.compromisedGames['agent-error']).toBeGreaterThan(0);
     expect(summary[0]!.pairs.incomplete).toBeGreaterThan(0);
+    const by = summary[0]!.compromisedBy;
+    expect(by.agent).toBeGreaterThan(0);
+    const total = Object.values(summary[0]!.compromisedGames).reduce((a, b) => a + b, 0);
+    expect(by.agent + by.opponent + by.arena).toBe(total);
     expect(result.lines[0]).toContain('agent-error');
     expect(result.lines[0]).toContain('no complete pair');
   });
