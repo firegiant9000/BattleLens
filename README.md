@@ -120,3 +120,8 @@ supported on Linux only.
 - `docs/EXPERIMENT_LOG.md`: each preserved experiment, its result and its known defects.
 - `docs/decisions/`: one short record per design decision.
 - `docs/upstream/`: drafts of two reports for upstream packages. They have not been filed.
+
+## License
+
+MIT; see `LICENSE` (decision 0026). The packages BattleLens depends on at run time
+(`pokemon-showdown`, `@smogon/calc` and the `@pkmn` packages) are MIT-licensed as well.
