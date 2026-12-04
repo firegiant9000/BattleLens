@@ -14,6 +14,8 @@ export { playGame } from './game.js';
 export type { PlayGameOptions } from './game.js';
 export { agentSeed, playMatch } from './match.js';
 export type { MatchPair, PlayMatchOptions } from './match.js';
+export { pairStatistics } from './statistics.js';
+export type { PairStatistics } from './statistics.js';
 export { replayGame } from './replay.js';
 export { StreamRewrittenError, jsonCopy, oracleObservation, playerObservation } from './observe.js';
 export type { Agent, OracleAgent, OracleObservation } from './oracle.js';
