@@ -60,10 +60,42 @@ describe('the oracle interface', () => {
     expect(observations.length).toBeGreaterThan(0);
     for (const o of observations) {
       expect(Object.keys(o).sort()).toEqual(['format', 'legalActions', 'newLines', 'request', 'side', 'truth']);
-      expect(JSON.parse(JSON.stringify(o))).toEqual(o);
+      expect(JSON.parse(JSON.stringify(o))).toStrictEqual(o);
       expect(o.legalActions.every((a) => !('possiblyIllegal' in a))).toBe(true);
     }
     expect(observations[0]!.truth.sides.p2.team).toHaveLength(6);
+  });
+
+  it('an oracle that changes its observation changes nothing in the game', () => {
+    const base = gameOptions(RANDOM, 0, { p1: random, p2: random });
+    const plain = playGame({ ...base, agents: { p1: stubOracle([]), p2: random } });
+    const mutating: OracleAgent = {
+      kind: 'oracle',
+      info: stubOracle([]).info,
+      start(game) {
+        const decide = stubOracle([]).start(game);
+        return (observation) => {
+          const action = decide(observation);
+          const truth = observation.truth as unknown as { sides: Record<string, { team: unknown[] }> };
+          truth.sides.p1!.team.length = 0;
+          truth.sides.p2!.team.length = 0;
+          (observation.legalActions as unknown[]).length = 0;
+          (observation.newLines as string[]).length = 0;
+          return action;
+        };
+      },
+    };
+    const record = playGame({ ...base, agents: { p1: mutating, p2: random } });
+    expect(record.compromised).toBeNull();
+    expect(record).toStrictEqual(plain);
+  });
+
+  it('a game between two oracle agents is labelled oracle', () => {
+    const record = playGame({ ...gameOptions(RANDOM, 0, { p1: random, p2: random }), agents: { p1: stubOracle([]), p2: stubOracle([]) } });
+    expect(record.label).toBe('oracle');
+    expect(record.agents.p1.kind).toBe('oracle');
+    expect(record.agents.p2.kind).toBe('oracle');
+    expect(record.compromised).toBeNull();
   });
 
   it('the player agent in the same game is given no truth', () => {
