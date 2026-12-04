@@ -151,8 +151,12 @@ re-submits its events to the simulator. It reads only the record's format, seed,
 log hash, result and `compromised`. It is a check on a record, not a way for an agent to see
 anything.
 
-Wave 7 added `playMatch` and `pairStatistics` (decision 0024). `playMatch` hands each agent only
-what `playGame` hands it. `pairStatistics` reads finished records, which hold both teams and every
+Wave 7 added `playMatch` and `pairStatistics` (decision 0024). `playMatch` passes the same two agent
+instances to every game of the match. Spec 6.3 puts what an agent remembers during a game in the
+function `start` returns, so an agent must keep no state across `start` calls; otherwise in game 1
+of a pair the agent holds its own team from game 0 as the opponent's, and later pairs could use
+earlier ones. Today's agents keep none; that is held by review, and nothing in the code enforces
+it. `pairStatistics` reads finished records, which hold both teams and every
 event, so it is a consumer of results like `replayGame`: it is never given to an agent, and that is
 held by review, not by the boundary check. It adds no import edge (it imports `mulberry32` from
 `core` and the record types), and the rows of the boundary table are unchanged.

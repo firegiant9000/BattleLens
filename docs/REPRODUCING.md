@@ -216,8 +216,8 @@ The CI runs behind this table:
   (95 before). No CI or Nightly run exists yet for this commit; the pull request names them once it
   is pushed.
 - Stage 1 wave 7 (branch `stage1/pairs`, decision 0024): measured with `npm run repro` on the
-  development machine (Windows) at `4000028`, the last code commit (the commit that added this
-  entry changes documents only): `repro: OK, 4 steps passed`, 50 test files and 947 tests (48 and
+  development machine (Windows) at `804338b`, the last code commit (the commit that added this
+  entry changes documents only): `repro: OK, 4 steps passed`, 50 test files and 953 tests (48 and
   918 at the start of the wave), 88 preserved files matching, 105 files passing the boundary check
   (101 before). No CI or Nightly run exists yet for this branch; the pull request names them once
   it is pushed.

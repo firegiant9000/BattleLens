@@ -41,13 +41,17 @@ been open since decision 0017.
 5. **The statistic** (`packages/arena/src/statistics.ts`). `pairStatistics(records, { agent,
    bootstrapSeed })` returns `PairStatistics` for `agent` against the one other agent in the
    records: `agent`, `opponent`, `pairs` (`played`, `complete`, `incomplete`), `compromisedGames`,
-   `meanPairScore`, `interval` and `pairScores`.
+   `compromisedBy`, `meanPairScore`, `interval` and `pairScores`.
    - The game score of the agent is taken from the side it actually played (`record.agents.p1.id`
      says who was `p1`): a win is 1, a tie 0.5, a loss 0. The pair score is the mean of its two
      game scores.
    - A pair is complete when neither game is compromised. An incomplete pair is counted and left
      out of the mean, the interval and `pairScores`. `compromisedGames` counts games by reason, so
      a pair with both games compromised adds 2 games and 1 incomplete pair.
+   - `compromisedBy` is `{ agent, opponent, arena }`: the compromised games by whose side it was.
+     `compromised.side` is mapped through the record's agent id, and `side: null` counts as
+     `arena`. It sums to the total of `compromisedGames`. It goes beyond spec 6.10's "by reason"
+     without contradicting it (a controller ruling in this wave).
    - With no complete pair, `meanPairScore` and `interval` are `null`. They are never 0 or 0.5.
 6. **The bootstrap rule.** With `n` complete pairs and `random = mulberry32(bootstrapSeed)`, each
    of 10,000 resamples draws `n` pair scores at index `Math.floor(random() * n)` and takes their
@@ -58,7 +62,12 @@ been open since decision 0017.
    fixed bootstrap seed 693, chosen so that indexes 250 and 9750 would give different values.
 7. **What `pairStatistics` refuses.** Every refusal is a `TypeError`, and all are checked before
    anything is computed, so no partial result exists. It throws when:
-   - `bootstrapSeed` is not an integer (a review finding in this wave);
+   - `bootstrapSeed` is not an integer from 0 to 4294967295 (a review finding in this wave).
+     `mulberry32` reduces its seed with `|0`, so a larger integer would report a seed that is not
+     the stream the draws came from;
+   - the records do not all have the same `format`;
+   - an agent id does not have the same `kind`, `version`, `settings` and `datasets` in every
+     record (the per-game seed is not compared; a controller ruling in this wave);
    - a record has `pair: null`;
    - the records name more than two agent ids, only one id, or `agent` is not one of the ids (so
      an empty list throws);
@@ -72,8 +81,12 @@ been open since decision 0017.
 8. **Mixed matches (review focus 5).** Two matches given together with the same pair indexes give
    four records for one index, so the check throws. A game taken from another match, with a
    different seed or teams, throws too.
-   - **What it cannot see.** The records of two matches with the same two agents, the same format
-     and pair indexes that do not overlap look like one match, and the statistic is then over both.
+   - **What it cannot see.** The records of two runs with the same two agents, the same format,
+     the same agent versions and settings, and pair indexes that do not overlap still look like one
+     match, and the statistic is then over both. A different format or different agent
+     version, settings, kind or datasets is refused (point 7). `provenance` (commit, dirty flag,
+     node, os, package versions) and `label` are not compared, so a caller may pool runs at
+     different commits; that is unchecked.
    - **Key order.** The seed and teams are compared as JSON text, so key order matters. Records
      written by `playGame`, and read back from JSON, keep one key order. A record built by hand with
      another order gives a false `TypeError`; that fails loud and never gives a wrong number.
@@ -94,8 +107,10 @@ been open since decision 0017.
   seeds give different intervals uses 45 pairs.
 - **It covers complete pairs only.** It is a percentile bootstrap of the pair scores of the complete
   pairs. Incomplete pairs are left out, so it says nothing about them. If compromises are not
-  random, the interval is about the games that did not fail, and a reader must look at `pairs` and
-  `compromisedGames` beside it.
+  random, the interval is about the games that did not fail, and a reader must look at `pairs`,
+  `compromisedGames` and `compromisedBy` beside it. `compromisedBy` matters because a pair with a
+  compromised game is left out: an agent that fails in positions it would lose raises its own
+  mean, and `compromisedBy.agent` shows that.
 - **There is no per-game interval**, here or anywhere (spec 6.10).
 - It is not a claim that the two agents differ. It is a description of one match.
 
@@ -107,17 +122,23 @@ been open since decision 0017.
 - **By review.** That `pairStatistics` is a consumer of results and is never given to an agent.
   It reads records, which hold both teams and every event, so it is ground truth about finished
   games, like `replayGame` (decision 0022). Nothing in the boundary check sees this.
+- **By review: no state across `start` calls.** `playMatch` passes the same two agent instances to
+  every game of the match. Spec 6.3 says that whatever an agent remembers during a game lives in
+  the function `start` returns, so an agent must keep no state across `start` calls. The leak this
+  closes: in game 1 of a pair the opponent's team is the agent's own team from game 0, with the
+  same battle seed, and later pairs could use what earlier pairs showed. Today's agents keep none.
+  Nothing in the code enforces it.
 - **Not detected.** The unseen mix of two matches in point 8. The uniqueness of agent seeds across
-  pairs in point 4.
+  pairs in point 4. Records pooled from runs at different commits (point 8).
 
 ## What was measured
 
 - **Tests.** `packages/arena/test/match.test.ts` has 5 tests: 3 pairs of `movesFirst` against
   `random` in `gen9randombattle`, then determinism, and that every record replays, with
-  `tierSize({ smoke: 2, full: 6 })` pairs. `packages/arena/test/statistics.test.ts` has 24 tests on
-  hand-made records, with no simulator.
-- **Measured with `npm run repro` on Windows at `4000028`**, the last code commit (the commit that
-  added this record changes documents only): `repro: OK, 4 steps passed`, 50 test files and 947
+  `tierSize({ smoke: 2, full: 6 })` pairs. `packages/arena/test/statistics.test.ts` tests
+  `pairStatistics` on hand-made records, with no simulator.
+- **Measured with `npm run repro` on Windows at `804338b`**, the last code commit (the commit that
+  added this record changes documents only): `repro: OK, 4 steps passed`, 50 test files and 953
   tests (smoke tier; 48 and 918 at the end of wave 6), 88 preserved files, 105 files in the boundary
   check (101 before).
 - **No pinned count of an existing test changed.**
@@ -159,4 +180,4 @@ This closes the item left open in decision 0017 point 4 and restated in 0021, 00
 - `docs/ARCHITECTURE.md`, `docs/INFORMATION_BOUNDARIES.md` and `docs/REPRODUCING.md` are updated in
   the same change.
 - Later waves that compare agents give `playMatch` the pairs and read the result with
-  `pairStatistics`, and report `pairs` and `compromisedGames` beside the interval.
+  `pairStatistics`, and report `pairs`, `compromisedGames` and `compromisedBy` beside the interval.
