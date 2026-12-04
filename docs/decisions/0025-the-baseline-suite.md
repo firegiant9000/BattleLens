@@ -22,8 +22,8 @@ what those numbers do and do not show, and what the check of spec section 7 foun
 3. **The seeds.** Every match plays the same pairs. Pair `k` has the battle seed
    `seed4(1_000_000 + k)`. Its teams are `generateTeam(FORMAT, seed4(2_000_000 + 2k))` for `p1` and
    `seed4(2_000_000 + 2k + 1)` for `p2`, with the source `{ kind: 'generated', seed }`. The
-   bootstrap seed is 20261203, the same for every match (`BOOTSTRAP_SEED`). The seeds of the agents come from
-   `agentSeed` (decision 0024).
+   bootstrap seed is 20261203, the same for every match (`BOOTSTRAP_SEED`). The seeds of the agents
+   come from `agentSeed` (decision 0024).
 4. **What is written.** Two folders: `<results>/player/<stamp>-baseline/` and
    `<results>/oracle/<stamp>-baseline/`. The default results folder is `bench/results/`, which is
    not git-ignored (spec 6.11 and decision 0010, point 11). Each folder holds `manifest.json`,
@@ -105,8 +105,10 @@ The run time was not measured and is not stated.
 
 ## The check of spec section 7
 
-Each clause of section 7 was checked against the tests that exist, at `4cc99a5`: 33 clauses met, 6
-partial, none unmet. Three partials were closed by test changes in this wave (`96b74a6`, `1b5c0e5`):
+Each clause of section 7 was checked against the tests that exist, at `4cc99a5`: 39 clauses, 33
+met, 6 partial, none unmet. The six partials were 7.1 (the boundary rows), 7.2 (the plain-data
+compare), 7.3 (the Imprison re-ask), 7.3 (the Imprison replay) and two clauses of 7.5. Three were
+closed by test changes in this wave (`96b74a6`, `1b5c0e5`):
 
 - the plain-data observations are compared with `toStrictEqual` to their JSON copy (a string
   comparison would pass a `Date` or an `undefined` key);
@@ -114,14 +116,20 @@ partial, none unmet. Three partials were closed by test changes in this wave (`9
   legal actions);
 - the Imprison record replays.
 
-Left as it is, and reported to the owner:
+Three remain partial, and are reported to the owner:
 
 - **7.1.** The boundary tests cover the `agents` row as the spec words it. The `arena` and
   `oracle-agents` rows are exercised only by the test that the real repository passes.
+- **7.5**, two clauses. That each game has its own generated teams, and that games differ by battle
+  seed, hold by construction in `packages/arena/test/helpers.ts:44-52` and are not asserted by a
+  test.
+
+Noted, and not counted as partial:
+
 - **7.2.** The key-name check is on the top level of an observation only.
-- **7.5.** That each game has its own generated teams, and that games differ by battle seed, hold by
-  construction in `packages/arena/test/helpers.ts:44-52` and are not asserted by a test.
-- **7.10** is a process check. `ci.yml` runs `npm run repro` and `nightly.yml` runs
+- The suite's manifest (versions, commit) is built by `buildResultManifest`. The baseline test does
+  not assert its contents.
+- **7.10** is a process check, not one of the 39 clauses. `ci.yml` runs `npm run repro` and `nightly.yml` runs
   `npm run repro:full`, on `windows-latest` and `ubuntu-latest`. The pull request names the runs for
   this branch.
 

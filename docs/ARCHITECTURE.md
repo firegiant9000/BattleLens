@@ -364,8 +364,8 @@ supported on Linux only.
 Stage 1 built an arena: a place where agents play battles against each other under rules that keep
 the information boundaries honest. It was built in waves. Wave 3 (decision 0020) added
 `packages/agents`, which holds two player agents, `random` and `movesFirst`, and `packages/arena`,
-which holds the game record types and helpers (`record.ts`), the player observation (`observe.ts`) and `playGame`
-(`game.ts`), the game loop. Wave 4 (decision 0021) added refusals and compromised games: an
+which holds the game record types and helpers (`record.ts`), the player observation (`observe.ts`)
+and `playGame` (`game.ts`), the game loop. Wave 4 (decision 0021) added refusals and compromised games: an
 ordinary refusal asks the refused side again (a refused action that is still listed, or any earlier
 one refused at the same decision point, is not ordinary); an agent that throws or answers with
 anything but a listed action, a refusal that is not the ordinary kind, a simulator error or a
@@ -415,7 +415,7 @@ a path says otherwise.
 5. **Arena determinism and replay reproduction are tested in several formats, not only Gen 9 Random
    Battle.** Shown by `determinism.test.ts` (four formats: played twice the records are equal, each
    replays, one pinned log hash per format) and `replay.test.ts`. The four hashes were produced on
-   Windows; whether Linux agrees is shown only when CI runs them.
+   Windows. CI runs them on Windows and Linux; each wave's pull request names its runs.
 6. **Legal Tera, Mega Evolution, Z-Move and other relevant action variants are offered wherever the
    format supports them.** Shown by `determinism.test.ts` (over the sample, at least one `mega` and
    one `zmove` where the format has them, one `terastallize` in each Generation 9 format, and a
@@ -424,22 +424,29 @@ a path says otherwise.
    known mean, incomplete pairs left out and counted, the same seed gives the same interval, no
    complete pair gives no statistic) and `match.test.ts`.
 8. **Every record stores complete version, seed, format, team, policy and dataset provenance.**
-   Shown by `record.test.ts` (`provenanceOf`), `determinism.test.ts` and, for the suite's manifest,
-   `bench/test/baseline.test.ts`.
+   Shown by `record.test.ts` (`provenanceOf`) and `game.test.ts` (a record holds a copy of the
+   provenance it was given).
 
-**What the tests do not show** (the controller's check of spec 7 at `4cc99a5`: 33 clauses met, 6
-partial, none unmet; three of the six were closed by test changes in this wave):
+**What the tests do not show.** The check of spec 7 at `4cc99a5` counted 39 clauses: 33 met and 6
+partial, none unmet. The six partials were 7.1 (the boundary rows), 7.2 (the plain-data compare),
+7.3 (the Imprison re-ask), 7.3 (the Imprison replay), and two clauses of 7.5. Three were closed in
+this wave: the 7.2 compare (observations are now compared with `toStrictEqual` to their JSON copy),
+the Imprison re-ask (the refusal test inspects it) and the Imprison replay (the record replays).
+Three remain partial:
 
 - Spec 7.1: the boundary tests cover the `agents` row as the spec words it. The `arena` and
   `oracle-agents` rows are exercised only by "the real repository passes".
+- Spec 7.5, two clauses: that each game has its own generated teams, and that games differ by battle
+  seed, hold by construction in `packages/arena/test/helpers.ts:44-52`. No test asserts them.
+
+Also noted, and not counted as partial:
+
 - Spec 7.2: the check on the key names of an observation reads the top level only.
-- Spec 7.5: that each game has its own generated teams, and that games differ by battle seed, hold by
-  construction in `packages/arena/test/helpers.ts` and no test asserts them.
-- Spec 7.10 is a process check, not a test: `ci.yml` runs `npm run repro` and `nightly.yml` runs
-  `npm run repro:full`, each on `windows-latest` and `ubuntu-latest`. The runs for the branch are
-  named in its pull request.
-- The three closed in this wave: plain-data observations are now compared with `toStrictEqual` to
-  their JSON copy, the Imprison refusal test inspects the re-ask, and the Imprison record replays.
+- The suite's manifest (versions, commit) is built by `buildResultManifest`. The baseline test does
+  not assert its contents.
+- Spec 7.10 is a process check, not one of the 39 counted clauses: `ci.yml` runs `npm run repro` and
+  `nightly.yml` runs `npm run repro:full`, each on `windows-latest` and `ubuntu-latest`. The runs for
+  the branch are named in its pull request.
 
 Long-term items, none of which has a schedule:
 

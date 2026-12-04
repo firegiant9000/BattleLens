@@ -41,9 +41,10 @@ only what a player can see; nothing fails silently.
 
 ## Current stage
 
-Stage 1 is complete on the branch `stage1/baseline`, pending review. What is supported, per format,
-is in `docs/FORMAT_SUPPORT.md`, which is generated from the format registry. Stage 1 added the
-format `gen7randombattle` there, at level 0 ("recognized"). The levels Stage 0 set:
+Stage 1 is complete: it built the arena and a baseline suite (`docs/ARCHITECTURE.md`, section 6).
+What is supported, per format, is in `docs/FORMAT_SUPPORT.md`, which is generated from the format
+registry. Stage 1 added the format `gen7randombattle` there, at level 0 ("recognized"). The levels
+Stage 0 set:
 
 - Gen 9 Random Battle is at level 1, "mechanically validated".
 - Gen 9 OU and National Dex AG are at level 0 with the note "mechanical checks pass on one team
