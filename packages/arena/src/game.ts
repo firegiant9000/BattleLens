@@ -38,9 +38,20 @@ class CompromiseSignal extends Error {
   }
 }
 
+/** `value instanceof type`, false when the check itself throws (a revoked Proxy has no prototype to read). */
+function isInstance(value: unknown, type: abstract new (...args: never[]) => object): boolean {
+  try {
+    return value instanceof type;
+  } catch {
+    // A thrown value that cannot even be classified is none of the known kinds; callers fall back to the
+    // generic reason (agent-error or simulator-error), which still compromises the game.
+    return false;
+  }
+}
+
 function messageOf(error: unknown): string {
   try {
-    return error instanceof Error ? String(error.message) : String(error);
+    return isInstance(error, Error) ? String((error as Error).message) : String(error);
   } catch {
     // A thrown value with no string form (a null-prototype object, a throwing toString or message getter,
     // a revoked proxy) still compromises.
@@ -50,10 +61,11 @@ function messageOf(error: unknown): string {
 
 /** The compromise for anything the simulator or the adapter throws (or the arena's own invariant). */
 function simulatorCompromise(side: SideId | null, error: unknown): Compromise {
-  if (error instanceof StreamRewrittenError) {
-    return { reason: 'stream-rewritten', side: error.side, message: error.message, detail: null };
+  if (isInstance(error, StreamRewrittenError)) {
+    const { side: rewritten, message } = error as StreamRewrittenError;
+    return { reason: 'stream-rewritten', side: rewritten, message, detail: null };
   }
-  const detail = error instanceof AdapterError ? error.reason : null;
+  const detail = isInstance(error, AdapterError) ? (error as AdapterError).reason : null;
   return { reason: 'simulator-error', side, message: messageOf(error), detail };
 }
 
@@ -62,7 +74,7 @@ function guard<T>(side: SideId | null, step: () => T): T {
   try {
     return step();
   } catch (error) {
-    if (error instanceof CompromiseSignal) throw error;
+    if (isInstance(error, CompromiseSignal)) throw error;
     throw new CompromiseSignal(simulatorCompromise(side, error));
   }
 }
@@ -105,8 +117,9 @@ function answerOf(
   try {
     answer = decide(observation);
   } catch (error) {
-    if (error instanceof AdapterError) {
-      throw new CompromiseSignal({ reason: 'calculator-error', side, message: error.message, detail: error.reason });
+    if (isInstance(error, AdapterError)) {
+      const { message, reason } = error as AdapterError;
+      throw new CompromiseSignal({ reason: 'calculator-error', side, message, detail: reason });
     }
     throw new CompromiseSignal({ reason: 'agent-error', side, message: messageOf(error), detail: null });
   }
@@ -169,11 +182,12 @@ export function playGame(options: PlayGameOptions): GameRecord {
         let offered = listed[side];
         if (action === undefined || offered === undefined) continue;
         // An ordinary refusal asks this side alone again; the other side is settled after it (spec 6.6).
+        const refusedHere: Action[] = [];
         for (;;) {
           try {
             choose(battle, side, action);
           } catch (error) {
-            if (!(error instanceof IllegalChoiceError)) {
+            if (!isInstance(error, IllegalChoiceError)) {
               const compromise = simulatorCompromise(side, error);
               if (compromise.reason === 'simulator-error') {
                 const choice = actionToChoice(action);
@@ -181,33 +195,36 @@ export function playGame(options: PlayGameOptions): GameRecord {
               }
               throw new CompromiseSignal(compromise);
             }
+            const refused = error as IllegalChoiceError;
             const refusedAction = action;
+            refusedHere.push(refusedAction);
             const listedNow: readonly LegalAction[] = offered;
             const match: LegalAction | undefined = listedNow.find((candidate) => sameAction(candidate, refusedAction));
+            events.push({ side, choice: refused.choice, outcome: 'refused', reason: refused.reason });
             if (match === undefined || match.possiblyIllegal !== true) {
-              events.push({ side, choice: error.choice, outcome: 'refused', reason: error.reason });
               throw new CompromiseSignal({
                 reason: 'choice-refused',
                 side,
-                message: `${side}'s choice "${error.choice}" was refused and the action was not flagged ` +
-                  `possiblyIllegal in the list given to its agent: ${error.reason}`,
+                message: `${side}'s choice "${refused.choice}" was refused and the action was not flagged ` +
+                  `possiblyIllegal in the list given to its agent: ${refused.reason}`,
                 detail: null,
               });
             }
-            events.push({ side, choice: error.choice, outcome: 'refused', reason: error.reason });
             const relisted = guard(side, () => legalActions(battle, side, 'player'));
-            if (relisted.some((candidate) => sameAction(candidate, refusedAction))) {
+            // Every action refused for this side at this decision point, not only the latest: a simulator
+            // that relists an earlier one would otherwise keep this side being asked forever.
+            if (relisted.some((candidate) => refusedHere.some((earlier) => sameAction(candidate, earlier)))) {
               throw new CompromiseSignal({
                 reason: 'choice-refused',
                 side,
-                message: `${side}'s choice "${error.choice}" was refused and the refused action is still ` +
-                  `on the list read after the refusal: ${error.reason}`,
+                message: `${side}'s choice "${refused.choice}" was refused and a refused action is still ` +
+                  `on the list read after the refusal: ${refused.reason}`,
                 detail: null,
               });
             }
             // The refusal can put nothing in the side's stream, so `newLines` is empty.
             const { possiblyIllegal: _flag, ...plain } = match;
-            const refusal: PlayerObservation['refused'] = { action: plain, reason: error.reason };
+            const refusal: PlayerObservation['refused'] = { action: plain, reason: refused.reason };
             const observation: PlayerObservation = guard(side, () =>
               playerObservation(battle, format, side, streams[side], refusal),
             );

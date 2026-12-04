@@ -249,7 +249,53 @@ describe('stream-rewritten on the refusal re-ask', () => {
   });
 });
 
+describe('a simulator that relists an earlier refused action', () => {
+  it('is choice-refused after the second refusal, not an endless re-ask', () => {
+    let refusals = 0;
+    hooks.choose = (original, battle, side, action) => {
+      try {
+        original(battle, side, action);
+      } catch (error) {
+        if (side === 'p1') refusals += 1;
+        throw error;
+      }
+    };
+    hooks.legalActions = (original, battle, side, view) => {
+      const list = original(battle, side, view);
+      if (side !== 'p1' || refusals === 0) return list;
+      const noSwitches = list.filter((a) => a.kind !== 'switch');
+      // A refused, then B listed; B refused, then A listed again.
+      const relisted: LegalAction = refusals === 1 ? { kind: 'switch', slot: 3, possiblyIllegal: true }
+        : { kind: 'switch', slot: 2, possiblyIllegal: true };
+      return [...noSwitches, relisted];
+    };
+    const p1 = scripted((o) => o.legalActions.find((a) => a.kind === 'switch' && a.possiblyIllegal === true)!);
+    const third = set('Chansey', ['Ability: Natural Cure'], ['Seismic Toss']);
+    const record = playAg(team(SEISMIC_BLISSEY, PIKACHU, third), team(DUGTRIO_TRAP), p1, scripted(first));
+    expect(record.compromised).toMatchObject({ reason: 'choice-refused', side: 'p1' });
+    expect(refusals).toBe(2);
+    expect(p1.observations).toHaveLength(2);
+    expect(record.events.filter((e) => e.outcome === 'refused')).toHaveLength(2);
+  });
+});
+
 describe('a thrown value that cannot be read', () => {
+  it('an agent that throws a revoked Proxy is still an agent-error', () => {
+    const { proxy, revoke } = Proxy.revocable({}, {});
+    revoke();
+    const agent: PlayerAgent = {
+      kind: 'player',
+      info: { id: 'revoked', version: '1', settings: {}, datasets: [] },
+      start() {
+        return (): Action => {
+          throw proxy;
+        };
+      },
+    };
+    const record = playRandom(agent);
+    expect(record.compromised).toMatchObject({ reason: 'agent-error', side: 'p1', detail: null });
+  });
+
   it('an agent that throws an Error whose message getter throws is still an agent-error', () => {
     const hostile = Object.create(Error.prototype, {
       message: {
