@@ -41,11 +41,20 @@ function sampleCounts(format: FormatId): Record<(typeof SUFFIXES)[number], numbe
 
 describe('determinism and replay in four formats', () => {
   it.each(FOUR_FORMATS)('%s: played twice the records are equal, and each replays', { timeout: 25_000 }, (format) => {
+    const records: GameRecord[] = [];
     for (let game = 0; game < n; game++) {
       const record = playGame(optionsFor(format, game));
       expect(playGame(optionsFor(format, game))).toStrictEqual(record);
       expect(replayGame(record)).toEqual([]);
       expect(record.compromised).toBeNull();
+      records.push(record);
+    }
+    // Spec 7.5: the games differ by battle seed; in the two random formats each game has its own generated teams.
+    expect(new Set(records.map((r) => r.seed)).size, `${format} battle seeds`).toBe(records.length);
+    if (format === 'gen9randombattle' || format === 'gen7randombattle') {
+      const teams = records.flatMap((r) => [r.teams.p1, r.teams.p2]);
+      expect(teams.every((t) => t.source.kind === 'generated'), `${format} team sources`).toBe(true);
+      expect(new Set(teams.map((t) => t.packed)).size, `${format} distinct teams`).toBe(records.length * 2);
     }
   });
 

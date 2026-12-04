@@ -136,6 +136,31 @@ describe('PACKAGE-IMPORT', () => {
       expectFlag({ 'packages/oracle-agents/src/x.ts': `import { a } from '@battlelens/${name}';\n` }, 'PACKAGE-IMPORT', 'packages/oracle-agents/src/x.ts:1');
     }
   });
+  it('flags arena src importing calc-adapter, tracker, agents or testkit', () => {
+    for (const name of ['calc-adapter', 'tracker', 'agents', 'testkit']) {
+      expectFlag({ 'packages/arena/src/x.ts': `import { a } from '@battlelens/${name}';\n` }, 'PACKAGE-IMPORT', 'packages/arena/src/x.ts:1');
+    }
+  });
+  it('flags oracle-agents src importing tracker, agents or testkit', () => {
+    for (const name of ['tracker', 'agents', 'testkit']) {
+      expectFlag({ 'packages/oracle-agents/src/x.ts': `import { a } from '@battlelens/${name}';\n` }, 'PACKAGE-IMPORT', 'packages/oracle-agents/src/x.ts:1');
+    }
+  });
+  it('allows arena src to import core, formats and sim-adapter', () => {
+    expectPass({
+      'packages/arena/src/x.ts': lines("import a from '@battlelens/core';", "import b from '@battlelens/formats';", "import c from '@battlelens/sim-adapter';"),
+    });
+  });
+  it('allows oracle-agents src to import core, sim-adapter, calc-adapter and arena', () => {
+    expectPass({
+      'packages/oracle-agents/src/x.ts': lines(
+        "import a from '@battlelens/core';",
+        "import b from '@battlelens/sim-adapter';",
+        "import c from '@battlelens/calc-adapter';",
+        "import d from '@battlelens/arena';",
+      ),
+    });
+  });
   it('allows testkit src to import the adapters, the tracker and core', () => {
     expectPass({
       'packages/testkit/src/x.ts': lines(
