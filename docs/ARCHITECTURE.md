@@ -14,7 +14,8 @@ changed Stage 0 packages as `docs/STAGE1_SPEC.md` section 6.2 says (Ultra Burst 
 two packages, `agents` and `arena` (decision 0020; section 6), and wave 4 added refusals and
 compromised games to the arena (decision 0021). Wave 5 added `replayGame` and determinism tests in
 four formats (decision 0022). Wave 6 added the oracle interface to `arena` and a third Stage 1
-package, `oracle-agents` (decision 0023). This document notes those changes where they apply.
+package, `oracle-agents` (decision 0023). Wave 7 added paired matches and pair statistics to
+`arena` (decision 0024). This document notes those changes where they apply.
 
 ## 1. What exists in Stage 0
 
@@ -168,6 +169,13 @@ caller's seed, teams, provenance or agent info is not JSON data and the record c
   action. `PlayGameOptions.agents` takes an `Agent` per side, and `playGame` labels the record
   `oracle` when either side's agent is one.
 - The loop: `playGame` and type `PlayGameOptions`.
+- Replay (wave 5, decision 0022): `replayGame`.
+- Paired matches (wave 7, decision 0024; `match.ts`, `statistics.ts`): `playMatch`, which plays each
+  pair of one battle seed and one pair of teams twice with the agents swapped and the teams on their
+  sides, and returns two records per pair in order; `agentSeed`, the rule that gives each side of
+  each game its own 32-bit seed; `pairStatistics`, which scores one agent over the complete pairs,
+  counts incomplete pairs and compromised games, and gives the mean pair score with a 95% bootstrap
+  interval; and the types `MatchPair`, `PlayMatchOptions` and `PairStatistics`.
 
 Third-party imports: none. It imports `core`, `formats` and `sim-adapter`.
 
@@ -338,7 +346,8 @@ reason, or failed with the same message) and stops at the first that differs, th
 hash, `ended`, winner and turns, and checks the last-event rules of spec 6.9 for `choice-refused`
 and `failed`. It needs no agent and does not import `agents`. Wave 6 (decision 0023) added the
 oracle interface to the arena and `packages/oracle-agents` with `oracle-max-damage`; a game with an
-oracle agent on either side is labelled `oracle`. Stage 0
+oracle agent on either side is labelled `oracle`. Wave 7 (decision 0024) added `playMatch` and
+`pairStatistics` (requirement 7 below). Stage 0
 had no arena, reconstruction, particles, beliefs, search, payoff tables, reports, CLI, neural
 network, browser extension, server or network client, and still none of those except the arena
 parts above exists. The requirements below were recorded before Stage 1 so that it starts from
@@ -358,7 +367,8 @@ them.
    Battle.
 6. Legal Tera, Mega Evolution, Z-Move and other relevant action variants are offered wherever the
    format supports them.
-7. Paired matches are evaluated with pair-level statistics.
+7. Paired matches are evaluated with pair-level statistics. (Built in wave 7: `playMatch` and
+   `pairStatistics`, decision 0024.)
 8. Every record stores complete version, seed, format, team, policy and dataset provenance.
 
 Long-term items, none of which has a schedule:

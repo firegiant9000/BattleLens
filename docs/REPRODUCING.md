@@ -132,9 +132,11 @@ been run on Windows: Windows is unsupported and untested for it.
 `.github/workflows/nightly.yml` runs `npm run repro:full` on both systems: the full tier
 (`npm run test:slow`) with the type-check, the preserved-file check and the boundary check, as one
 command (decision 0017). GitHub starts a schedule only from the default branch. The workflow file
-has been on `main` since `ed63e17`, and the schedule is set for 07:17 UTC each day. The workflow
-also runs when it is started by hand on a branch, and on a push that changes the workflow file
-itself.
+has been on `main` since `ed63e17`, and the schedule is set for 07:17 UTC each day. The first
+scheduled run is Nightly run 47284038423 on 2026-12-04, at `ed63e17` on `main`: green on both
+systems. GitHub reports it as created at 06:47:12 UTC, 30 minutes before the slot; no cause is
+claimed (decision 0024). It tests `main`, not a `stage1/*` branch. The workflow also runs when it
+is started by hand on a branch, and on a push that changes the workflow file itself.
 
 No step is allowed to fail: there is no `continue-on-error`.
 
@@ -213,6 +215,12 @@ The CI runs behind this table:
   891 at the start of the wave), 88 preserved files matching, 101 files passing the boundary check
   (95 before). No CI or Nightly run exists yet for this commit; the pull request names them once it
   is pushed.
+- Stage 1 wave 7 (branch `stage1/pairs`, decision 0024): measured with `npm run repro` on the
+  development machine (Windows) at `4000028`, the last code commit (the commit that added this
+  entry changes documents only): `repro: OK, 4 steps passed`, 50 test files and 947 tests (48 and
+  918 at the start of the wave), 88 preserved files matching, 105 files passing the boundary check
+  (101 before). No CI or Nightly run exists yet for this branch; the pull request names them once
+  it is pushed.
 
 The three verifications the specification asks for on both systems are in that CI run: `npm ci`
 from the committed lockfile leaves `package-lock.json` unchanged; `npm run repro` and

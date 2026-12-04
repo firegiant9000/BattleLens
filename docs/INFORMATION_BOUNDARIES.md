@@ -151,6 +151,12 @@ re-submits its events to the simulator. It reads only the record's format, seed,
 log hash, result and `compromised`. It is a check on a record, not a way for an agent to see
 anything.
 
+Wave 7 added `playMatch` and `pairStatistics` (decision 0024). `playMatch` hands each agent only
+what `playGame` hands it. `pairStatistics` reads finished records, which hold both teams and every
+event, so it is a consumer of results like `replayGame`: it is never given to an agent, and that is
+held by review, not by the boundary check. It adds no import edge (it imports `mulberry32` from
+`core` and the record types), and the rows of the boundary table are unchanged.
+
 ## 5. How the tracker is checked against truth
 
 The check is a test design, not a feature of the tracker. `runTrackerGame` in `testkit`:
