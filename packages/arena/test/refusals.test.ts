@@ -102,14 +102,19 @@ describe('ordinary refusals', () => {
     ]);
   });
 
-  it('a refusal of an action that is not flagged possiblyIllegal in the list throws', () => {
-    // The agent re-picks the switch the refusal took off the list; that one was never flagged, so it throws.
-    // (The "still on the list after the refusal" branch is tested in S1-15 by mocking legalActions.)
+  it('an agent that re-picks the action the refusal took off the list compromises the game', () => {
+    // The re-asked agent answers with the switch the refusal took off its list: not listed, nothing submitted.
+    // (The `choice-refused` branches are tested in S1-15 by mocking `choose` and `legalActions`.)
     const p1 = scripted(() => ({ kind: 'switch', slot: 2 }));
     const p2 = scripted((o) => o.legalActions[0]!);
-    expect(() => play(team(SEISMIC_BLISSEY, PIKACHU), team(DUGTRIO_TRAP), p1, p2)).toThrow(
-      /not flagged possiblyIllegal/,
-    );
+    const record = play(team(SEISMIC_BLISSEY, PIKACHU), team(DUGTRIO_TRAP), p1, p2);
+    expect(record.compromised).toMatchObject({
+      reason: 'agent-unlisted-action',
+      side: 'p1',
+      detail: '{"kind":"switch","slot":2}',
+    });
+    expect(record.events.filter((e) => e.outcome === 'refused')).toHaveLength(1);
+    expect(record.result).toEqual({ ended: false, winner: null, turns: expect.any(Number) });
   });
 
   it('an agent that strips the flags and empties its observation list still gets the ordinary re-ask', { timeout: 20_000 }, () => {

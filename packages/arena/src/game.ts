@@ -1,11 +1,19 @@
-import { IllegalChoiceError, SIDE_IDS, actionToChoice } from '@battlelens/core';
-import type { Action, FormatId, LegalAction, PlayerAgent, Seed, SideId } from '@battlelens/core';
+import { AdapterError, IllegalChoiceError, SIDE_IDS, actionToChoice } from '@battlelens/core';
+import type {
+  Action,
+  FormatId,
+  LegalAction,
+  PlayerAgent,
+  PlayerObservation,
+  Seed,
+  SideId,
+} from '@battlelens/core';
 import { getFormat } from '@battlelens/formats';
 import { choose, create, legalActions, logOf, statusOf } from '@battlelens/sim-adapter';
 import { jsonCopy, playerObservation } from './observe.js';
 import type { SideStream } from './observe.js';
 import { logHashOf, sameAction } from './record.js';
-import type { GameEvent, GameRecord, Provenance, RecordAgent, RecordTeam } from './record.js';
+import type { Compromise, GameEvent, GameRecord, Provenance, RecordAgent, RecordTeam } from './record.js';
 
 export interface PlayGameOptions {
   readonly format: FormatId;
@@ -20,6 +28,59 @@ export interface PlayGameOptions {
 function recordAgent(agent: PlayerAgent, seed: number): RecordAgent {
   const { id, version, settings, datasets } = agent.info;
   return { kind: 'player', id, version, settings, datasets, seed };
+}
+
+/** Thrown inside `playGame` to stop the game with a compromise; never leaves `playGame`. */
+class CompromiseSignal extends Error {
+  constructor(readonly compromise: Compromise) {
+    super(compromise.message);
+  }
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** The JSON text of an answer, or null when it has none (undefined, a function, a cycle, ...). */
+function jsonTextOf(answer: unknown): string | null {
+  try {
+    return JSON.stringify(answer) ?? null;
+  } catch {
+    // A value with no JSON text (a cycle, a BigInt) is reported as `detail: null`; the caller compromises.
+    return null;
+  }
+}
+
+/**
+ * Asks one agent and checks the answer against the arena's own copy of the list it was given. An agent that
+ * throws, or answers with anything that is not a listed action, compromises the game (spec 6.6).
+ */
+function answerOf(
+  side: SideId,
+  decide: (observation: PlayerObservation) => Action,
+  observation: PlayerObservation,
+  offered: readonly LegalAction[],
+): Action {
+  let answer: unknown;
+  try {
+    answer = decide(observation);
+  } catch (error) {
+    if (error instanceof AdapterError) {
+      throw new CompromiseSignal({ reason: 'calculator-error', side, message: error.message, detail: error.reason });
+    }
+    throw new CompromiseSignal({ reason: 'agent-error', side, message: messageOf(error), detail: null });
+  }
+  const text = jsonTextOf(answer);
+  const copy: unknown = text === null ? undefined : JSON.parse(text);
+  if (typeof copy === 'object' && copy !== null && offered.some((entry) => sameAction(entry, copy as Action))) {
+    return copy as Action;
+  }
+  throw new CompromiseSignal({
+    reason: 'agent-unlisted-action',
+    side,
+    message: `${side}'s answer is not an action from the list given to its agent`,
+    detail: text,
+  });
 }
 
 /**
@@ -37,57 +98,76 @@ export function playGame(options: PlayGameOptions): GameRecord {
   };
   const streams: Record<SideId, SideStream> = { p1: { handed: [] }, p2: { handed: [] } };
   const events: GameEvent[] = [];
+  let compromised: Compromise | null = null;
 
-  while (!statusOf(battle).ended) {
-    const actions: Partial<Record<SideId, Action>> = {};
-    const listed: Partial<Record<SideId, readonly LegalAction[]>> = {};
-    for (const side of SIDE_IDS) {
-      if (legalActions(battle, side, 'player').length === 0) continue;
-      const observation = playerObservation(battle, format, side, streams[side], null);
-      // The arena's own copy: the agent may change the observation it was handed.
-      listed[side] = jsonCopy(observation.legalActions);
-      // The answer is copied the same way as the observation, before it is used.
-      actions[side] = jsonCopy(deciders[side](observation));
-    }
-    let submitted = 0;
-    for (const side of SIDE_IDS) {
-      let action = actions[side];
-      let offered = listed[side];
-      if (action === undefined || offered === undefined) continue;
-      // An ordinary refusal asks this side alone again; the other side is settled after it (spec 6.6).
-      for (;;) {
-        try {
-          choose(battle, side, action);
-        } catch (error) {
-          if (!(error instanceof IllegalChoiceError)) throw error;
-          const refusedAction = action;
-          const match = offered.find((candidate) => sameAction(candidate, refusedAction));
-          if (match === undefined || match.possiblyIllegal !== true) {
-            // S1-15 turns this into a `choice-refused` compromise.
-            throw new Error(`${side}'s choice "${error.choice}" was refused and the action was not flagged possiblyIllegal in the list given to its agent: ${error.reason}`);
-          }
-          events.push({ side, choice: error.choice, outcome: 'refused', reason: error.reason });
-          if (legalActions(battle, side, 'player').some((candidate) => sameAction(candidate, refusedAction))) {
-            // S1-14/S1-15 turn this into a `choice-refused` compromise.
-            throw new Error(`${side}'s choice "${error.choice}" was refused and the refused action is still on the list read after the refusal (choice-refused):${error.reason}`);
-          }
-          // The refusal can put nothing in the side's stream, so `newLines` is empty.
-          const { possiblyIllegal: _flag, ...plain } = match;
-          const observation = playerObservation(battle, format, side, streams[side], {
-            action: plain,
-            reason: error.reason,
-          });
-          offered = jsonCopy(observation.legalActions);
-          action = jsonCopy(deciders[side](observation));
-          continue;
-        }
-        events.push({ side, choice: actionToChoice(action), outcome: 'accepted' });
-        break;
+  try {
+    playUntilEnd();
+  } catch (error) {
+    if (!(error instanceof CompromiseSignal)) throw error;
+    compromised = error.compromise;
+  }
+
+  function playUntilEnd(): void {
+    while (!statusOf(battle).ended) {
+      const actions: Partial<Record<SideId, Action>> = {};
+      const listed: Partial<Record<SideId, readonly LegalAction[]>> = {};
+      for (const side of SIDE_IDS) {
+        if (legalActions(battle, side, 'player').length === 0) continue;
+        const observation = playerObservation(battle, format, side, streams[side], null);
+        // The arena's own copy: the agent may change the observation it was handed.
+        listed[side] = jsonCopy(observation.legalActions);
+        actions[side] = answerOf(side, deciders[side], observation, listed[side]);
       }
-      submitted += 1;
-    }
-    if (submitted === 0) {
-      throw new Error('the battle has not ended and neither side has a legal action');
+      let submitted = 0;
+      for (const side of SIDE_IDS) {
+        let action = actions[side];
+        let offered = listed[side];
+        if (action === undefined || offered === undefined) continue;
+        // An ordinary refusal asks this side alone again; the other side is settled after it (spec 6.6).
+        for (;;) {
+          try {
+            choose(battle, side, action);
+          } catch (error) {
+            if (!(error instanceof IllegalChoiceError)) throw error;
+            const refusedAction = action;
+            const match = offered.find((candidate) => sameAction(candidate, refusedAction));
+            if (match === undefined || match.possiblyIllegal !== true) {
+              throw new CompromiseSignal({
+                reason: 'choice-refused',
+                side,
+                message: `${side}'s choice "${error.choice}" was refused and the action was not flagged ` +
+                  `possiblyIllegal in the list given to its agent: ${error.reason}`,
+                detail: null,
+              });
+            }
+            events.push({ side, choice: error.choice, outcome: 'refused', reason: error.reason });
+            if (legalActions(battle, side, 'player').some((candidate) => sameAction(candidate, refusedAction))) {
+              throw new CompromiseSignal({
+                reason: 'choice-refused',
+                side,
+                message: `${side}'s choice "${error.choice}" was refused and the refused action is still ` +
+                  `on the list read after the refusal: ${error.reason}`,
+                detail: null,
+              });
+            }
+            // The refusal can put nothing in the side's stream, so `newLines` is empty.
+            const { possiblyIllegal: _flag, ...plain } = match;
+            const observation = playerObservation(battle, format, side, streams[side], {
+              action: plain,
+              reason: error.reason,
+            });
+            offered = jsonCopy(observation.legalActions);
+            action = answerOf(side, deciders[side], observation, offered);
+            continue;
+          }
+          events.push({ side, choice: actionToChoice(action), outcome: 'accepted' });
+          break;
+        }
+        submitted += 1;
+      }
+      if (submitted === 0) {
+        throw new Error('the battle has not ended and neither side has a legal action');
+      }
     }
   }
 
@@ -101,9 +181,12 @@ export function playGame(options: PlayGameOptions): GameRecord {
     agents: jsonCopy({ p1: recordAgent(agents.p1, agentSeeds.p1), p2: recordAgent(agents.p2, agentSeeds.p2) }),
     pair: options.pair === undefined ? null : jsonCopy(options.pair),
     events,
-    result: { ended: status.ended, winner: status.winner, turns: status.turn },
+    result:
+      compromised === null
+        ? { ended: status.ended, winner: status.winner, turns: status.turn }
+        : { ended: false, winner: null, turns: status.turn },
     logHash: logHashOf(logOf(battle)),
-    compromised: null,
+    compromised,
     provenance: jsonCopy(options.provenance),
   };
 }
