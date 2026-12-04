@@ -194,6 +194,12 @@ The CI runs behind this table:
   tests (33 and 762 at the start of the wave), 88 preserved files matching, 88 files passing the
   boundary check (74 before). No pinned count in an existing test changed. No CI or Nightly run
   exists yet for this branch; the pull request names them once it is pushed.
+- Stage 1 wave 4 (branch `stage1/failures`, decision 0021): measured with `npm run repro` on the
+  development machine (Windows) at `2ce9285`, the last code commit (the commit that added this
+  entry changes documents only): `repro: OK, 4 steps passed`, 43 test files and 857 tests (39 and
+  794 at the start of the wave), 88 preserved files matching, 92 files passing the boundary check
+  (88 before). No CI or Nightly run exists yet for this branch; the pull request names them once
+  it is pushed.
 
 The three verifications the specification asks for on both systems are in that CI run: `npm ci`
 from the committed lockfile leaves `package-lock.json` unchanged; `npm run repro` and

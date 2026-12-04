@@ -113,8 +113,23 @@ Wave 3 built the code that hands it over (decision 0020):
 - `newLines` keeps the simulator's `|t:|` lines as the side's stream carries them. The game record
   holds no log, only a hash that drops them (decision 0020).
 
+Wave 4 added what keeps the view when something goes wrong (decision 0021):
+
+- **The arena's own copy of each list.** The arena keeps a JSON copy of the legal actions before the
+  agent decides, so an agent that changes its observation cannot change how its answer or a refusal
+  is judged. `packages/arena/test/plain-data.test.ts` checks, in four formats, that each
+  observation is plain data with exactly the six fields, and that an agent that wrecks its
+  observation leaves the record unchanged.
+- **An exact answer check.** An answer counts only if it has exactly the fields of a listed action.
+  Anything else, or a throw, compromises the game and nothing is submitted.
+- **The stream check.** A side whose already-handed lines have changed or gone gets no observation;
+  the game is compromised as `stream-rewritten`.
+- **A re-ask shows the refused action** and the side's updated list and request, with an empty
+  `newLines`, and only to the side that was refused.
+
 This is enforced by tests of `observe.ts` and `playGame`, and by the boundary rows for `agents` and
-`arena`. It is not shown for refusals and failures, which are not built yet.
+`arena`. The `stream-rewritten`, `choice-refused` and `simulator-error` paths are tested only with
+replaced adapter functions, since no real position reaches them.
 
 ## 5. How the tracker is checked against truth
 
@@ -152,6 +167,7 @@ exists only to test that a wrong feed is caught.
 | `tracker` receives a player-view stream only | test design and review | `feed` takes any strings and has no side parameter; the driver feeds `playerLogOf` only. See the row on `logOf` below |
 | The tracker never sees the truth it is compared with | test design | `trackerMismatches` is a pure function over two values, and the tracker's API cannot take a truth |
 | Ground truth only in `testkit`, tests and `bench` | the boundary check for `packages/` | no package `src/` other than `testkit` and `arena` may import `sim-adapter`. `bench/` and `scripts/` are not restricted by the table |
+| An agent is handed only its own side's player view, and cannot change how its answer is judged | tests | `playerObservation` reads `playerLogOf`, `requestOf` and the `'player'` list; the arena judges an answer against its own JSON copy and an exact field check (decision 0021). Tests: `observe`, `plain-data`, `compromised`, `refusals`. An agent that reads the battle by another route is caught by review only (the row on `agents` below) |
 | `view: 'player'` reads only the request | the function's own code | not checked by a program for callers; the caller still holds the battle |
 | Nobody feeds the tracker `logOf` (the omniscient log) instead of `playerLogOf` | review | `testkit` may import both, and no check separates them. Untested: what the tracker does with an omniscient log |
 | No choice is submitted to a real battle | review | nothing in the repository has a network client to do it with (decision 0011) |

@@ -10,7 +10,8 @@ Section 6 describes what Stage 1 is planned to add. Part of the arena is built. 
 changed Stage 0 packages as `docs/STAGE1_SPEC.md` section 6.2 says (Ultra Burst and the format
 `gen7randombattle`; decision 0018), and wave 2 added `choose` to `sim-adapter` and moved
 `LegalAction` and `mulberry32` into `core`, with the player-view types (decision 0019). Wave 3 added
-two packages, `agents` and `arena` (decision 0020; section 6). This document notes those changes
+two packages, `agents` and `arena` (decision 0020; section 6), and wave 4 added refusals and compromised games to the arena
+(decision 0021). This document notes those changes
 where they apply.
 
 ## 1. What exists in Stage 0
@@ -146,7 +147,10 @@ Third-party imports: none.
 
 ### `packages/arena`
 
-Stage 1 game record and loop (decision 0020). It exports:
+Stage 1 game record and loop (decisions 0020 and 0021). `playGame` returns a record for every
+game once the battle exists, with `compromised` set when the game stopped on a refusal that is not
+ordinary, an agent fault, a simulator error or a rewritten stream; it throws only for the format
+lookup, `create` and an agent's `start`. It exports:
 
 - Record helpers: `choiceToAction`, `logHashOf`, `provenanceOf`, `sameAction`.
 - Record types: `GameRecord`, `GameEvent`, `GameLabel`, `Compromise`, `CompromiseReason`,
@@ -188,7 +192,7 @@ packages it may import are:
 | `arena` | `core`, `formats`, `sim-adapter` |
 
 The last two rows were added in Stage 1 (decision 0020); the boundary check covered 88 files at the
-end of wave 3 (74 before). A package's own tests may import any of them. A package folder that has
+end of wave 3 (74 before) and 92 at the end of wave 4. A package's own tests may import any of them. A package folder that has
 no row in the table is a finding (`UNKNOWN-PACKAGE`), so a new package needs a row in the same
 change. The table keeps ground truth out of `tracker` and keeps `testkit` out of everything else.
 
@@ -299,8 +303,10 @@ Stage 1 is planned to add an arena: a place where agents play battles against ea
 that keep the information boundaries honest. **Part of it is built (wave 3, decision 0020).**
 `packages/agents` holds two player agents, `random` and `movesFirst`. `packages/arena` holds the game
 record types and helpers (`record.ts`), the player observation (`observe.ts`) and `playGame`
-(`game.ts`), the game loop for a game in which nothing goes wrong. Refusals, agent failures and
-compromised games are not handled yet (waves 4 and later). Stage 0 had no arena, reconstruction,
+(`game.ts`), the game loop. Wave 4 (decision 0021) added refusals and compromised games: an
+ordinary refusal asks the refused side again; an agent that throws or answers with anything but a
+listed action, a refusal that is not the ordinary kind, a simulator error or a rewritten stream
+ends the game with a record whose `compromised` names one of six reasons. Stage 0 had no arena, reconstruction,
 particles, beliefs, search, payoff tables, reports, CLI, neural network, browser extension, server or
 network client, and still none of those except the arena parts above exists. The requirements below
 were recorded before Stage 1 so that it starts from them.
