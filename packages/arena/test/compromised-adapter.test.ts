@@ -13,6 +13,7 @@ interface Hooks {
   choose?: (original: Adapter['choose'], ...args: Parameters<Adapter['choose']>) => void;
   playerLogOf?: (original: Adapter['playerLogOf'], ...args: Parameters<Adapter['playerLogOf']>) => string[];
   statusOf?: (original: Adapter['statusOf'], ...args: Parameters<Adapter['statusOf']>) => ReturnType<Adapter['statusOf']>;
+  requestOf?: (original: Adapter['requestOf'], ...args: Parameters<Adapter['requestOf']>) => ReturnType<Adapter['requestOf']>;
   logOf?: (original: Adapter['logOf'], ...args: Parameters<Adapter['logOf']>) => string[];
 }
 const hooks: Hooks = {};
@@ -29,6 +30,8 @@ vi.mock('@battlelens/sim-adapter', async (importOriginal) => {
       hooks.playerLogOf ? hooks.playerLogOf(original.playerLogOf, ...args) : original.playerLogOf(...args),
     statusOf: (...args: Parameters<Adapter['statusOf']>) =>
       hooks.statusOf ? hooks.statusOf(original.statusOf, ...args) : original.statusOf(...args),
+    requestOf: (...args: Parameters<Adapter['requestOf']>) =>
+      hooks.requestOf ? hooks.requestOf(original.requestOf, ...args) : original.requestOf(...args),
     logOf: (...args: Parameters<Adapter['logOf']>) =>
       hooks.logOf ? hooks.logOf(original.logOf, ...args) : original.logOf(...args),
   };
@@ -139,15 +142,55 @@ describe('simulator-error', () => {
 
   it('statusOf throwing at a loop test compromises, and playGame still returns a record', () => {
     let calls = 0;
+    let lastTurn = -1;
     hooks.statusOf = (original, ...args) => {
       calls += 1;
       if (calls >= 3) throw new SimulatorError('no status');
-      return original(...args);
+      const status = original(...args);
+      lastTurn = status.turn;
+      return status;
     };
     const record = playRandom();
     expect(record.compromised).toMatchObject({ reason: 'simulator-error', message: 'no status', side: null });
     expect(record.result).toMatchObject({ ended: false, winner: null });
-    expect(Number.isInteger(record.result.turns)).toBe(true);
+    expect(lastTurn).toBeGreaterThanOrEqual(0);
+    expect(record.result.turns).toBe(lastTurn);
+  });
+
+  it('statusOf failing only on the read after a clean loop still compromises the game', () => {
+    let endedReads = 0;
+    hooks.statusOf = (original, ...args) => {
+      const status = original(...args);
+      if (status.ended) {
+        endedReads += 1;
+        if (endedReads >= 2) throw new SimulatorError('final status');
+      }
+      return status;
+    };
+    const record = playRandom();
+    expect(endedReads).toBe(2);
+    expect(record.compromised).toMatchObject({ reason: 'simulator-error', message: 'final status', side: null });
+    expect(record.result).toMatchObject({ ended: false, winner: null });
+    expect(record.result.turns).toBeGreaterThan(0);
+  });
+
+  it('playerLogOf throwing something else is a simulator-error for that side', () => {
+    hooks.playerLogOf = (original, battle, side) => {
+      if (side === 'p1') throw new SimulatorError('no stream');
+      return original(battle, side);
+    };
+    const record = playRandom();
+    expect(record.compromised).toMatchObject({ reason: 'simulator-error', message: 'no stream', side: 'p1' });
+    expect(record.events).toEqual([]);
+  });
+
+  it('requestOf throwing is a simulator-error for that side', () => {
+    hooks.requestOf = (original, battle, side) => {
+      if (side === 'p2') throw new SimulatorError('no request');
+      return original(battle, side);
+    };
+    const record = playRandom();
+    expect(record.compromised).toMatchObject({ reason: 'simulator-error', message: 'no request', side: 'p2' });
   });
 
   it('logOf throwing at the end is a simulator-error record, not a throw', () => {
@@ -180,6 +223,29 @@ describe('stream-rewritten', () => {
     expect(record.compromised).toMatchObject({ reason: 'stream-rewritten', side: 'p2', detail: null });
     expect(record.events.at(-1)!.outcome).toBe('accepted');
     expect(record.result.winner).toBeNull();
+  });
+});
+
+describe('stream-rewritten on the refusal re-ask', () => {
+  it('a rewrite found when the refused side is asked again compromises that side', () => {
+    let refused = false;
+    hooks.choose = (original, ...args) => {
+      try {
+        original(...args);
+      } catch (error) {
+        refused = true;
+        throw error;
+      }
+    };
+    hooks.playerLogOf = (original, battle, side) => {
+      const log = original(battle, side);
+      return refused && side === 'p1' ? ['|changed|', ...log.slice(1)] : log;
+    };
+    const p1 = scripted((o) => o.legalActions.find((a) => a.kind === 'switch' && a.possiblyIllegal === true)!);
+    const record = playAg(team(SEISMIC_BLISSEY, PIKACHU), team(DUGTRIO_TRAP), p1, scripted(first));
+    expect(record.compromised).toMatchObject({ reason: 'stream-rewritten', side: 'p1' });
+    expect(record.events.at(-1)).toMatchObject({ side: 'p1', outcome: 'refused' });
+    expect(p1.observations).toHaveLength(1);
   });
 });
 

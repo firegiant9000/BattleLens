@@ -228,18 +228,19 @@ export function playGame(options: PlayGameOptions): GameRecord {
     }
   }
 
-  // A compromise can come from `statusOf` or `logOf` itself, so these reads cannot be allowed to throw out.
-  // The turn is the last one read; when the very first read failed, no turn was ever read and the battle
-  // is at its start (turn 0). A log that cannot be read is hashed as an empty one, and the game is
-  // compromised as a simulator error if it was not already.
+  // `statusOf` or `logOf` can be the very call that stopped the game, or can fail only here after a clean
+  // loop, so these reads cannot be allowed to throw out. A read that fails compromises the game as a
+  // simulator error if it was not already, so the fallback values below only ever go into a compromised record.
   const status = readFinalStatus();
   const log = readFinalLog();
 
   function readFinalStatus(): BattleStatus {
     try {
       return statusOf(battle);
-    } catch {
-      // The loop's own read already stopped the game with this error; the last status it read stands.
+    } catch (error) {
+      compromised ??= simulatorCompromise(null, error);
+      // Reachable only when this read itself failed; the record is then always compromised. The turn is the
+      // last one read, or 0 when even the loop's first read failed (no turn was ever read).
       return lastStatus ?? { turn: 0, ended: false, winner: null };
     }
   }
@@ -249,6 +250,8 @@ export function playGame(options: PlayGameOptions): GameRecord {
       return logOf(battle);
     } catch (error) {
       compromised ??= simulatorCompromise(null, error);
+      // Reachable only when `logOf` itself failed; the record is then always compromised. No log was read,
+      // so the hash is that of an empty log.
       return [];
     }
   }
