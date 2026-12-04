@@ -11,6 +11,12 @@ export interface PairStatistics {
     readonly incomplete: number;
   };
   readonly compromisedGames: Readonly<Partial<Record<CompromiseReason, number>>>;
+  /** Compromised games by whose side it was; `arena` has no side. Sums to the total above. */
+  readonly compromisedBy: {
+    readonly agent: number;
+    readonly opponent: number;
+    readonly arena: number;
+  };
   /** Null with no complete pair. */
   readonly meanPairScore: number | null;
   /** Null with no complete pair. */
@@ -52,9 +58,11 @@ export function pairStatistics(
   records: readonly GameRecord[],
   options: { readonly agent: string; readonly bootstrapSeed: number },
 ): PairStatistics {
-  if (!Number.isInteger(options.bootstrapSeed)) {
+  const seedValue = options.bootstrapSeed;
+  if (!Number.isInteger(seedValue) || seedValue < 0 || seedValue > 0xffffffff) {
     throw new TypeError(
-      `pairStatistics: bootstrapSeed must be an integer, got ${String(options.bootstrapSeed)}`,
+      'pairStatistics: bootstrapSeed must be an integer from 0 to 4294967295, ' +
+        `got ${String(seedValue)}`,
     );
   }
   const byPair = new Map<number, GameRecord[]>();
@@ -78,6 +86,31 @@ export function pairStatistics(
   const opponent = [...ids].find((id) => id !== options.agent);
   if (opponent === undefined) {
     throw new TypeError('pairStatistics: the records name only one agent id');
+  }
+  const firstFormat = records[0]!.format;
+  const profiles = new Map<string, { value: unknown; pair: number }>();
+  for (const record of records) {
+    const index = record.pair!.index;
+    if (record.format !== firstFormat) {
+      throw new TypeError(
+        `pairStatistics: the records have two formats: "${firstFormat}" and "${record.format}" ` +
+          `(pair ${index})`,
+      );
+    }
+    for (const side of ['p1', 'p2'] as const) {
+      const a = record.agents[side];
+      const { kind, version, settings, datasets } = a;
+      const value = { kind, version, settings, datasets };
+      const seen = profiles.get(a.id);
+      if (seen === undefined) {
+        profiles.set(a.id, { value, pair: index });
+      } else if (!sameValue(seen.value, value)) {
+        throw new TypeError(
+          `pairStatistics: agent "${a.id}" differs in kind, version, settings or datasets ` +
+            `between pair ${seen.pair} and pair ${index}`,
+        );
+      }
+    }
   }
 
   const pairs: (readonly [GameRecord, GameRecord])[] = [];
@@ -123,6 +156,7 @@ export function pairStatistics(
   }
 
   const compromisedGames: Partial<Record<CompromiseReason, number>> = {};
+  const compromisedBy = { agent: 0, opponent: 0, arena: 0 };
   const scores: number[] = [];
   const pairScores: Record<ScoreKey, number> = { '0': 0, '0.25': 0, '0.5': 0, '0.75': 0, '1': 0 };
   for (const [game0, game1] of pairs) {
@@ -132,6 +166,10 @@ export function pairStatistics(
         complete = false;
         const reason = game.compromised.reason;
         compromisedGames[reason] = (compromisedGames[reason] ?? 0) + 1;
+        const side = game.compromised.side;
+        if (side === null) compromisedBy.arena += 1;
+        else if (game.agents[side].id === options.agent) compromisedBy.agent += 1;
+        else compromisedBy.opponent += 1;
       }
     }
     if (!complete) continue;
@@ -149,6 +187,7 @@ export function pairStatistics(
       incomplete: pairs.length - scores.length,
     },
     compromisedGames,
+    compromisedBy,
     pairScores,
   };
   if (scores.length === 0) return { ...base, meanPairScore: null, interval: null };

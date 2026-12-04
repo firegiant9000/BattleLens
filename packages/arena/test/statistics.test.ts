@@ -17,6 +17,7 @@ function fake(
   game: 0 | 1,
   winner: Winner,
   compromised?: CompromiseReason,
+  side: SideId | null = null,
 ): GameRecord {
   const ids: readonly [string, string] = game === 0 ? ['a', 'b'] : ['b', 'a'];
   return {
@@ -36,7 +37,7 @@ function fake(
     compromised:
       compromised === undefined
         ? null
-        : { reason: compromised, side: null, message: 'm', detail: null },
+        : { reason: compromised, side, message: 'm', detail: null },
     provenance: PROVENANCE,
   };
 }
@@ -46,6 +47,12 @@ function pair(index: number, first: 'W' | 'T' | 'L', second: 'W' | 'T' | 'L'): G
   const g0: Winner = first === 'W' ? 'p1' : first === 'T' ? 'tie' : 'p2';
   const g1: Winner = second === 'W' ? 'p2' : second === 'T' ? 'tie' : 'p1';
   return [fake(index, 0, g0), fake(index, 1, g1)];
+}
+
+/** The record with the agent `id` (wherever it sits) changed by `patch`. */
+function withAgent(record: GameRecord, id: string, patch: Partial<RecordAgent>): GameRecord {
+  const side: SideId = record.agents.p1.id === id ? 'p1' : 'p2';
+  return { ...record, agents: { ...record.agents, [side]: { ...record.agents[side], ...patch } } };
 }
 
 const options = { agent: 'a', bootstrapSeed: 1 };
@@ -91,6 +98,7 @@ describe('pairStatistics', () => {
     const s = pairStatistics(records, options);
     expect(s.pairs).toEqual({ played: 3, complete: 2, incomplete: 1 });
     expect(s.compromisedGames).toEqual({ 'agent-error': 1 });
+    expect(s.compromisedBy).toEqual({ agent: 0, opponent: 0, arena: 1 });
     expect(s.meanPairScore).toBe(0.5);
     expect(s.pairScores).toEqual({ '0': 1, '0.25': 0, '0.5': 0, '0.75': 0, '1': 1 });
   });
@@ -105,6 +113,25 @@ describe('pairStatistics', () => {
     const s = pairStatistics(records, options);
     expect(s.pairs).toEqual({ played: 2, complete: 0, incomplete: 2 });
     expect(s.compromisedGames).toEqual({ 'agent-error': 2, 'choice-refused': 1 });
+    expect(s.compromisedBy).toEqual({ agent: 0, opponent: 0, arena: 3 });
+  });
+
+  it('counts compromised games by whose side it was, through the agent id', () => {
+    const records = [
+      // game 1: agent 'a' is p2, so p2 is the agent and p1 the opponent
+      fake(0, 0, null, 'agent-error', 'p1'),
+      fake(0, 1, null, 'agent-error', 'p2'),
+      fake(1, 0, null, 'choice-refused', 'p2'),
+      fake(1, 1, null, 'choice-refused', 'p1'),
+      fake(2, 0, null, 'simulator-error'),
+      fake(2, 1, 'p1'),
+    ];
+    const s = pairStatistics(records, options);
+    expect(s.compromisedBy).toEqual({ agent: 2, opponent: 2, arena: 1 });
+    const total = Object.values(s.compromisedGames).reduce((x, y) => x + y, 0);
+    expect(total).toBe(5);
+    const swapped = pairStatistics(records, { agent: 'b', bootstrapSeed: 1 });
+    expect(swapped.compromisedBy).toEqual({ agent: 2, opponent: 2, arena: 1 });
   });
 
   it('does not depend on the order of the records', () => {
@@ -228,7 +255,45 @@ describe('pairStatistics', () => {
       1,
       /pair 0 game 0 is not compromised but has no result/,
     ],
-    ['a bootstrap seed of NaN', () => pair(0, 'W', 'W'), 'a', NaN, /bootstrapSeed.*NaN/],
+    [
+      'records of two formats',
+      () => [
+        ...pair(0, 'W', 'W'),
+        ...pair(1, 'W', 'W').map((r) => ({ ...r, format: toFormatId('gen9ubers') })),
+      ],
+      'a',
+      1,
+      /two formats.*gen9ou.*gen9ubers/,
+    ],
+    [
+      'an agent with two versions',
+      () => [
+        ...pair(0, 'W', 'W'),
+        ...pair(1, 'W', 'W').map((r) => withAgent(r, 'a', { version: '2' })),
+      ],
+      'a',
+      1,
+      /agent "a" differs.*pair 0 and pair 1/,
+    ],
+    [
+      'an agent with different settings in the two games of a pair',
+      () => {
+        const [g0, g1] = pair(0, 'W', 'W');
+        return [g0!, withAgent(g1!, 'a', { settings: { depth: 2 } })];
+      },
+      'a',
+      1,
+      /agent "a" differs/,
+    ],
+    ['a bootstrap seed of -1', () => pair(0, 'W', 'W'), 'a', -1, /bootstrapSeed.*-1/],
+    [
+      'a bootstrap seed of 2^32',
+      () => pair(0, 'W', 'W'),
+      'a',
+      4294967296,
+      /bootstrapSeed.*4294967296/,
+    ],
+    ['a bootstrap seed of NaN',() => pair(0, 'W', 'W'), 'a', NaN, /bootstrapSeed.*NaN/],
     ['a bootstrap seed of 1.5', () => pair(0, 'W', 'W'), 'a', 1.5, /bootstrapSeed.*1\.5/],
   ])('throws for %s', (_name, make, who, bootstrapSeed, message) => {
     const run = (): unknown => pairStatistics(make(), { agent: who, bootstrapSeed });
