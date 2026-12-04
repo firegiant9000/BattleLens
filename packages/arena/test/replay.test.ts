@@ -44,11 +44,11 @@ function imprisonRecord(): GameRecord {
   const mew = set('Mew', ['Ability: Synchronize'], ['Imprison', 'Seismic Toss']);
   const blissey = set('Blissey', ['Ability: Natural Cure'], ['Seismic Toss', 'Splash']);
   const agent = (pick: (o: PlayerObservation, calls: number) => LegalAction): PlayerAgent => {
-    let calls = 0;
     return {
       kind: 'player',
       info: { id: 'scripted', version: '1', settings: {}, datasets: [] },
       start() {
+        let calls = 0;
         return (o): Action => {
           const preview = o.legalActions.find((a) => a.kind === 'default');
           if (preview !== undefined) return preview;
