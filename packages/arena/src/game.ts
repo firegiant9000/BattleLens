@@ -4,6 +4,7 @@ import type {
   FormatId,
   GameStart,
   LegalAction,
+  PlayerAgent,
   PlayerObservation,
   Seed,
   SideId,
@@ -13,7 +14,7 @@ import { choose, create, legalActions, logOf, statusOf } from '@battlelens/sim-a
 import type { BattleStatus } from '@battlelens/sim-adapter';
 import { StreamRewrittenError, jsonCopy, oracleObservation, playerObservation } from './observe.js';
 import type { SideStream } from './observe.js';
-import type { Agent, OracleObservation } from './oracle.js';
+import type { Agent, OracleAgent, OracleObservation } from './oracle.js';
 import { logHashOf, sameAction } from './record.js';
 import type { Compromise, GameEvent, GameRecord, Provenance, RecordAgent, RecordTeam } from './record.js';
 
@@ -27,20 +28,31 @@ export interface PlayGameOptions {
   readonly pair?: { readonly index: number; readonly game: 0 | 1 };
 }
 
-function recordAgent(agent: Agent, seed: number): RecordAgent {
+type AgentKind = Agent['kind'];
+
+function recordAgent(agent: Agent, kind: AgentKind, seed: number): RecordAgent {
   const { id, version, settings, datasets } = agent.info;
-  return { kind: agent.kind, id, version, settings, datasets, seed };
+  return { kind, id, version, settings, datasets, seed };
+}
+
+/** Reads an agent's kind once. Anything but 'player' or 'oracle' is a configuration error. */
+function kindOf(agent: Agent, side: SideId): AgentKind {
+  const kind: unknown = agent.kind;
+  if (kind !== 'player' && kind !== 'oracle') {
+    throw new Error(`the ${side} agent's kind must be 'player' or 'oracle', not ${String(kind)}`);
+  }
+  return kind;
 }
 
 type Decider = (observation: PlayerObservation | OracleObservation) => Action;
 
 /** Starts the agent. `observationFor` hands it the observation of its own kind, so the narrowing below holds. */
-function deciderOf(agent: Agent, game: GameStart): Decider {
-  if (agent.kind === 'oracle') {
-    const decide = agent.start(game);
+function deciderOf(agent: Agent, kind: AgentKind, game: GameStart): Decider {
+  if (kind === 'oracle') {
+    const decide = (agent as OracleAgent).start(game);
     return (observation) => decide(observation as OracleObservation);
   }
-  const decide = agent.start(game);
+  const decide = (agent as PlayerAgent).start(game);
   return (observation) => decide(observation as PlayerObservation);
 }
 
@@ -155,10 +167,12 @@ function answerOf(side: SideId, decide: () => Action, offered: readonly LegalAct
 export function playGame(options: PlayGameOptions): GameRecord {
   const { format, seed, teams, agents, agentSeeds } = options;
   getFormat(format);
+  // Read once: the kind decides what each agent is handed, so it must not change during the game.
+  const kinds: Record<SideId, AgentKind> = { p1: kindOf(agents.p1, 'p1'), p2: kindOf(agents.p2, 'p2') };
   const battle = create({ format, seed, teams: { p1: teams.p1.packed, p2: teams.p2.packed } });
   const deciders: Record<SideId, Decider> = {
-    p1: deciderOf(agents.p1, { format, side: 'p1', seed: agentSeeds.p1 }),
-    p2: deciderOf(agents.p2, { format, side: 'p2', seed: agentSeeds.p2 }),
+    p1: deciderOf(agents.p1, kinds.p1, { format, side: 'p1', seed: agentSeeds.p1 }),
+    p2: deciderOf(agents.p2, kinds.p2, { format, side: 'p2', seed: agentSeeds.p2 }),
   };
   const streams: Record<SideId, SideStream> = { p1: { handed: [] }, p2: { handed: [] } };
   const events: GameEvent[] = [];
@@ -177,7 +191,7 @@ export function playGame(options: PlayGameOptions): GameRecord {
     side: SideId,
     refused: PlayerObservation['refused'],
   ): PlayerObservation | OracleObservation {
-    if (agents[side].kind === 'oracle') {
+    if (kinds[side] === 'oracle') {
       if (refused !== null) throw new Error(`${side}'s oracle agent has no refusal to be told of`);
       return oracleObservation(battle, format, side, streams[side]);
     }
@@ -294,11 +308,14 @@ export function playGame(options: PlayGameOptions): GameRecord {
 
   return {
     schema: 1,
-    label: agents.p1.kind === 'oracle' || agents.p2.kind === 'oracle' ? 'oracle' : 'player',
+    label: kinds.p1 === 'oracle' || kinds.p2 === 'oracle' ? 'oracle' : 'player',
     format,
     seed: jsonCopy(seed),
     teams: jsonCopy({ p1: teams.p1, p2: teams.p2 }),
-    agents: jsonCopy({ p1: recordAgent(agents.p1, agentSeeds.p1), p2: recordAgent(agents.p2, agentSeeds.p2) }),
+    agents: jsonCopy({
+      p1: recordAgent(agents.p1, kinds.p1, agentSeeds.p1),
+      p2: recordAgent(agents.p2, kinds.p2, agentSeeds.p2),
+    }),
     pair: options.pair === undefined ? null : jsonCopy(options.pair),
     events,
     result:

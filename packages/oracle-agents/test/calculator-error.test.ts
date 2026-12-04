@@ -83,7 +83,9 @@ describe('a calculator error in a real game', () => {
     expect(record.compromised?.message).toContain('Aegislash');
     expect(record.result).toMatchObject({ ended: false, winner: null });
     // The compromise comes at the first move decision, before p1 submits anything but team preview's default.
-    const p1Choices = record.events.filter((e) => e.side === 'p1' && 'choice' in e).map((e) => (e as { choice: string }).choice);
+    const p1Choices = record.events
+      .filter((e) => e.side === 'p1' && 'choice' in e)
+      .map((e) => (e as { choice: string }).choice);
     expect(p1Choices).toEqual(['default']);
     expect(replayGame(record)).toEqual([]);
     expect(replayGame(JSON.parse(JSON.stringify(record)) as GameRecord)).toEqual([]);

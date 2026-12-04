@@ -98,6 +98,34 @@ describe('the oracle interface', () => {
     expect(record.compromised).toBeNull();
   });
 
+  it.each([['Oracle'], [undefined], ['']])('an agent whose kind is %j is a configuration error', (kind) => {
+    const bad = { ...stubOracle([]), kind } as unknown as OracleAgent;
+    const base = gameOptions(RANDOM, 0, { p1: random, p2: random });
+    expect(() => playGame({ ...base, agents: { p1: bad, p2: random } })).toThrow(/p1 agent's kind/);
+    expect(() => playGame({ ...base, agents: { p1: random, p2: bad } })).toThrow(/p2 agent's kind/);
+  });
+
+  it('the kind is read once: truth is handed, the label and the record agree even if the getter changes', () => {
+    const observations: OracleObservation[] = [];
+    const inner = stubOracle(observations);
+    let reads = 0;
+    const flipping = {
+      info: inner.info,
+      start: inner.start,
+      get kind() {
+        reads += 1;
+        return reads === 1 ? 'oracle' : 'player';
+      },
+    } as unknown as OracleAgent;
+    const base = gameOptions(RANDOM, 0, { p1: random, p2: random });
+    const record = playGame({ ...base, agents: { p1: flipping, p2: random } });
+    expect(reads).toBe(1);
+    expect(observations.length).toBeGreaterThan(0);
+    expect(record.label).toBe('oracle');
+    expect(record.agents.p1.kind).toBe('oracle');
+    expect(record.compromised).toBeNull();
+  });
+
   it('the player agent in the same game is given no truth', () => {
     const seen: PlayerObservation[] = [];
     const options = {

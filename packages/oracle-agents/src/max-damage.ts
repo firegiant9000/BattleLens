@@ -20,7 +20,9 @@ function score(rolls: DamageRolls): number {
 function plain(action: LegalAction): Action {
   if (action.kind === 'default') return { kind: 'default' };
   if (action.kind === 'switch') return { kind: 'switch', slot: action.slot };
-  return action.modifier === undefined ? { kind: 'move', slot: action.slot } : { kind: 'move', slot: action.slot, modifier: action.modifier };
+  return action.modifier === undefined
+    ? { kind: 'move', slot: action.slot }
+    : { kind: 'move', slot: action.slot, modifier: action.modifier };
 }
 
 /**
