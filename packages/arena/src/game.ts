@@ -1,10 +1,10 @@
-import { SIDE_IDS, actionToChoice } from '@battlelens/core';
-import type { Action, FormatId, PlayerAgent, Seed, SideId } from '@battlelens/core';
+import { IllegalChoiceError, SIDE_IDS, actionToChoice } from '@battlelens/core';
+import type { Action, FormatId, LegalAction, PlayerAgent, Seed, SideId } from '@battlelens/core';
 import { getFormat } from '@battlelens/formats';
 import { choose, create, legalActions, logOf, statusOf } from '@battlelens/sim-adapter';
 import { jsonCopy, playerObservation } from './observe.js';
 import type { SideStream } from './observe.js';
-import { logHashOf } from './record.js';
+import { logHashOf, sameAction } from './record.js';
 import type { GameEvent, GameRecord, Provenance, RecordAgent, RecordTeam } from './record.js';
 
 export interface PlayGameOptions {
@@ -40,17 +40,49 @@ export function playGame(options: PlayGameOptions): GameRecord {
 
   while (!statusOf(battle).ended) {
     const actions: Partial<Record<SideId, Action>> = {};
+    const listed: Partial<Record<SideId, readonly LegalAction[]>> = {};
     for (const side of SIDE_IDS) {
       if (legalActions(battle, side, 'player').length === 0) continue;
+      const observation = playerObservation(battle, format, side, streams[side], null);
+      listed[side] = observation.legalActions;
       // The answer is copied the same way as the observation, before it is used.
-      actions[side] = jsonCopy(deciders[side](playerObservation(battle, format, side, streams[side], null)));
+      actions[side] = jsonCopy(deciders[side](observation));
     }
     let submitted = 0;
     for (const side of SIDE_IDS) {
-      const action = actions[side];
-      if (action === undefined) continue;
-      choose(battle, side, action);
-      events.push({ side, choice: actionToChoice(action), outcome: 'accepted' });
+      let action = actions[side];
+      let offered = listed[side];
+      if (action === undefined || offered === undefined) continue;
+      // An ordinary refusal asks this side alone again; the other side is settled after it (spec 6.6).
+      for (;;) {
+        try {
+          choose(battle, side, action);
+        } catch (error) {
+          if (!(error instanceof IllegalChoiceError)) throw error;
+          const refusedAction = action;
+          const match = offered.find((candidate) => sameAction(candidate, refusedAction));
+          if (match === undefined || match.possiblyIllegal !== true) {
+            // S1-15 turns this into a `choice-refused` compromise.
+            throw new Error(`${side}'s choice "${error.choice}" was refused but was not listed with possiblyIllegal: ${error.reason}`);
+          }
+          events.push({ side, choice: error.choice, outcome: 'refused', reason: error.reason });
+          if (legalActions(battle, side, 'player').some((candidate) => sameAction(candidate, refusedAction))) {
+            // S1-14/S1-15 turn this into a `choice-refused` compromise.
+            throw new Error(`${side}'s choice "${error.choice}" was refused and is still listed, so the game is compromised (choice-refused): ${error.reason}`);
+          }
+          // The refusal can put nothing in the side's stream, so `newLines` is empty.
+          const { possiblyIllegal: _flag, ...plain } = match;
+          const observation = playerObservation(battle, format, side, streams[side], {
+            action: plain,
+            reason: error.reason,
+          });
+          offered = observation.legalActions;
+          action = jsonCopy(deciders[side](observation));
+          continue;
+        }
+        events.push({ side, choice: actionToChoice(action), outcome: 'accepted' });
+        break;
+      }
       submitted += 1;
     }
     if (submitted === 0) {
