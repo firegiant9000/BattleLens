@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { movesFirst, random } from '@battlelens/agents';
 import { pairStatistics, playMatch, provenanceOf } from '@battlelens/arena';
@@ -91,6 +91,8 @@ export function runBaseline(options: RunBaselineOptions): { folders: Partial<Rec
     const path = join(resultsRoot, label, resultFolderName(at, SUITE));
     if (existsSync(path)) throw new Error(`refusing to write into ${path}: it already exists`);
   }
+  // An impossible results root fails here, before anything is played.
+  for (const label of wanted) mkdirSync(join(resultsRoot, label), { recursive: true });
 
   const battle: Seed[] = [];
   const teams: Seed[] = [];
@@ -129,9 +131,18 @@ export function runBaseline(options: RunBaselineOptions): { folders: Partial<Rec
   }
 
   const folders: Partial<Record<GameLabel, string>> = {};
-  for (const label of wanted) {
-    const { records, summary } = byLabel[label];
-    folders[label] = writeLabelFolder(resultsRoot, label, at, manifest, records, summary);
+  try {
+    for (const label of wanted) {
+      const { records, summary } = byLabel[label];
+      folders[label] = writeLabelFolder(resultsRoot, label, at, manifest, records, summary);
+    }
+  } catch (error) {
+    const written = Object.values(folders);
+    throw new Error(
+      `could not write the results after playing; folders written: ${written.length === 0 ? 'none' : written.join(', ')}; ` +
+        `${(error as Error).message}\n${lines.join('\n')}`,
+      { cause: error },
+    );
   }
   return { folders, lines };
 }

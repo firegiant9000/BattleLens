@@ -13,8 +13,10 @@ what those numbers do and do not show, and what the check of spec section 7 foun
 
 1. **The command** (`bench/suites/baseline/suite.ts`, `run.ts`; script `bench:baseline`).
    `npm run bench:baseline -- [--pairs <n>] [--results-dir <dir>] [--stamp <YYYYMMDDTHHMMSSZ>]`.
-   Exit 0 means it ran. A compromised game does not fail it. Exit 1 means it could not run, an
-   existing result folder included. Exit 2 means bad arguments.
+   Exit 0 means it ran. A compromised game does not fail it. Exit 1 means it could not run
+   (refused before anything is played: an existing result folder, or a results root that cannot be
+   created) or could not write after play (the message names the folders already written and holds the
+   result lines). Exit 2 means bad arguments.
 2. **The matches.** The format is `gen9randombattle`. The default is 200 pairs (`DEFAULT_PAIRS`).
    Three matches are played, in this order: `moves-first` against `random`, `oracle-max-damage`
    against `moves-first`, and `oracle-max-damage` against `random`. The first agent of each match is

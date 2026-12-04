@@ -9,8 +9,10 @@
 // The results directory defaults to <repository>/bench/results; a relative --results-dir is resolved against
 // the directory npm was started from (npm sets INIT_CWD; under plain node, the current directory).
 // --stamp sets the UTC time used for the folder names instead of now.
-// Exit codes: 0 the matches ran and the folders were written; 1 it could not run (a result folder already
-// exists, nothing is played); 2 bad arguments (nothing is created).
+// Exit codes: 0 the matches ran and the folders were written; 1 it could not run (refused before anything
+// is played: an existing result folder or a results root that cannot be created) or could not write after
+// play (the message names the folders written and holds the result lines); 2 bad arguments (nothing is
+// created; usageError keeps process.exit because nothing has been written to stdout by then).
 //
 // This is never part of `npm test`.
 import { dirname, join, resolve } from 'node:path';
@@ -62,21 +64,20 @@ for (let i = 0; i < args.length; i++) {
   }
 }
 
-let outcome;
 try {
-  outcome = runBaseline({
+  const outcome = runBaseline({
     repoRoot,
     resultsRoot,
     at,
     pairs,
     command: ['node', '--import', 'tsx', 'bench/suites/baseline/run.ts', ...args],
   });
+  for (const line of outcome.lines) process.stdout.write(`${line}\n`);
+  for (const [label, folder] of Object.entries(outcome.folders)) process.stdout.write(`results (${label}): ${folder}\n`);
+  process.exitCode = 0;
 } catch (error) {
   const text = (error as Error).message;
-  process.stderr.write(`baseline: ${text.startsWith('refusing') ? text : (error as Error).stack ?? text}\n`);
-  process.exit(1);
+  const plain = text.startsWith('refusing') || text.startsWith('could not write');
+  process.stderr.write(`baseline: ${plain ? text : (error as Error).stack ?? text}\n`);
+  process.exitCode = 1;
 }
-
-for (const line of outcome.lines) process.stdout.write(`${line}\n`);
-for (const [label, folder] of Object.entries(outcome.folders)) process.stdout.write(`results (${label}): ${folder}\n`);
-process.exit(0);

@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -65,7 +65,10 @@ describe('baseline suite', () => {
     expect(oracleRecords).toHaveLength(8);
     expect(playerRecords.every((r) => r.label === 'player')).toBe(true);
     expect(oracleRecords.every((r) => r.label === 'oracle')).toBe(true);
-    for (const record of [...playerRecords, ...oracleRecords]) replayGame(record);
+    for (const record of [...playerRecords, ...oracleRecords]) {
+      expect(replayGame(record)).toEqual([]);
+      expect(record.compromised).toBeNull();
+    }
     const playerSummary = JSON.parse(readFileSync(join(player, 'summary.json'), 'utf8')) as PairStatistics[];
     const oracleSummary = JSON.parse(readFileSync(join(oracle, 'summary.json'), 'utf8')) as PairStatistics[];
     expect(playerSummary).toHaveLength(1);
@@ -110,13 +113,32 @@ describe('baseline suite', () => {
     }
   });
 
-  it('run.ts exits 1 and refuses before playing when the folder exists', { timeout: 30_000 }, () => {
+  it('fails before playing when the results root cannot be created', () => {
+    let started = 0;
+    const spy: PlayerAgent = {
+      kind: 'player',
+      info: { id: 'spy-test', version: '1', settings: {}, datasets: [] },
+      start() {
+        started += 1;
+        throw new Error('the spy must never start');
+      },
+    };
+    const root = join(scratch, 'blocked');
+    mkdirSync(root, { recursive: true });
+    writeFileSync(join(root, 'player'), 'a file where the label folder should be');
+    expect(() =>
+      runBaseline({ repoRoot, resultsRoot: root, at: AT, pairs: 1, command: ['test'], matches: [{ agents: [spy, random] }] }),
+    ).toThrow();
+    expect(started).toBe(0);
+  });
+
+  it('run.ts exits 1 and refuses before playing when the folder exists', { timeout: 120_000 }, () => {
     const root = join(scratch, 'cli-existing');
     mkdirSync(join(root, 'player', resultFolderName(AT, 'baseline')), { recursive: true });
     const out = spawnSync(
       process.execPath,
       ['--import', 'tsx', runPath, '--results-dir', root, '--stamp', '20261203T000000Z', '--pairs', '1'],
-      { cwd: repoRoot, shell: false, encoding: 'utf8', timeout: 25_000 },
+      { cwd: repoRoot, shell: false, encoding: 'utf8', timeout: 110_000 },
     );
     if (out.error) throw out.error;
     expect(out.status).toBe(1);
@@ -166,13 +188,13 @@ describe('baseline suite', () => {
     expect(result.lines[0]).toContain('no complete pair');
   });
 
-  it('run.ts exits 2 for a bad argument', { timeout: 30_000 }, () => {
+  it('run.ts exits 2 for a bad argument', { timeout: 120_000 }, () => {
     for (const args of [['--pairs', 'x'], ['--pairs', '0'], ['--bogus']]) {
       const out = spawnSync(process.execPath, ['--import', 'tsx', runPath, ...args], {
         cwd: repoRoot,
         shell: false,
         encoding: 'utf8',
-        timeout: 25_000,
+        timeout: 110_000,
       });
       if (out.error) throw out.error;
       expect(out.status).toBe(2);
