@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { toFormatId } from '@battlelens/core';
 import type { Action, PlayerAgent } from '@battlelens/core';
 import { movesFirst, random } from '@battlelens/agents';
-import { playGame, replayGame } from '../src/index.js';
+import { choose, create, logOf, statusOf } from '@battlelens/sim-adapter';
+import { choiceToAction, logHashOf, playGame, replayGame } from '../src/index.js';
 import type { GameEvent, GameRecord } from '../src/index.js';
 import { FOUR_FORMATS, gameOptions, fixedTeam, set, team } from './helpers.js';
 
@@ -77,9 +78,40 @@ describe('replayGame', () => {
   });
 
   const cases: readonly (readonly [string, (r: GameRecord) => GameRecord, RegExp, () => GameRecord])[] = [
-    ['a changed winner', (r) => ({ ...r, result: { ...r.result, winner: 'tie' } }), /winner/, () => record],
+    [
+      'a changed winner',
+      (r) => ({ ...r, result: { ...r.result, winner: r.result.winner === 'p1' ? 'p2' : 'p1' } }),
+      /winner/,
+      () => record,
+    ],
     ['a changed log hash', (r) => ({ ...r, logHash: '0'.repeat(64) }), /log hash/, () => record],
-    ['a dropped last event', (r) => ({ ...r, events: r.events.slice(0, -1) }), /./, () => record],
+    ['a changed turn count', (r) => ({ ...r, result: { ...r.result, turns: r.result.turns + 1 } }), /turns/, () => record],
+    ['a changed ended', (r) => ({ ...r, result: { ...r.result, ended: !r.result.ended } }), /ended/, () => record],
+    [
+      'a dropped last event',
+      (r) => ({ ...r, events: r.events.slice(0, -1) }),
+      /log hash|turns|ended|winner/,
+      () => record,
+    ],
+    [
+      'a choice-refused record without its refused last event',
+      (r) => {
+        const i = r.events.findIndex((e) => e.outcome === 'refused');
+        const compromised = { reason: 'choice-refused', side: 'p1', message: 'm', detail: null } as const;
+        return { ...r, events: r.events.slice(0, i), compromised };
+      },
+      /choice-refused/,
+      () => trap,
+    ],
+    [
+      'a failed event in a record that is not compromised',
+      (r) => {
+        const { side, choice } = r.events[0]!;
+        return withEvent(r, 0, { side, choice, outcome: 'failed', message: 'x' });
+      },
+      /failed/,
+      () => record,
+    ],
     [
       'a refused event recorded as accepted',
       (r) => {
@@ -105,6 +137,48 @@ describe('replayGame', () => {
     const problems = replayGame(change(base()));
     expect(problems.length).toBeGreaterThan(0);
     expect(problems.join('\n')).toMatch(pattern);
+  });
+
+  describe('a failed event', () => {
+    function failedRecord(): { good: GameRecord; message: string } {
+      const e0 = record.events[0]!;
+      const battle = create({
+        format: record.format,
+        seed: record.seed,
+        teams: { p1: record.teams.p1.packed, p2: record.teams.p2.packed },
+      });
+      choose(battle, e0.side, choiceToAction(e0.choice));
+      let message = '';
+      try {
+        choose(battle, e0.side, choiceToAction(e0.choice));
+      } catch (error) {
+        message = (error as Error).message;
+      }
+      expect(message).not.toBe('');
+      const good: GameRecord = {
+        ...record,
+        events: [e0, { side: e0.side, choice: e0.choice, outcome: 'failed', message }],
+        result: { ended: false, winner: null, turns: statusOf(battle).turn },
+        logHash: logHashOf(logOf(battle)),
+        compromised: { reason: 'simulator-error', side: e0.side, message, detail: null },
+      };
+      return { good, message };
+    }
+
+    it('that happens again replays', { timeout: 20_000 }, () => {
+      expect(replayGame(failedRecord().good)).toEqual([]);
+    });
+
+    it('with another message is reported', { timeout: 20_000 }, () => {
+      const { good } = failedRecord();
+      const e0 = good.events[0]!;
+      const problems = replayGame({
+        ...good,
+        events: [e0, { side: e0.side, choice: e0.choice, outcome: 'failed', message: 'other' }],
+      });
+      expect(problems).toHaveLength(1);
+      expect(problems[0]).toMatch(/failed/);
+    });
   });
 
   it('a refusal with another reason is reported', { timeout: 20_000 }, () => {
