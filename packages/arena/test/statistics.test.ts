@@ -1,4 +1,4 @@
-import { toFormatId } from '@battlelens/core';
+import { mulberry32, toFormatId } from '@battlelens/core';
 import type { SideId } from '@battlelens/core';
 import { describe, expect, it } from 'vitest';
 import { pairStatistics } from '../src/index.js';
@@ -167,15 +167,57 @@ describe('pairStatistics', () => {
     ];
   };
 
-  it.each<[string, () => GameRecord[], string]>([
-    ['a record without a pair', () => [{ ...fake(0, 0, 'p1'), pair: null }], 'a'],
-    ['a pair with one game', () => [fake(0, 0, 'p1')], 'a'],
-    ['a pair with three games', () => [...pair(0, 'W', 'W'), fake(0, 0, 'p1')], 'a'],
-    ['two games of a pair with the agents on the same sides', sameSides, 'a'],
-    ['an agent id that is not in the records', () => pair(0, 'W', 'W'), 'z'],
-    ['three agent ids', threeIds, 'a'],
-    ['two games of a pair from different matches', mismatchedSeed, 'a'],
-    ['an uncompromised game without a winner', () => [fake(0, 0, null), fake(0, 1, 'p1')], 'a'],
+  const twoGameZero = (): GameRecord[] => [fake(0, 0, 'p1'), fake(0, 0, 'p2')];
+  const sameAgentBothSides = (): GameRecord[] => {
+    const both = { p1: agent('a'), p2: agent('a') };
+    return [
+      ...pair(1, 'W', 'W'),
+      { ...fake(0, 0, 'p1'), agents: both },
+      { ...fake(0, 1, 'p1'), agents: both },
+    ];
+  };
+
+  it.each<[string, () => GameRecord[], string, number, RegExp]>([
+    ['a record without a pair', () => [{ ...fake(0, 0, 'p1'), pair: null }], 'a', 1, /has no pair/],
+    ['a pair with one game', () => [fake(0, 0, 'p1')], 'a', 1, /pair 0 has 1 records/],
+    [
+      'a pair with three games',
+      () => [...pair(0, 'W', 'W'), fake(0, 0, 'p1')],
+      'a',
+      1,
+      /pair 0 has 3 records/,
+    ],
+    ['a pair with two game-0 records', twoGameZero, 'a', 1, /pair 0 has 2 records/],
+    [
+      'two games of a pair with the agents on the same sides',
+      sameSides,
+      'a',
+      1,
+      /pair 0 does not have the same two agents on opposite sides/,
+    ],
+    [
+      'a pair whose two games name the same agent on both sides',
+      sameAgentBothSides,
+      'a',
+      1,
+      /pair 0 does not have the same two agents on opposite sides/,
+    ],
+    ['an agent id that is not in the records', () => pair(0, 'W', 'W'), 'z', 1, /"z" is not in/],
+    ['three agent ids', threeIds, 'a', 1, /3 agent ids/],
+    [
+      'two games of a pair from different matches',
+      mismatchedSeed,
+      'a',
+      1,
+      /pair 0 differ in format, seed or teams/,
+    ],
+    [
+      'an uncompromised game without a winner',
+      () => [fake(0, 0, null), fake(0, 1, 'p1')],
+      'a',
+      1,
+      /pair 0 game 0 is not compromised but has no result/,
+    ],
     [
       'an uncompromised game that has not ended',
       () => [
@@ -183,8 +225,51 @@ describe('pairStatistics', () => {
         fake(0, 1, 'p1'),
       ],
       'a',
+      1,
+      /pair 0 game 0 is not compromised but has no result/,
     ],
-  ])('throws for %s', (_name, make, who) => {
-    expect(() => pairStatistics(make(), { agent: who, bootstrapSeed: 1 })).toThrow(TypeError);
+    ['a bootstrap seed of NaN', () => pair(0, 'W', 'W'), 'a', NaN, /bootstrapSeed.*NaN/],
+    ['a bootstrap seed of 1.5', () => pair(0, 'W', 'W'), 'a', 1.5, /bootstrapSeed.*1\.5/],
+  ])('throws for %s', (_name, make, who, bootstrapSeed, message) => {
+    const run = (): unknown => pairStatistics(make(), { agent: who, bootstrapSeed });
+    expect(run).toThrow(TypeError);
+    expect(run).toThrow(message);
+  });
+
+  it('takes the interval from sorted resamples at indexes 249 and 9749', () => {
+    const scores = [1, 0.75, 0.5, 0.5, 0.25, 0, 1, 0.75, 0.5, 0.25, 0.5, 1];
+    const letters = {
+      1: ['W', 'W'],
+      0.75: ['W', 'T'],
+      0.5: ['T', 'T'],
+      0.25: ['L', 'T'],
+      0: ['L', 'L'],
+    } as const;
+    const records = scores.flatMap((score, i) => {
+      const [first, second] = letters[score as keyof typeof letters];
+      return pair(i, first, second);
+    });
+    const sortedMeans = (bootstrapSeed: number): number[] => {
+      const random = mulberry32(bootstrapSeed);
+      return Array.from({ length: 10000 }, () => {
+        let sum = 0;
+        for (let k = 0; k < scores.length; k += 1) {
+          sum += scores[Math.floor(random() * scores.length)]!;
+        }
+        return sum / scores.length;
+      }).sort((x, y) => x - y);
+    };
+    // the first seed from 1 up where indexes 250 / 9750 would give both a different low and high
+    let seed = 1;
+    let means = sortedMeans(seed);
+    while (means[250] === means[249] || means[9750] === means[9749]) {
+      seed += 1;
+      means = sortedMeans(seed);
+    }
+    const s = pairStatistics(records, { agent: 'a', bootstrapSeed: seed });
+    expect(s.interval!.low).toBe(means[249]);
+    expect(s.interval!.high).toBe(means[9749]);
+    expect(means[250]).not.toBe(means[249]);
+    expect(means[9750]).not.toBe(means[9749]);
   });
 });

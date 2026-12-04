@@ -52,6 +52,11 @@ export function pairStatistics(
   records: readonly GameRecord[],
   options: { readonly agent: string; readonly bootstrapSeed: number },
 ): PairStatistics {
+  if (!Number.isInteger(options.bootstrapSeed)) {
+    throw new TypeError(
+      `pairStatistics: bootstrapSeed must be an integer, got ${String(options.bootstrapSeed)}`,
+    );
+  }
   const byPair = new Map<number, GameRecord[]>();
   const ids = new Set<string>();
   for (const record of records) {
