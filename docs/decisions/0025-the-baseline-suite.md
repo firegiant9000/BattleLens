@@ -54,7 +54,8 @@ what those numbers do and do not show, and what the check of spec section 7 foun
 `npm run bench:baseline -- --results-dir <a scratch folder>` at 200 pairs, from a clean tree at
 `f6af151` (the manifest says `git.dirty` false), stamp `20261204T080354Z`, on Windows. The results
 are not committed. An earlier run at `bf1d22f`, before the review fixes changed only how the suite
-checks and writes its folders, printed the same three lines. The printed lines, as printed:
+checks and writes its folders, printed the same three lines; `19b48f6` changes only the message of
+a failed write. The printed lines, as printed:
 
 ```
 moves-first vs random: mean pair score 0.9125, 95% interval [0.8850, 0.9400], complete pairs 200 of 200, compromised games none (agent 0, opponent 0, arena 0)
@@ -94,7 +95,7 @@ The run time was not measured and is not stated.
 
 ## What was measured
 
-- **Measured with `npm run repro` on Windows at `f6af151`**, the last code commit (the commits
+- **Measured with `npm run repro` on Windows at `19b48f6`**, the last code commit (the commits
   after it change documents only): `repro: OK, 4 steps passed`, 51 test files and 961
   tests (smoke tier; 50 and 953 at `804338b`), 88 preserved files, 108 files in the boundary check
   (105 before).

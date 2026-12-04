@@ -224,7 +224,7 @@ The CI runs behind this table:
   (101 before). No CI or Nightly run exists yet for this branch; the pull request names them once
   it is pushed.
 - Stage 1 wave 8 (branch `stage1/baseline`, decision 0025): measured with `npm run repro` on the
-  development machine (Windows) at `f6af151`, the last code commit (the commits after it change
+  development machine (Windows) at `19b48f6`, the last code commit (the commits after it change
   documents only): `repro: OK, 4 steps passed`, 51 test files and 961 tests (50 and
   953 at the start of the wave), 88 preserved files matching, 108 files passing the boundary check
   (105 before). The new test file is `bench/test/baseline.test.ts` (7 tests); the other new test is
