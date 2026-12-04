@@ -10,7 +10,8 @@ import type {
 } from '@battlelens/core';
 import { getFormat } from '@battlelens/formats';
 import { choose, create, legalActions, logOf, statusOf } from '@battlelens/sim-adapter';
-import { jsonCopy, playerObservation } from './observe.js';
+import type { BattleStatus } from '@battlelens/sim-adapter';
+import { StreamRewrittenError, jsonCopy, playerObservation } from './observe.js';
 import type { SideStream } from './observe.js';
 import { logHashOf, sameAction } from './record.js';
 import type { Compromise, GameEvent, GameRecord, Provenance, RecordAgent, RecordTeam } from './record.js';
@@ -38,12 +39,31 @@ class CompromiseSignal extends Error {
 }
 
 function messageOf(error: unknown): string {
-  if (error instanceof Error) return error.message;
   try {
-    return String(error);
+    return error instanceof Error ? String(error.message) : String(error);
   } catch {
-    // A thrown value with no string form (a null-prototype object, a throwing toString) still compromises.
-    return 'the agent threw a value that has no string form';
+    // A thrown value with no string form (a null-prototype object, a throwing toString or message getter,
+    // a revoked proxy) still compromises.
+    return 'a thrown value that has no message or string form';
+  }
+}
+
+/** The compromise for anything the simulator or the adapter throws (or the arena's own invariant). */
+function simulatorCompromise(side: SideId | null, error: unknown): Compromise {
+  if (error instanceof StreamRewrittenError) {
+    return { reason: 'stream-rewritten', side: error.side, message: error.message, detail: null };
+  }
+  const detail = error instanceof AdapterError ? error.reason : null;
+  return { reason: 'simulator-error', side, message: messageOf(error), detail };
+}
+
+/** Runs one simulator or adapter step; anything it throws stops the game with a compromise. */
+function guard<T>(side: SideId | null, step: () => T): T {
+  try {
+    return step();
+  } catch (error) {
+    if (error instanceof CompromiseSignal) throw error;
+    throw new CompromiseSignal(simulatorCompromise(side, error));
   }
 }
 
@@ -106,9 +126,9 @@ function answerOf(
 /**
  * Plays one game to its end. At each decision point every side that has legal actions is asked first,
  * then p1 and p2 are submitted in that order. An agent that throws or answers with anything but a listed
- * action, and a refusal that is not the ordinary kind, compromise the game: it stops with a record that
- * names the reason. Errors from the format lookup, the battle creation, an agent's `start` and any other
- * simulator error still propagate to the caller until S1-15 handles them.
+ * action, a refusal that is not the ordinary kind, a simulator or adapter error and a rewritten stream
+ * compromise the game: it stops with a record that names the reason. Errors from the format lookup, the
+ * battle creation and an agent's `start` propagate to the caller; once the battle exists nothing else does.
  */
 export function playGame(options: PlayGameOptions): GameRecord {
   const { format, seed, teams, agents, agentSeeds } = options;
@@ -121,6 +141,7 @@ export function playGame(options: PlayGameOptions): GameRecord {
   const streams: Record<SideId, SideStream> = { p1: { handed: [] }, p2: { handed: [] } };
   const events: GameEvent[] = [];
   let compromised: Compromise | null = null;
+  let lastStatus: BattleStatus | null = null;
 
   try {
     playUntilEnd();
@@ -130,12 +151,14 @@ export function playGame(options: PlayGameOptions): GameRecord {
   }
 
   function playUntilEnd(): void {
-    while (!statusOf(battle).ended) {
+    for (;;) {
+      lastStatus = guard(null, () => statusOf(battle));
+      if (lastStatus.ended) return;
       const actions: Partial<Record<SideId, Action>> = {};
       const listed: Partial<Record<SideId, readonly LegalAction[]>> = {};
       for (const side of SIDE_IDS) {
-        if (legalActions(battle, side, 'player').length === 0) continue;
-        const observation = playerObservation(battle, format, side, streams[side], null);
+        if (guard(side, () => legalActions(battle, side, 'player')).length === 0) continue;
+        const observation = guard(side, () => playerObservation(battle, format, side, streams[side], null));
         // The arena's own copy: the agent may change the observation it was handed.
         listed[side] = jsonCopy(observation.legalActions);
         actions[side] = answerOf(side, deciders[side], observation, listed[side]);
@@ -150,10 +173,19 @@ export function playGame(options: PlayGameOptions): GameRecord {
           try {
             choose(battle, side, action);
           } catch (error) {
-            if (!(error instanceof IllegalChoiceError)) throw error;
+            if (!(error instanceof IllegalChoiceError)) {
+              const compromise = simulatorCompromise(side, error);
+              if (compromise.reason === 'simulator-error') {
+                const choice = actionToChoice(action);
+                events.push({ side, choice, outcome: 'failed', message: compromise.message });
+              }
+              throw new CompromiseSignal(compromise);
+            }
             const refusedAction = action;
-            const match = offered.find((candidate) => sameAction(candidate, refusedAction));
+            const listedNow: readonly LegalAction[] = offered;
+            const match: LegalAction | undefined = listedNow.find((candidate) => sameAction(candidate, refusedAction));
             if (match === undefined || match.possiblyIllegal !== true) {
+              events.push({ side, choice: error.choice, outcome: 'refused', reason: error.reason });
               throw new CompromiseSignal({
                 reason: 'choice-refused',
                 side,
@@ -163,7 +195,8 @@ export function playGame(options: PlayGameOptions): GameRecord {
               });
             }
             events.push({ side, choice: error.choice, outcome: 'refused', reason: error.reason });
-            if (legalActions(battle, side, 'player').some((candidate) => sameAction(candidate, refusedAction))) {
+            const relisted = guard(side, () => legalActions(battle, side, 'player'));
+            if (relisted.some((candidate) => sameAction(candidate, refusedAction))) {
               throw new CompromiseSignal({
                 reason: 'choice-refused',
                 side,
@@ -174,10 +207,10 @@ export function playGame(options: PlayGameOptions): GameRecord {
             }
             // The refusal can put nothing in the side's stream, so `newLines` is empty.
             const { possiblyIllegal: _flag, ...plain } = match;
-            const observation = playerObservation(battle, format, side, streams[side], {
-              action: plain,
-              reason: error.reason,
-            });
+            const refusal: PlayerObservation['refused'] = { action: plain, reason: error.reason };
+            const observation: PlayerObservation = guard(side, () =>
+              playerObservation(battle, format, side, streams[side], refusal),
+            );
             offered = jsonCopy(observation.legalActions);
             action = answerOf(side, deciders[side], observation, offered);
             continue;
@@ -188,12 +221,38 @@ export function playGame(options: PlayGameOptions): GameRecord {
         submitted += 1;
       }
       if (submitted === 0) {
-        throw new Error('the battle has not ended and neither side has a legal action');
+        throw new CompromiseSignal(
+          simulatorCompromise(null, new Error('the battle has not ended and neither side has a legal action')),
+        );
       }
     }
   }
 
-  const status = statusOf(battle);
+  // A compromise can come from `statusOf` or `logOf` itself, so these reads cannot be allowed to throw out.
+  // The turn is the last one read; when the very first read failed, no turn was ever read and the battle
+  // is at its start (turn 0). A log that cannot be read is hashed as an empty one, and the game is
+  // compromised as a simulator error if it was not already.
+  const status = readFinalStatus();
+  const log = readFinalLog();
+
+  function readFinalStatus(): BattleStatus {
+    try {
+      return statusOf(battle);
+    } catch {
+      // The loop's own read already stopped the game with this error; the last status it read stands.
+      return lastStatus ?? { turn: 0, ended: false, winner: null };
+    }
+  }
+
+  function readFinalLog(): string[] {
+    try {
+      return logOf(battle);
+    } catch (error) {
+      compromised ??= simulatorCompromise(null, error);
+      return [];
+    }
+  }
+
   return {
     schema: 1,
     label: 'player',
@@ -207,7 +266,7 @@ export function playGame(options: PlayGameOptions): GameRecord {
       compromised === null
         ? { ended: status.ended, winner: status.winner, turns: status.turn }
         : { ended: false, winner: null, turns: status.turn },
-    logHash: logHashOf(logOf(battle)),
+    logHash: logHashOf(log),
     compromised,
     provenance: jsonCopy(options.provenance),
   };

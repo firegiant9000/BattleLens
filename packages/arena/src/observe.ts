@@ -9,7 +9,10 @@ export interface SideStream {
 
 /** A line already handed to an agent is no longer the same in the simulator's log for that side. */
 export class StreamRewrittenError extends Error {
-  constructor(message: string) {
+  constructor(
+    readonly side: SideId,
+    message: string,
+  ) {
     super(message);
     this.name = 'StreamRewrittenError';
   }
@@ -34,7 +37,10 @@ export function playerObservation(
   const log = playerLogOf(battle, side);
   const handed = stream.handed;
   if (handed.length > log.length || handed.some((line, index) => line !== log[index])) {
-    throw new StreamRewrittenError(`the ${side} stream no longer starts with the lines already handed to its agent`);
+    throw new StreamRewrittenError(
+      side,
+      `the ${side} stream no longer starts with the lines already handed to its agent`,
+    );
   }
   const newLines = log.slice(handed.length);
   const request = requestOf(battle, side);
