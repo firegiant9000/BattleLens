@@ -11,7 +11,8 @@ changed Stage 0 packages as `docs/STAGE1_SPEC.md` section 6.2 says (Ultra Burst 
 `gen7randombattle`; decision 0018), and wave 2 added `choose` to `sim-adapter` and moved
 `LegalAction` and `mulberry32` into `core`, with the player-view types (decision 0019). Wave 3 added
 two packages, `agents` and `arena` (decision 0020; section 6), and wave 4 added refusals and
-compromised games to the arena (decision 0021). This document notes those changes where they apply.
+compromised games to the arena (decision 0021). Wave 5 added `replayGame` and determinism tests in
+four formats (decision 0022). This document notes those changes where they apply.
 
 ## 1. What exists in Stage 0
 
@@ -193,7 +194,7 @@ packages it may import are:
 | `arena` | `core`, `formats`, `sim-adapter` |
 
 The last two rows were added in Stage 1 (decision 0020); the boundary check covered 88 files at the
-end of wave 3 (74 before) and 92 at the end of wave 4. A package's own tests may import any of them.
+end of wave 3 (74 before), 92 at the end of wave 4 and 95 at the end of wave 5. A package's own tests may import any of them.
 A package folder that has no row in the table is a finding (`UNKNOWN-PACKAGE`), so a new package
 needs a row in the same change. The table keeps ground truth out of `tracker` and keeps `testkit` out of everything else.
 
@@ -308,7 +309,13 @@ record types and helpers (`record.ts`), the player observation (`observe.ts`) an
 ordinary refusal asks the refused side again (a refused action that is still listed, or any earlier
 one refused at the same decision point, is not ordinary); an agent that throws or answers with
 anything but a listed action, a refusal that is not the ordinary kind, a simulator error or a
-rewritten stream ends the game with a record whose `compromised` names one of six reasons. Stage 0
+rewritten stream ends the game with a record whose `compromised` names one of six reasons. Wave 5
+(decision 0022) added `replayGame(record)` (`replay.ts`): it creates the battle from the record's
+format, seed and teams, submits every event again, and returns the list of differences (an empty
+list means the record replays). It compares each event's outcome (accepted, refused with the same
+reason, or failed with the same message) and stops at the first that differs, then compares the log
+hash, `ended`, winner and turns, and checks the last-event rules of spec 6.9 for `choice-refused`
+and `failed`. It needs no agent and does not import `agents`. Stage 0
 had no arena, reconstruction, particles, beliefs, search, payoff tables, reports, CLI, neural
 network, browser extension, server or network client, and still none of those except the arena
 parts above exists. The requirements below were recorded before Stage 1 so that it starts from

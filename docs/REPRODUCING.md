@@ -200,6 +200,13 @@ The CI runs behind this table:
   794 at the start of the wave), 88 preserved files matching, 92 files passing the boundary check
   (88 before). No CI or Nightly run exists yet for this branch; the pull request names them once
   it is pushed.
+- Stage 1 wave 5 (branch `stage1/replay`, decision 0022): measured with `npm run repro` on the
+  development machine (Windows) at `793d2d8`, the last code commit (the commit that added this
+  entry changes documents only): `repro: OK, 4 steps passed`, 45 test files and 885 tests (43 and
+  859 at the start of the wave), 88 preserved files matching, 95 files passing the boundary check
+  (92 before). The four pinned log hashes in `determinism.test.ts` were produced on Windows; a
+  Linux run has not confirmed them yet. No CI or Nightly run exists yet for this branch; the pull
+  request names them once it is pushed.
 
 The three verifications the specification asks for on both systems are in that CI run: `npm ci`
 from the committed lockfile leaves `package-lock.json` unchanged; `npm run repro` and

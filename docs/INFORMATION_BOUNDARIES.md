@@ -133,6 +133,11 @@ Wave 4 added what keeps the view when something goes wrong (decision 0021):
 This is enforced by tests of `observe.ts` and `playGame`, and by the boundary rows for `agents` and
 `arena`. The `stream-rewritten`, `choice-refused` and `simulator-error` paths are tested only with
 replaced adapter functions: no test drives a real position to them through the arena.
+
+Wave 5 added `replayGame` (decision 0022). It takes a record and no agent, so no player view is
+involved: a record is ground truth about one finished game, and replay re-submits its events to the
+simulator. It reads only the record's format, seed, teams, events, log hash and result. It is a
+check on a record, not a way for an agent to see anything.
 `stream-rewritten` has a known real mechanism that is not exercised (a delayed move such as Future
 Sight that misses in a turn where nothing else moved rewrites an earlier `|move|` line).
 
