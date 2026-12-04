@@ -224,13 +224,13 @@ The CI runs behind this table:
   (101 before). No CI or Nightly run exists yet for this branch; the pull request names them once
   it is pushed.
 - Stage 1 wave 8 (branch `stage1/baseline`, decision 0025): measured with `npm run repro` on the
-  development machine (Windows) at `1b5c0e5`, the last code commit (the commit that added this
-  entry changes documents only): `repro: OK, 4 steps passed`, 51 test files and 960 tests (50 and
+  development machine (Windows) at `f6af151`, the last code commit (the commits after it change
+  documents only): `repro: OK, 4 steps passed`, 51 test files and 961 tests (50 and
   953 at the start of the wave), 88 preserved files matching, 108 files passing the boundary check
-  (105 before). The new test file is `bench/test/baseline.test.ts` (6 tests); the other new test is
+  (105 before). The new test file is `bench/test/baseline.test.ts` (7 tests); the other new test is
   the Imprison replay test in `packages/arena/test/replay.test.ts`. No CI or Nightly run is named
   here, since a document cannot name a run of its own commit; the pull request names them.
-  `npm run bench:baseline` was run once at the default size on a clean tree at `bf1d22f`; decision
+  `npm run bench:baseline` was run once at the default size on a clean tree at `f6af151`; decision
   0025 has its lines. Its results are not committed.
 
 The three verifications the specification asks for on both systems are in that CI run: `npm ci`

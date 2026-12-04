@@ -52,10 +52,9 @@ what those numbers do and do not show, and what the check of spec section 7 foun
 ## The run at the default size
 
 `npm run bench:baseline -- --results-dir <a scratch folder>` at 200 pairs, from a clean tree at
-`bf1d22f` (the manifest says `git.dirty` false), stamp `20261204T074359Z`, on Windows. The results
-are not committed. Since `bf1d22f` only test files changed (`bench/test/baseline.test.ts` and three
-tests in `packages/arena/test/`), so the code of the suite is the same at the end of the wave. The
-printed lines, as printed:
+`f6af151` (the manifest says `git.dirty` false), stamp `20261204T080354Z`, on Windows. The results
+are not committed. An earlier run at `bf1d22f`, before the review fixes changed only how the suite
+checks and writes its folders, printed the same three lines. The printed lines, as printed:
 
 ```
 moves-first vs random: mean pair score 0.9125, 95% interval [0.8850, 0.9400], complete pairs 200 of 200, compromised games none (agent 0, opponent 0, arena 0)
@@ -86,8 +85,8 @@ The run time was not measured and is not stated.
 ## What is enforced by code and what by review
 
 - **By code.** The refusal of an existing folder before play; the label check of the writer; the
-  exit codes; the argument checks of point 5. Tests: `bench/test/baseline.test.ts` (6 tests, at 1 or 2
-  pairs).
+  exit codes; the argument checks of point 5. Tests: `bench/test/baseline.test.ts` (7 tests, at 1 or
+  2 pairs).
 - **By review.** That no agent keeps state across `start` calls. That `bench/` may import ground
   truth only for the oracle label. That a dataset builder drops every compromised record
   (`docs/ARCHITECTURE.md`, section 3): none exists.
@@ -95,8 +94,8 @@ The run time was not measured and is not stated.
 
 ## What was measured
 
-- **Measured with `npm run repro` on Windows at `1b5c0e5`**, the last code commit (the commit that
-  added this record changes documents only): `repro: OK, 4 steps passed`, 51 test files and 960
+- **Measured with `npm run repro` on Windows at `f6af151`**, the last code commit (the commits
+  after it change documents only): `repro: OK, 4 steps passed`, 51 test files and 961
   tests (smoke tier; 50 and 953 at `804338b`), 88 preserved files, 108 files in the boundary check
   (105 before).
 - **The two new tests** besides the suite's file: the Imprison replay test in
