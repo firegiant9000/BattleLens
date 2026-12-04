@@ -56,13 +56,18 @@ describe('determinism and replay in four formats', () => {
   it('the gimmicks are used where the format has them', { timeout: 40_000 }, () => {
     const g7 = toFormatId('gen7randombattle');
     const nd = toFormatId('gen9nationaldexag');
+    const counts = new Map<string, ReturnType<typeof sampleCounts>>();
+    const countsOf = (format: ReturnType<typeof toFormatId>) => {
+      const known = counts.get(format) ?? sampleCounts(format);
+      counts.set(format, known);
+      return known;
+    };
     for (const format of [g7, nd]) {
-      const counts = sampleCounts(format);
-      expect(counts[' mega'], `${format} mega`).toBeGreaterThanOrEqual(1);
-      expect(counts[' zmove'], `${format} zmove`).toBeGreaterThanOrEqual(1);
+      expect(countsOf(format)[' mega'], `${format} mega`).toBeGreaterThanOrEqual(1);
+      expect(countsOf(format)[' zmove'], `${format} zmove`).toBeGreaterThanOrEqual(1);
     }
     for (const format of [toFormatId('gen9randombattle'), toFormatId('gen9ou'), nd]) {
-      expect(sampleCounts(format)[' terastallize'], `${format} terastallize`).toBeGreaterThanOrEqual(1);
+      expect(countsOf(format)[' terastallize'], `${format} terastallize`).toBeGreaterThanOrEqual(1);
     }
   });
 

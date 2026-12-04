@@ -42,6 +42,24 @@ function trapRecord(): GameRecord {
 const record = playGame(gameOptions(RANDOM, 0, AGENTS));
 const trap = trapRecord();
 
+/** The first agent-unlisted-action game: p1 answers its third decision with an action that is not listed. */
+function unlistedRecord(): GameRecord {
+  let calls = 0;
+  const bad: PlayerAgent = {
+    kind: 'player',
+    info: random.info,
+    start(game) {
+      const decide = random.start(game);
+      return (obs) => {
+        calls += 1;
+        return calls === 3 ? ({ kind: 'move', slot: 9 } as never) : decide(obs);
+      };
+    },
+  };
+  return playGame(gameOptions(RANDOM, 0, { p1: bad, p2: random }));
+}
+const unlisted = unlistedRecord();
+
 describe('replayGame', () => {
   it('a played record replays, also after a JSON round trip', { timeout: 20_000 }, () => {
     expect(replayGame(record)).toEqual([]);
@@ -54,22 +72,43 @@ describe('replayGame', () => {
   });
 
   it('a compromised record replays up to where it stopped', { timeout: 20_000 }, () => {
-    let calls = 0;
-    const bad: PlayerAgent = {
-      kind: 'player',
-      info: random.info,
-      start(game) {
-        const decide = random.start(game);
-        return (obs) => {
-          calls += 1;
-          return calls === 3 ? ({ kind: 'move', slot: 9 } as never) : decide(obs);
-        };
-      },
-    };
-    const compromised = playGame(gameOptions(RANDOM, 0, { p1: bad, p2: random }));
-    expect(compromised.compromised).toMatchObject({ reason: 'agent-unlisted-action' });
-    expect(replayGame(compromised)).toEqual([]);
+    expect(unlisted.compromised).toMatchObject({ reason: 'agent-unlisted-action' });
+    expect(replayGame(unlisted)).toEqual([]);
   });
+
+  it('a non-compromised record whose replayed battle has not ended is reported', { timeout: 20_000 }, () => {
+    const problems = replayGame({ ...unlisted, compromised: null });
+    expect(problems.join('\n')).toMatch(/not compromised but the replayed battle has not ended/);
+  });
+
+  it('a compromised record whose replayed battle has ended is reported', { timeout: 20_000 }, () => {
+    const compromised = { reason: 'agent-error', side: 'p1', message: 'm', detail: null } as const;
+    const result = { ended: false, winner: null, turns: record.result.turns };
+    const problems = replayGame({ ...record, compromised, result });
+    expect(problems.join('\n')).toMatch(/compromised but the replayed battle has ended/);
+  });
+
+  it('an outcome that is not accepted, refused or failed is one problem and replay stops', { timeout: 20_000 }, () => {
+    for (const outcome of ['Accepted', undefined]) {
+      const e0 = record.events[0]!;
+      const bad = { ...e0, outcome } as unknown as GameEvent;
+      const problems = replayGame({ ...record, events: [bad, ...record.events.slice(1)] });
+      expect(problems).toHaveLength(1);
+      expect(problems[0]).toMatch(/event 0.*outcome/);
+    }
+  });
+
+  it('a format that is not registered throws', () => {
+    expect(() => replayGame({ ...record, format: toFormatId('gen1ou') })).toThrow();
+  });
+
+  it('a choice-refused record whose last refused event is the other side\'s is reported', { timeout: 20_000 }, () => {
+    const i = trap.events.findIndex((e) => e.outcome === 'refused');
+    const compromised = { reason: 'choice-refused', side: 'p2', message: 'm', detail: null } as const;
+    const problems = replayGame({ ...trap, events: trap.events.slice(0, i + 1), compromised });
+    expect(problems.join('\n')).toMatch(/choice-refused for p2/);
+  });
+
 
   const firstAccepted = (r: GameRecord): number => r.events.findIndex((e) => e.outcome === 'accepted');
   const withEvent = (r: GameRecord, index: number, event: GameEvent): GameRecord => ({
@@ -169,7 +208,15 @@ describe('replayGame', () => {
       expect(replayGame(failedRecord().good)).toEqual([]);
     });
 
-    it('with another message is reported', { timeout: 20_000 }, () => {
+    it('that is not the last event is reported by the structural check alone', { timeout: 20_000 }, () => {
+      const { good } = failedRecord();
+      // The same failure twice: both replay as recorded, so only the structure is wrong.
+      const problems = replayGame({ ...good, events: [good.events[0]!, good.events[1]!, good.events[1]!] });
+      expect(problems).toHaveLength(1);
+      expect(problems[0]).toMatch(/event 1 is failed but is not the last event/);
+    });
+
+    it('with another message is reported',{ timeout: 20_000 }, () => {
       const { good } = failedRecord();
       const e0 = good.events[0]!;
       const problems = replayGame({

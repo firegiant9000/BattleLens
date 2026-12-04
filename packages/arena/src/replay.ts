@@ -1,4 +1,5 @@
 import { IllegalChoiceError } from '@battlelens/core';
+import { getFormat } from '@battlelens/formats';
 import { choose, create, logOf, statusOf } from '@battlelens/sim-adapter';
 import { isInstance, messageOf } from './game.js';
 import { choiceToAction, logHashOf } from './record.js';
@@ -15,10 +16,11 @@ function submit(battle: Parameters<typeof choose>[0], event: GameEvent): string 
   }
 }
 
-function recorded(event: GameEvent): string {
+/** The recorded outcome in the same words as `submit`, or null when the record's outcome is none of the three. */
+function recorded(event: GameEvent): string | null {
   if (event.outcome === 'refused') return `refused (${event.reason})`;
   if (event.outcome === 'failed') return `failed (${event.message})`;
-  return 'accepted';
+  return event.outcome === 'accepted' ? 'accepted' : null;
 }
 
 /** Spec 6.9's shape rules for the events of a record, checked whatever the simulator does. */
@@ -63,6 +65,7 @@ function structuralProblems(record: GameRecord): string[] {
  * `simulator-error` can arise before any submission.
  */
 export function replayGame(record: GameRecord): string[] {
+  getFormat(record.format);
   const battle = create({
     format: record.format,
     seed: record.seed,
@@ -76,8 +79,11 @@ export function replayGame(record: GameRecord): string[] {
     } catch (error) {
       return [...problems, `${where}: the choice text is not a choice: ${messageOf(error)}`];
     }
-    const got = submit(battle, event);
     const want = recorded(event);
+    if (want === null) {
+      return [...problems, `${where}: the recorded outcome ${JSON.stringify(event.outcome)} is not accepted, refused or failed`];
+    }
+    const got = submit(battle, event);
     if (got !== want) return [...problems, `${where}: recorded as ${want}, but it ended ${got}`];
   }
   const status = statusOf(battle);
@@ -87,6 +93,13 @@ export function replayGame(record: GameRecord): string[] {
     record.compromised === null
       ? { ended: status.ended, winner: status.winner, turns: status.turn }
       : { ended: false, winner: null, turns: status.turn };
+  // `playGame` never writes a record that is not compromised yet not ended, nor a compromised one that ended.
+  if (record.compromised === null && !status.ended) {
+    problems.push('the record is not compromised but the replayed battle has not ended');
+  }
+  if (record.compromised !== null && status.ended) {
+    problems.push('the record is compromised but the replayed battle has ended');
+  }
   if (record.result.ended !== expected.ended) {
     problems.push(`ended: recorded ${record.result.ended}, replayed ${expected.ended}`);
   }
