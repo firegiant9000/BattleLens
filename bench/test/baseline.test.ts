@@ -1,0 +1,137 @@
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, describe, expect, it } from 'vitest';
+import { random } from '@battlelens/agents';
+import { oracleMaxDamage } from '@battlelens/oracle-agents';
+import { playMatch, provenanceOf, replayGame } from '@battlelens/arena';
+import type { GameRecord, PairStatistics } from '@battlelens/arena';
+import { buildResultManifest } from '@battlelens/core';
+import type { PlayerAgent } from '@battlelens/core';
+import { generateTeam } from '@battlelens/sim-adapter';
+import { seed4 } from '@battlelens/testkit';
+import { FORMAT, MATCHES, runBaseline, writeLabelFolder } from '../suites/baseline/suite.js';
+
+const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const runPath = join(repoRoot, 'bench', 'suites', 'baseline', 'run.ts');
+const AT = new Date('2026-12-03T00:00:00Z');
+
+const scratch = mkdtempSync(join(tmpdir(), 'battlelens-baseline-'));
+afterAll(() => {
+  rmSync(scratch, { recursive: true, force: true });
+});
+
+function lines(path: string): GameRecord[] {
+  const text = readFileSync(path, 'utf8');
+  expect(text.endsWith('\n')).toBe(true);
+  return text
+    .slice(0, -1)
+    .split('\n')
+    .map((line) => JSON.parse(line) as GameRecord);
+}
+
+/** Behaves as random but throws at its third decision of every game; the counter lives in the closure `start` returns. */
+const faulty: PlayerAgent = {
+  kind: 'player',
+  info: { id: 'faulty-test', version: '1', settings: {}, datasets: [] },
+  start(game) {
+    const decide = random.start(game);
+    let calls = 0;
+    return (obs) => {
+      calls += 1;
+      if (calls === 3) throw new Error('faulty agent');
+      return decide(obs);
+    };
+  },
+};
+
+describe('baseline suite', () => {
+  it('writes a player folder and an oracle folder, three files each', { timeout: 120_000 }, () => {
+    const root = join(scratch, 'both');
+    const result = runBaseline({ repoRoot, resultsRoot: root, at: AT, pairs: 2, command: ['test'] });
+    const player = result.folders.player as string;
+    const oracle = result.folders.oracle as string;
+    expect(player.replaceAll('\\', '/')).toMatch(/\/player\/20261203T000000Z-baseline$/);
+    expect(oracle.replaceAll('\\', '/')).toMatch(/\/oracle\/20261203T000000Z-baseline$/);
+    for (const folder of [player, oracle]) {
+      expect(readdirSync(folder).sort()).toEqual(['games.jsonl', 'manifest.json', 'summary.json']);
+    }
+    const playerRecords = lines(join(player, 'games.jsonl'));
+    const oracleRecords = lines(join(oracle, 'games.jsonl'));
+    expect(playerRecords).toHaveLength(4);
+    expect(oracleRecords).toHaveLength(8);
+    expect(playerRecords.every((r) => r.label === 'player')).toBe(true);
+    expect(oracleRecords.every((r) => r.label === 'oracle')).toBe(true);
+    for (const record of [...playerRecords, ...oracleRecords]) replayGame(record);
+    const playerSummary = JSON.parse(readFileSync(join(player, 'summary.json'), 'utf8')) as PairStatistics[];
+    const oracleSummary = JSON.parse(readFileSync(join(oracle, 'summary.json'), 'utf8')) as PairStatistics[];
+    expect(playerSummary).toHaveLength(1);
+    expect(oracleSummary).toHaveLength(2);
+    for (const s of [...playerSummary, ...oracleSummary]) expect(s.pairs.played).toBe(2);
+    expect(result.lines).toHaveLength(MATCHES.length);
+    const manifest = JSON.parse(readFileSync(join(player, 'manifest.json'), 'utf8')) as { seeds: { battle: unknown[]; teams: unknown[] } };
+    expect(manifest.seeds.battle).toHaveLength(2);
+    expect(manifest.seeds.teams).toHaveLength(4);
+  });
+
+  it('refuses to write into an existing folder and plays nothing', () => {
+    const root = join(scratch, 'twice');
+    const matches = [{ agents: [random, faulty] as const }];
+    runBaseline({ repoRoot, resultsRoot: root, at: AT, pairs: 1, command: ['test'], matches });
+    expect(() => runBaseline({ repoRoot, resultsRoot: root, at: AT, pairs: 1, command: ['test'], matches })).toThrow(/refusing/);
+  });
+
+  it('refuses a record in the wrong folder', { timeout: 60_000 }, () => {
+    const root = join(scratch, 'wrong');
+    const manifest = buildResultManifest({ repoRoot, command: ['test'], seeds: {}, packages: ['tsx'] });
+    const seeds = [seed4(1), seed4(2)];
+    const [oracleRecord] = playMatch({
+      format: FORMAT,
+      agents: [oracleMaxDamage, random],
+      pairs: [
+        {
+          seed: seed4(3),
+          teams: {
+            p1: { packed: generateTeam(FORMAT, seeds[0]!), source: { kind: 'generated', seed: seeds[0]! } },
+            p2: { packed: generateTeam(FORMAT, seeds[1]!), source: { kind: 'generated', seed: seeds[1]! } },
+          },
+        },
+      ],
+      provenance: provenanceOf(manifest),
+    });
+    expect(() => writeLabelFolder(root, 'player', AT, manifest, [oracleRecord as GameRecord], [])).toThrow(/label/);
+    expect(existsSync(join(root, 'player'))).toBe(false);
+  });
+
+  it('counts a compromised game and still succeeds', { timeout: 120_000 }, () => {
+    const root = join(scratch, 'faulty');
+    const result = runBaseline({
+      repoRoot,
+      resultsRoot: root,
+      at: AT,
+      pairs: 2,
+      command: ['test'],
+      matches: [{ agents: [faulty, random] }],
+    });
+    const summary = JSON.parse(readFileSync(join(result.folders.player as string, 'summary.json'), 'utf8')) as PairStatistics[];
+    expect(summary[0]!.compromisedGames['agent-error']).toBeGreaterThan(0);
+    expect(summary[0]!.pairs.incomplete).toBeGreaterThan(0);
+    expect(result.lines[0]).toContain('agent-error');
+    expect(result.lines[0]).toContain('no complete pair');
+  });
+
+  it('run.ts exits 2 for a bad argument', { timeout: 30_000 }, () => {
+    for (const args of [['--pairs', 'x'], ['--pairs', '0'], ['--bogus']]) {
+      const out = spawnSync(process.execPath, ['--import', 'tsx', runPath, ...args], {
+        cwd: repoRoot,
+        shell: false,
+        encoding: 'utf8',
+        timeout: 25_000,
+      });
+      if (out.error) throw out.error;
+      expect(out.status).toBe(2);
+    }
+  });
+});
