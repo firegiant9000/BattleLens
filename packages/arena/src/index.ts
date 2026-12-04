@@ -13,5 +13,6 @@ export type {
 export { playGame } from './game.js';
 export type { PlayGameOptions } from './game.js';
 export { replayGame } from './replay.js';
-export { StreamRewrittenError, jsonCopy, playerObservation } from './observe.js';
+export { StreamRewrittenError, jsonCopy, oracleObservation, playerObservation } from './observe.js';
+export type { Agent, OracleAgent, OracleObservation } from './oracle.js';
 export type { SideStream } from './observe.js';

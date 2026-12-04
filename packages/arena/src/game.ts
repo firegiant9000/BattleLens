@@ -2,8 +2,8 @@ import { AdapterError, IllegalChoiceError, SIDE_IDS, actionToChoice } from '@bat
 import type {
   Action,
   FormatId,
+  GameStart,
   LegalAction,
-  PlayerAgent,
   PlayerObservation,
   Seed,
   SideId,
@@ -11,8 +11,9 @@ import type {
 import { getFormat } from '@battlelens/formats';
 import { choose, create, legalActions, logOf, statusOf } from '@battlelens/sim-adapter';
 import type { BattleStatus } from '@battlelens/sim-adapter';
-import { StreamRewrittenError, jsonCopy, playerObservation } from './observe.js';
+import { StreamRewrittenError, jsonCopy, oracleObservation, playerObservation } from './observe.js';
 import type { SideStream } from './observe.js';
+import type { Agent, OracleObservation } from './oracle.js';
 import { logHashOf, sameAction } from './record.js';
 import type { Compromise, GameEvent, GameRecord, Provenance, RecordAgent, RecordTeam } from './record.js';
 
@@ -20,15 +21,27 @@ export interface PlayGameOptions {
   readonly format: FormatId;
   readonly seed: Seed;
   readonly teams: Readonly<Record<SideId, RecordTeam>>;
-  readonly agents: Readonly<Record<SideId, PlayerAgent>>;
+  readonly agents: Readonly<Record<SideId, Agent>>;
   readonly agentSeeds: Readonly<Record<SideId, number>>;
   readonly provenance: Provenance;
   readonly pair?: { readonly index: number; readonly game: 0 | 1 };
 }
 
-function recordAgent(agent: PlayerAgent, seed: number): RecordAgent {
+function recordAgent(agent: Agent, seed: number): RecordAgent {
   const { id, version, settings, datasets } = agent.info;
-  return { kind: 'player', id, version, settings, datasets, seed };
+  return { kind: agent.kind, id, version, settings, datasets, seed };
+}
+
+type Decider = (observation: PlayerObservation | OracleObservation) => Action;
+
+/** Starts the agent. `observationFor` hands it the observation of its own kind, so the narrowing below holds. */
+function deciderOf(agent: Agent, game: GameStart): Decider {
+  if (agent.kind === 'oracle') {
+    const decide = agent.start(game);
+    return (observation) => decide(observation as OracleObservation);
+  }
+  const decide = agent.start(game);
+  return (observation) => decide(observation as PlayerObservation);
 }
 
 /** Thrown inside `playGame` to stop the game with a compromise; never leaves `playGame`. */
@@ -108,15 +121,10 @@ function jsonTextOf(answer: unknown): string | null {
  * Asks one agent and checks the answer against the arena's own copy of the list it was given. An agent that
  * throws, or answers with anything that is not a listed action, compromises the game (spec 6.6).
  */
-function answerOf(
-  side: SideId,
-  decide: (observation: PlayerObservation) => Action,
-  observation: PlayerObservation,
-  offered: readonly LegalAction[],
-): Action {
+function answerOf(side: SideId, decide: () => Action, offered: readonly LegalAction[]): Action {
   let answer: unknown;
   try {
-    answer = decide(observation);
+    answer = decide();
   } catch (error) {
     if (isInstance(error, AdapterError)) {
       const { message, reason } = error as AdapterError;
@@ -148,9 +156,9 @@ export function playGame(options: PlayGameOptions): GameRecord {
   const { format, seed, teams, agents, agentSeeds } = options;
   getFormat(format);
   const battle = create({ format, seed, teams: { p1: teams.p1.packed, p2: teams.p2.packed } });
-  const deciders = {
-    p1: agents.p1.start({ format, side: 'p1', seed: agentSeeds.p1 }),
-    p2: agents.p2.start({ format, side: 'p2', seed: agentSeeds.p2 }),
+  const deciders: Record<SideId, Decider> = {
+    p1: deciderOf(agents.p1, { format, side: 'p1', seed: agentSeeds.p1 }),
+    p2: deciderOf(agents.p2, { format, side: 'p2', seed: agentSeeds.p2 }),
   };
   const streams: Record<SideId, SideStream> = { p1: { handed: [] }, p2: { handed: [] } };
   const events: GameEvent[] = [];
@@ -164,6 +172,18 @@ export function playGame(options: PlayGameOptions): GameRecord {
     compromised = error.compromise;
   }
 
+  /** The observation of the kind the side's agent takes. An oracle is never re-asked, so it has no refusal. */
+  function observationFor(
+    side: SideId,
+    refused: PlayerObservation['refused'],
+  ): PlayerObservation | OracleObservation {
+    if (agents[side].kind === 'oracle') {
+      if (refused !== null) throw new Error(`${side}'s oracle agent has no refusal to be told of`);
+      return oracleObservation(battle, format, side, streams[side]);
+    }
+    return playerObservation(battle, format, side, streams[side], refused);
+  }
+
   function playUntilEnd(): void {
     for (;;) {
       lastStatus = guard(null, () => statusOf(battle));
@@ -172,10 +192,10 @@ export function playGame(options: PlayGameOptions): GameRecord {
       const listed: Partial<Record<SideId, readonly LegalAction[]>> = {};
       for (const side of SIDE_IDS) {
         if (guard(side, () => legalActions(battle, side, 'player')).length === 0) continue;
-        const observation = guard(side, () => playerObservation(battle, format, side, streams[side], null));
+        const observation = guard(side, () => observationFor(side, null));
         // The arena's own copy: the agent may change the observation it was handed.
         listed[side] = jsonCopy(observation.legalActions);
-        actions[side] = answerOf(side, deciders[side], observation, listed[side]);
+        actions[side] = answerOf(side, () => deciders[side](observation), listed[side]);
       }
       let submitted = 0;
       for (const side of SIDE_IDS) {
@@ -226,11 +246,9 @@ export function playGame(options: PlayGameOptions): GameRecord {
             // The refusal can put nothing in the side's stream, so `newLines` is empty.
             const { possiblyIllegal: _flag, ...plain } = match;
             const refusal: PlayerObservation['refused'] = { action: plain, reason: refused.reason };
-            const observation: PlayerObservation = guard(side, () =>
-              playerObservation(battle, format, side, streams[side], refusal),
-            );
+            const observation = guard(side, () => observationFor(side, refusal));
             offered = jsonCopy(observation.legalActions);
-            action = answerOf(side, deciders[side], observation, offered);
+            action = answerOf(side, () => deciders[side](observation), offered);
             continue;
           }
           events.push({ side, choice: actionToChoice(action), outcome: 'accepted' });
@@ -276,7 +294,7 @@ export function playGame(options: PlayGameOptions): GameRecord {
 
   return {
     schema: 1,
-    label: 'player',
+    label: agents.p1.kind === 'oracle' || agents.p2.kind === 'oracle' ? 'oracle' : 'player',
     format,
     seed: jsonCopy(seed),
     teams: jsonCopy({ p1: teams.p1, p2: teams.p2 }),

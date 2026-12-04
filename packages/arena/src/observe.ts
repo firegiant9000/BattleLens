@@ -1,6 +1,7 @@
 import type { FormatId, PlayerObservation, SideId } from '@battlelens/core';
-import { legalActions, playerLogOf, requestOf } from '@battlelens/sim-adapter';
+import { legalActions, playerLogOf, requestOf, truthOf } from '@battlelens/sim-adapter';
 import type { SimBattle } from '@battlelens/sim-adapter';
+import type { OracleObservation } from './oracle.js';
 
 /** The lines already handed to one side's agent. */
 export interface SideStream {
@@ -34,15 +35,7 @@ export function playerObservation(
   stream: SideStream,
   refused: PlayerObservation['refused'],
 ): PlayerObservation {
-  const log = playerLogOf(battle, side);
-  const handed = stream.handed;
-  if (handed.length > log.length || handed.some((line, index) => line !== log[index])) {
-    throw new StreamRewrittenError(
-      side,
-      `the ${side} stream no longer starts with the lines already handed to its agent`,
-    );
-  }
-  const newLines = log.slice(handed.length);
+  const newLines = newLinesOf(battle, side, stream);
   const request = requestOf(battle, side);
   if (request === null) {
     throw new Error(`the ${side} side has no request to hand to its agent`);
@@ -56,6 +49,46 @@ export function playerObservation(
     refused,
   });
   // Last, so that nothing is marked as handed unless an observation is returned.
-  handed.push(...newLines);
+  stream.handed.push(...newLines);
+  return observation;
+}
+
+/** The lines of a side's own stream not yet handed to its agent; throws when a handed line has changed. */
+function newLinesOf(battle: SimBattle, side: SideId, stream: SideStream): string[] {
+  const log = playerLogOf(battle, side);
+  const handed = stream.handed;
+  if (handed.length > log.length || handed.some((line, index) => line !== log[index])) {
+    throw new StreamRewrittenError(
+      side,
+      `the ${side} stream no longer starts with the lines already handed to its agent`,
+    );
+  }
+  return log.slice(handed.length);
+}
+
+/**
+ * What one side's oracle agent is told now: the same as a player's observation (same stream rule, no
+ * `refused`), its legal actions listed omniscient, and the ground truth. The whole value is a copy.
+ */
+export function oracleObservation(
+  battle: SimBattle,
+  format: FormatId,
+  side: SideId,
+  stream: SideStream,
+): OracleObservation {
+  const newLines = newLinesOf(battle, side, stream);
+  const request = requestOf(battle, side);
+  if (request === null) {
+    throw new Error(`the ${side} side has no request to hand to its agent`);
+  }
+  const observation = jsonCopy({
+    format,
+    side,
+    request,
+    legalActions: legalActions(battle, side, 'omniscient'),
+    newLines,
+    truth: truthOf(battle),
+  });
+  stream.handed.push(...newLines);
   return observation;
 }
