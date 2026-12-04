@@ -16,8 +16,9 @@ tested only by replacing adapter functions, and what is still open.
    `IllegalChoiceError`, the `refused` event is recorded first. Then:
    - If the action was not listed with `possiblyIllegal: true` in the list the agent was given, the
      game is compromised with `choice-refused`.
-   - If it was flagged, the arena reads the legal actions again. If the refused action is still on
-     that list, the game is compromised with `choice-refused`.
+   - If it was flagged, the arena reads the legal actions again. If any action refused for that
+     side at this decision point (the latest or an earlier one) is on that list, the game is
+     compromised with `choice-refused`. So the re-asks are bounded by the size of the first list.
    - Otherwise that side alone is asked again. Its observation has `refused: { action, reason }`
      (the action without its flag), its updated request and list, and an empty `newLines`; the
      refusal puts nothing into the side's stream. The other side is not asked again. p1 is settled
@@ -44,7 +45,10 @@ tested only by replacing adapter functions, and what is still open.
      submitted.
    - `calculator-error`: the agent throws an `AdapterError`. `detail` is its `reason`.
    - `agent-error`: the agent throws anything else. A thrown value with no string form is reported
-     with a fixed message, so reading the message cannot throw.
+     with a fixed message, so reading the message cannot throw. Every `instanceof` on a caught
+     value goes through `isInstance`, which returns false when the check itself throws (a revoked
+     Proxy), so a value that cannot be classified is an `agent-error` here and a `simulator-error`
+     below, and does not escape `playGame`.
    - `choice-refused`: the two branches of point 1. The `refused` event is recorded.
    - `simulator-error`: `choose` throws anything but `IllegalChoiceError` (the event `failed` is
      recorded with the message), or `legalActions`, `requestOf`, `playerLogOf`, `statusOf` or
@@ -68,10 +72,13 @@ tested only by replacing adapter functions, and what is still open.
 7. **Three reasons are tested only with replaced adapter functions.** `choice-refused`,
    `simulator-error` and `stream-rewritten` are tested in
    `packages/arena/test/compromised-adapter.test.ts` by replacing adapter functions with `vi.mock`,
-   because no real position reaches them. `agent-unlisted-action`, `calculator-error` and
+   because no test drives a real position to them through the arena. `stream-rewritten` has a
+   known real mechanism that is not exercised: a delayed move such as Future Sight that misses in a
+   turn where nothing else moved rewrites an earlier `|move|` line (the `playerLogOf` comment in
+   `sim-adapter`). `agent-unlisted-action`, `calculator-error` and
    `agent-error` are tested with real games (`compromised.test.ts`). The ordinary refusal and its
    re-ask are tested with real Arena Trap and Imprison positions (`refusals.test.ts`). So the code
-   that handles the three reasons is shown to run, but not that any real battle produces them.
+   that handles the three reasons is shown to run, but not that a real battle produces them.
 
 ## Points of decision 0020 that this record replaces
 
@@ -83,8 +90,9 @@ tested only by replacing adapter functions, and what is still open.
 - Point 6 also says the record has `compromised: null`: it is now `null` only for a game that was
   not compromised.
 - Point 9: the dropped-modifier ruling holds for an action that is not flagged, and does not hold
-  for a flagged one (see Known gaps). Its "that side is never asked again" no longer holds for a
-  flagged action: the side is asked again and the game ends as `simulator-error`.
+  for a flagged one (see Known gaps). Its "that side is never asked again" holds for a flagged
+  action only when the list still has it (`choice-refused` without a re-ask); if the list changed,
+  the side is asked again and the game ends as `simulator-error`.
 - Its Known gaps that nothing writes `refused`, `failed` or a `compromised` value other than `null`
   are no longer true. The `'oracle'` label is still not written.
 - What it says `playGame` is "for a game in which nothing goes wrong" and that `playGame` is "not
@@ -92,8 +100,8 @@ tested only by replacing adapter functions, and what is still open.
 
 ## What this does and does not show
 
-- Measured with `npm run repro` on Windows at `2ce9285`: `repro: OK, 4 steps passed`, 43 test
-  files and 857 tests (39 and 794 at the start of the wave), 88 preserved files and 92 files in
+- Measured with `npm run repro` on Windows at `0dd563f`: `repro: OK, 4 steps passed`, 43 test
+  files and 859 tests (39 and 794 at the start of the wave), 88 preserved files and 92 files in
   the boundary check (88 before). Measured locally on 2026-12-04, the full tier of
   `plain-data.test.ts` passes 5 of 5 in 6.3 s, the slowest format (`gen9ou`) taking 1.8 s, with a
   timeout of 10,000 ms.
@@ -111,15 +119,20 @@ tested only by replacing adapter functions, and what is still open.
 ## Known gaps
 
 - **A dropped modifier from a flagged action.** `choose` throws `IllegalChoiceError` but has
-  already recorded the plain move. If the action is gone from the new list, the side is asked
-  again, and the second `choose` throws a `SimulatorError` ("already chosen"). That is recorded as
-  `simulator-error`, although spec 6.6 calls it `choice-refused`. The adapter offers no signal
+  already recorded the plain move. A dropped modifier updates no request, so the list read after
+  the refusal usually still has the same flagged move and modifier; the still-listed check then
+  gives `choice-refused` without a re-ask, which is the outcome spec 6.6 wants. Only if that list
+  did change and the action is gone is the side asked again, and the second `choose` throws a
+  `SimulatorError` ("already chosen"), recorded as `simulator-error`. The adapter offers no signal
   that is not message text, and the wave 2 ruling forbids matching message text. An unflagged
-  dropped modifier is `choice-refused` directly. No real position is known to reach the flagged
-  case.
+  dropped modifier is `choice-refused` directly. Neither flagged path is tested through the
+  arena, and no real position is known to reach the second.
 - Any error inside a guarded adapter call, including an arena bug there, is recorded as
   `simulator-error`; the message is kept, and the cause is not separated.
-- The three reasons of point 7 are not produced by any real position that is known.
+- No test drives a real position to `choice-refused`, `simulator-error` or `stream-rewritten`
+  through the arena. `stream-rewritten` has a known real mechanism that is not exercised: the
+  `playerLogOf` comment in `sim-adapter` says a delayed move such as Future Sight that misses in a
+  turn where nothing else moved rewrites an earlier `|move|` line.
 - The `'oracle'` label is still not written.
 
 ## Consequences

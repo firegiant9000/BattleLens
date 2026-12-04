@@ -305,12 +305,14 @@ that keep the information boundaries honest. **Part of it is built (wave 3, deci
 `packages/agents` holds two player agents, `random` and `movesFirst`. `packages/arena` holds the game
 record types and helpers (`record.ts`), the player observation (`observe.ts`) and `playGame`
 (`game.ts`), the game loop. Wave 4 (decision 0021) added refusals and compromised games: an
-ordinary refusal asks the refused side again; an agent that throws or answers with anything but a
-listed action, a refusal that is not the ordinary kind, a simulator error or a rewritten stream
-ends the game with a record whose `compromised` names one of six reasons. Stage 0 had no arena,
-reconstruction, particles, beliefs, search, payoff tables, reports, CLI, neural network, browser
-extension, server or network client, and still none of those except the arena parts above exists. The requirements below
-were recorded before Stage 1 so that it starts from them.
+ordinary refusal asks the refused side again (a refused action that is still listed, or any earlier
+one refused at the same decision point, is not ordinary); an agent that throws or answers with
+anything but a listed action, a refusal that is not the ordinary kind, a simulator error or a
+rewritten stream ends the game with a record whose `compromised` names one of six reasons. Stage 0
+had no arena, reconstruction, particles, beliefs, search, payoff tables, reports, CLI, neural
+network, browser extension, server or network client, and still none of those except the arena
+parts above exists. The requirements below were recorded before Stage 1 so that it starts from
+them.
 
 ## Stage 1 arena requirements
 

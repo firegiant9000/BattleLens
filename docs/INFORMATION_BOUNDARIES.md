@@ -127,11 +127,14 @@ Wave 4 added what keeps the view when something goes wrong (decision 0021):
 - **The stream check.** A side whose already-handed lines have changed or gone gets no observation;
   the game is compromised as `stream-rewritten`.
 - **A re-ask shows the refused action** and the side's updated list and request, with an empty
-  `newLines`, and only to the side that was refused.
+  `newLines`, and only to the side that was refused. If any action refused for that side at the
+  decision point is on the new list, the game is compromised instead, so re-asks are bounded.
 
 This is enforced by tests of `observe.ts` and `playGame`, and by the boundary rows for `agents` and
 `arena`. The `stream-rewritten`, `choice-refused` and `simulator-error` paths are tested only with
-replaced adapter functions, since no real position reaches them.
+replaced adapter functions: no test drives a real position to them through the arena.
+`stream-rewritten` has a known real mechanism that is not exercised (a delayed move such as Future
+Sight that misses in a turn where nothing else moved rewrites an earlier `|move|` line).
 
 ## 5. How the tracker is checked against truth
 

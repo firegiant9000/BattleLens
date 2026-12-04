@@ -195,8 +195,8 @@ The CI runs behind this table:
   boundary check (74 before). No pinned count in an existing test changed. No CI or Nightly run
   exists yet for this branch; the pull request names them once it is pushed.
 - Stage 1 wave 4 (branch `stage1/failures`, decision 0021): measured with `npm run repro` on the
-  development machine (Windows) at `2ce9285`, the last code commit (the commit that added this
-  entry changes documents only): `repro: OK, 4 steps passed`, 43 test files and 857 tests (39 and
+  development machine (Windows) at `0dd563f`, the last code commit (the commit that added this
+  entry changes documents only): `repro: OK, 4 steps passed`, 43 test files and 859 tests (39 and
   794 at the start of the wave), 88 preserved files matching, 92 files passing the boundary check
   (88 before). No CI or Nightly run exists yet for this branch; the pull request names them once
   it is pushed.
