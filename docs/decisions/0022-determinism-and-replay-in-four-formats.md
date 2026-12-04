@@ -100,8 +100,8 @@ one test counts the gimmicks, and one hand-built game uses Ultra Burst.
   files and 885 tests (43 and 859 at the end of wave 4), 88 preserved files, 95 files in the
   boundary check (92 before).
 - **Nightly schedule** (open since decision 0017 point 4). `nightly.yml` has been on `main` since
-  `fdff6b9` (2026-12-02 22:21 UTC), with cron `17 7 * * *`; the workflow is active and `main` is the
-  default branch. As of 2026-12-04 02:36 UTC, `gh run list --workflow nightly.yml --event schedule`
+  the merge `ed63e17` (05:41 UTC on 2026-12-03), with cron `17 7 * * *`; the workflow is active and
+  `main` is the default branch. As of 2026-12-04 02:36 UTC, `gh run list --workflow nightly.yml --event schedule`
   shows no run at all. The 07:17 UTC slot of 2026-12-03 passed with the file on `main` and produced
   no run; the 2026-12-04 slot has not yet come. No cause is established. The pull request body
   states the position when the branch is pushed.

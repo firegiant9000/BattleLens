@@ -194,7 +194,8 @@ packages it may import are:
 | `arena` | `core`, `formats`, `sim-adapter` |
 
 The last two rows were added in Stage 1 (decision 0020); the boundary check covered 88 files at the
-end of wave 3 (74 before), 92 at the end of wave 4 and 95 at the end of wave 5. A package's own tests may import any of them.
+end of wave 3 (74 before), 92 at the end of wave 4 and 95 at the end of wave 5. A package's own
+tests may import any of them.
 A package folder that has no row in the table is a finding (`UNKNOWN-PACKAGE`), so a new package
 needs a row in the same change. The table keeps ground truth out of `tracker` and keeps `testkit` out of everything else.
 
