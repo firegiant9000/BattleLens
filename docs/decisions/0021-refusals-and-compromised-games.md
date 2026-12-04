@@ -25,13 +25,16 @@ tested only by replacing adapter functions, and what is still open.
 2. **The arena's own copy of each list.** Before the agent decides, the arena keeps a JSON copy of
    the legal actions it handed over. An agent that empties or rewrites its observation cannot
    change how its answer or its refusal is judged. `packages/arena/test/plain-data.test.ts` shows
-   that every observation in the four formats is plain data with the six fields, and that an agent
-   that wrecks its observation leaves the record unchanged.
+   that every observation in the four formats is plain data with the six fields. Its test that an
+   agent which wrecks its observation leaves the record unchanged is one game (game 0) in
+   `gen9randombattle`. `refusals.test.ts` has an agent that strips the flags and empties its list
+   and still gets the ordinary re-ask, which shows that a refusal is judged on the arena's copy.
 3. **A strict answer check, not `sameAction`.** An answer is accepted only if, after a JSON copy,
    it is an object with exactly the fields of a listed action (`kind`, `slot`, and `modifier` for a
-   move that has one) and equal values. `possiblyIllegal` is allowed only as `true`. This is
-   `isExactly` in `game.ts`. `sameAction` in `record.ts` is unchanged and looser: it compares kind,
-   slot and modifier and ignores a switch's modifier. The loop still uses `sameAction` to find the
+   move that has one) and equal values. A `default` action has `kind` only, with no slot.
+   `possiblyIllegal` is allowed only as `true`. This is `isExactly` in `game.ts`. `sameAction` in
+   `record.ts` is unchanged and looser: it compares kind, slot and modifier, ignores a switch's
+   modifier, and ignores slot for `default`. The loop still uses `sameAction` to find the
    refused action in a list, and `isExactly` for what an agent answers.
 4. **The six reasons, as built.** `Compromise` carries a reason, a side or `null`, a message and a
    detail.
@@ -46,14 +49,17 @@ tested only by replacing adapter functions, and what is still open.
    - `simulator-error`: `choose` throws anything but `IllegalChoiceError` (the event `failed` is
      recorded with the message), or `legalActions`, `requestOf`, `playerLogOf`, `statusOf` or
      `logOf` throws, or the arena's own check finds that the battle has not ended and neither side
-     has a legal action (side `null`). The `detail` is `null`, since a `SimulatorError` is not an
-     `AdapterError`.
+     has a legal action (side `null`). The `detail` is `null` unless the adapter throws an
+     `AdapterError`, whose `reason` it then is; a `SimulatorError` is not one.
    - `stream-rewritten`: `playerObservation` throws `StreamRewrittenError`, which now carries a
      side, because lines already handed to that side have changed or gone.
 5. **A compromised record.** The `result` is `{ ended: false, winner: null, turns }`, `logHash` is
    that of the log as the battle stands, no event follows the fault, and no agent is called after
-   it. `playGame` throws only before the battle exists: the format lookup, `create` and an agent's
-   `start` (configuration errors, spec 6.5 step 1). Once the battle exists nothing else leaves it.
+   it. `playGame` throws before the battle exists: the format lookup, `create` and an agent's
+   `start` (configuration errors, spec 6.5 step 1). Once the battle exists, no simulator, adapter or
+   agent fault leaves it. Building the record is not guarded: a caller-supplied seed, teams,
+   provenance or agent info that is not JSON data (`jsonCopy`, `recordAgent` reading `agent.info`)
+   still throws then, as a configuration error.
 6. **Fallbacks when the final reads fail.** The record's `result` and `logHash` need a last
    `statusOf` and `logOf`. If `statusOf` throws there, the turn is that of the last status read in
    the loop, or 0 if none was ever read. If `logOf` throws, `logHash` is the hash of an empty log.
@@ -74,8 +80,11 @@ tested only by replacing adapter functions, and what is still open.
   `simulator-error` record.
 - Point 8, "Any error from `choose` or from an agent propagates out of `playGame` now" and "nothing
   writes" the `refused` and `failed` events: they are written now (points 1 and 4).
+- Point 6 also says the record has `compromised: null`: it is now `null` only for a game that was
+  not compromised.
 - Point 9: the dropped-modifier ruling holds for an action that is not flagged, and does not hold
-  for a flagged one (see Known gaps).
+  for a flagged one (see Known gaps). Its "that side is never asked again" no longer holds for a
+  flagged action: the side is asked again and the game ends as `simulator-error`.
 - Its Known gaps that nothing writes `refused`, `failed` or a `compromised` value other than `null`
   are no longer true. The `'oracle'` label is still not written.
 - What it says `playGame` is "for a game in which nothing goes wrong" and that `playGame` is "not
@@ -85,8 +94,9 @@ tested only by replacing adapter functions, and what is still open.
 
 - Measured with `npm run repro` on Windows at `2ce9285`: `repro: OK, 4 steps passed`, 43 test
   files and 857 tests (39 and 794 at the start of the wave), 88 preserved files and 92 files in
-  the boundary check (88 before). The full tier of `plain-data.test.ts` passes 5 of 5 in 6.3 s
-  locally, the slowest format (`gen9ou`) taking 1.8 s, with a timeout of 10,000 ms.
+  the boundary check (88 before). Measured locally on 2026-12-04, the full tier of
+  `plain-data.test.ts` passes 5 of 5 in 6.3 s, the slowest format (`gen9ou`) taking 1.8 s, with a
+  timeout of 10,000 ms.
 - The Nightly schedule is still open. As of 2026-12-04 01:33 UTC, `nightly.yml` had no run with the
   `schedule` event, though its cron line (`17 7 * * *`) has been on `main` since `ed63e17`. The
   07:17 UTC slot of that day had not passed. No cause is established, and the outcome is left open
@@ -95,7 +105,8 @@ tested only by replacing adapter functions, and what is still open.
   CI was dispatched by hand. Whether it recurs is checked when this branch is pushed. A document
   cannot name a run of its own commit, so the pull request body names the CI and Nightly runs.
 - The refusal rule is shown in real games only for ordinary refusals. No claim is made that a real
-  position reaches a refused flagged action that stays listed.
+  position reaches a refused flagged action that stays listed. The flagged dropped-modifier path
+  is not tested through the arena.
 
 ## Known gaps
 

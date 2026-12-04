@@ -118,8 +118,10 @@ Wave 4 added what keeps the view when something goes wrong (decision 0021):
 - **The arena's own copy of each list.** The arena keeps a JSON copy of the legal actions before the
   agent decides, so an agent that changes its observation cannot change how its answer or a refusal
   is judged. `packages/arena/test/plain-data.test.ts` checks, in four formats, that each
-  observation is plain data with exactly the six fields, and that an agent that wrecks its
-  observation leaves the record unchanged.
+  observation is plain data with exactly the six fields. Its test that an agent which wrecks its
+  observation leaves the record unchanged is one game (game 0) in `gen9randombattle`.
+  `packages/arena/test/refusals.test.ts` has an agent that strips the flags and empties its list and
+  still gets the ordinary re-ask.
 - **An exact answer check.** An answer counts only if it has exactly the fields of a listed action.
   Anything else, or a throw, compromises the game and nothing is submitted.
 - **The stream check.** A side whose already-handed lines have changed or gone gets no observation;
