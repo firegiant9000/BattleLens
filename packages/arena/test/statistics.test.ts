@@ -259,13 +259,9 @@ describe('pairStatistics', () => {
         return sum / scores.length;
       }).sort((x, y) => x - y);
     };
-    // the first seed from 1 up where indexes 250 / 9750 would give both a different low and high
-    let seed = 1;
-    let means = sortedMeans(seed);
-    while (means[250] === means[249] || means[9750] === means[9749]) {
-      seed += 1;
-      means = sortedMeans(seed);
-    }
+    // seed chosen because both neighbours differ (indexes 250 / 9750 would change low and high)
+    const seed = 693;
+    const means = sortedMeans(seed);
     const s = pairStatistics(records, { agent: 'a', bootstrapSeed: seed });
     expect(s.interval!.low).toBe(means[249]);
     expect(s.interval!.high).toBe(means[9749]);
