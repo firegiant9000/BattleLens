@@ -137,9 +137,10 @@ replaced adapter functions: no test drives a real position to them through the a
 Sight that misses in a turn where nothing else moved rewrites an earlier `|move|` line).
 
 Wave 5 added `replayGame` (decision 0022). It takes a record and no agent, so no player view is
-involved: a record is ground truth about one finished game, and replay re-submits its events to the
-simulator. It reads only the record's format, seed, teams, events, log hash and result. It is a
-check on a record, not a way for an agent to see anything.
+involved: a record is ground truth about one game (a compromised record stops early), and replay
+re-submits its events to the simulator. It reads only the record's format, seed, teams, events,
+log hash, result and `compromised`. It is a check on a record, not a way for an agent to see
+anything.
 
 ## 5. How the tracker is checked against truth
 

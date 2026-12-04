@@ -22,7 +22,8 @@ left the choice to the builder, what the samples measured, and what is still ope
    `choiceToAction` round-trips it.
 3. **Replay stops at the first event that ends differently** and reports that one problem. A choice
    text that `choiceToAction` rejects is also one problem, and replay stops. Errors from `create`,
-   `statusOf` and `logOf` propagate: the replay could not run, which is not a difference.
+   `statusOf` and `logOf` propagate: the replay could not run, which is not a difference. So does
+   the error of `getFormat` (point 11).
 4. **After the events,** `logHash`, `ended`, `winner` and `turns` are compared and every difference
    is reported. The expected result is built as `playGame` builds it: for a compromised record it is
    `{ ended: false, winner: null, turns }`.
@@ -47,6 +48,15 @@ left the choice to the builder, what the samples measured, and what is still ope
    plan). This is tested in `packages/arena/test/replay.test.ts`.
 10. **Stacked branches.** `stage1/replay` is stacked on `stage1/failures`, as in waves 1 to 4
     (pull requests 11 to 16 are open).
+11. **The format is checked first.** `replayGame` calls `getFormat(record.format)` before `create`,
+    as `playGame` does. An unregistered format throws and the error propagates like those of
+    `create`, because `create` only checks that the simulator knows the format.
+12. **An outcome that is none of the three.** A recorded outcome other than exactly `accepted`,
+    `refused` or `failed` is one problem, and replay stops. Records read from disk are untrusted.
+13. **The record's `compromised` must agree with whether the battle ended.** A record that is not
+    compromised, whose replayed battle has not ended, is a problem; so is a compromised record whose
+    replayed battle has ended. `playGame` writes neither. These are reported with the other
+    after-the-events differences of point 4.
 
 ## What was measured
 
@@ -96,15 +106,15 @@ one test counts the gimmicks, and one hand-built game uses Ultra Burst.
   twice-equal-and-replay cases took 5.1 to 7.6 s, and the gimmick test 10.6 to 13.4 s over two
   runs. The timeouts are 25,000 ms and 40,000 ms, about three times the slowest case. The gimmick
   test plays its sample again rather than reusing the records of the first test.
-- **Measured with `npm run repro` on Windows at `793d2d8`:** `repro: OK, 4 steps passed`, 45 test
-  files and 885 tests (43 and 859 at the end of wave 4), 88 preserved files, 95 files in the
+- **Measured with `npm run repro` on Windows at `c1ef15d`:** `repro: OK, 4 steps passed`, 45 test
+  files and 891 tests (43 and 859 at the end of wave 4), 88 preserved files, 95 files in the
   boundary check (92 before).
 - **Nightly schedule** (open since decision 0017 point 4). `nightly.yml` has been on `main` since
   the merge `ed63e17` (05:41 UTC on 2026-12-03), with cron `17 7 * * *`; the workflow is active and
-  `main` is the default branch. As of 2026-12-04 02:36 UTC, `gh run list --workflow nightly.yml --event schedule`
-  shows no run at all. The 07:17 UTC slot of 2026-12-03 passed with the file on `main` and produced
-  no run; the 2026-12-04 slot has not yet come. No cause is established. The pull request body
-  states the position when the branch is pushed.
+  `main` is the default branch. As of 2026-12-04 02:36 UTC,
+  `gh run list --workflow nightly.yml --event schedule` shows no run at all. The 07:17 UTC slot of 2026-12-03 passed with the file on `main` and
+  produced no run; the 2026-12-04 slot has not yet come. No cause is established. The pull request
+  body states the position when the branch is pushed.
 
 ## Points of earlier records that this record adds to or replaces
 
@@ -126,13 +136,14 @@ one test counts the gimmicks, and one hand-built game uses Ultra Burst.
   (`packages/arena/test/replay.test.ts`). Reported differences are tested for winner, log hash,
   turns, `ended`, a dropped last event, refused and accepted swapped both ways, a refusal's reason,
   a failed event's changed message and a non-choice text, and the structural checks have a case
-  each for `choice-refused` without a refused last event and for a failed event not in a
-  `simulator-error` record.
+  each for `choice-refused` without a refused last event, for a refused last event of the other
+  side, for a failed event not in a `simulator-error` record and for a failed event that is not the
+  last (reported by the structural check alone). Also tested: a non-compromised record whose
+  replayed battle has not ended, a compromised one whose battle has ended, an outcome that is none
+  of the three, and an unregistered format that throws.
 
 ## Known gaps
 
-- Rule (a)'s side-mismatch branch (a refused last event of the other side) has no test.
-- Rule (b)'s "not the last event" branch is not isolated by a test of its own.
 - A record compromised by a failed final read is not tested (point 6).
 - Ultra Burst is shown in one hand-built game only; no random sample used it.
 - Hashes are not yet confirmed on Linux.
