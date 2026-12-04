@@ -21,10 +21,13 @@ choice to the builder, what is held by code and what only by review, and what is
    stream)` follows the same stream rule as `playerObservation` through a shared helper
    (`newLinesOf`), takes `truthOf(battle)` and `legalActions(battle, side, 'omniscient')`, and
    returns a `jsonCopy` of the whole value.
-3. **The loop** (`game.ts`). `PlayGameOptions.agents` is a record of `Agent` per side. The record's
-   agent entry takes `kind` from the agent. `deciderOf` dispatches on `agent.kind`. The label is
-   computed as `oracle` when either side's agent has kind `oracle`, otherwise `player`, and is
-   never passed in.
+3. **The loop** (`game.ts`). `PlayGameOptions.agents` is a record of `Agent` per side. `playGame`
+   reads each agent's `kind` once, after the format lookup and before the battle is created; a
+   kind other than `player` or `oracle` (possible from an untyped caller) is a configuration error
+   thrown to the caller, with no record. That one reading decides what the agent is handed, its
+   record entry's `kind` and the label, so a `kind` that changes during the game cannot hand truth
+   to a game labelled `player`. The label is `oracle` when either side's agent has kind `oracle`,
+   otherwise `player`, and is never passed in.
 4. **Refusals of an oracle's choice.** The has-to-act check still lists with view `'player'`. An
    oracle's list carries no `possiblyIllegal` flags (only the `'player'` view sets them), so any
    refusal of an oracle's choice is compromised as `choice-refused` at once; the re-ask is for
@@ -124,8 +127,8 @@ choice to the builder, what is held by code and what only by review, and what is
   the truth slot (hand-built observations).
 - **Package lockfile:** `package-lock.json` gains 14 lines, only the `oracle-agents` workspace link
   and entry.
-- **Measured with `npm run repro` on Windows at `daff950`:** `repro: OK, 4 steps passed`, 48 test
-  files and 914 tests (smoke tier; 45 and 891 at the end of wave 5), 88 preserved files, 101 files
+- **Measured with `npm run repro` on Windows at `8d35e07`:** `repro: OK, 4 steps passed`, 48 test
+  files and 918 tests (smoke tier; 45 and 891 at the end of wave 5), 88 preserved files, 101 files
   in the boundary check (95 before).
 - **Nightly schedule** (open since decision 0017 point 4). `nightly.yml` has been on `main` since
   the merge `ed63e17` (05:41 UTC on 2026-12-03), with cron `17 7 * * *`. As of 2026-12-04 03:29 UTC,
