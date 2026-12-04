@@ -44,7 +44,8 @@ export function playGame(options: PlayGameOptions): GameRecord {
     for (const side of SIDE_IDS) {
       if (legalActions(battle, side, 'player').length === 0) continue;
       const observation = playerObservation(battle, format, side, streams[side], null);
-      listed[side] = observation.legalActions;
+      // The arena's own copy: the agent may change the observation it was handed.
+      listed[side] = jsonCopy(observation.legalActions);
       // The answer is copied the same way as the observation, before it is used.
       actions[side] = jsonCopy(deciders[side](observation));
     }
@@ -63,12 +64,12 @@ export function playGame(options: PlayGameOptions): GameRecord {
           const match = offered.find((candidate) => sameAction(candidate, refusedAction));
           if (match === undefined || match.possiblyIllegal !== true) {
             // S1-15 turns this into a `choice-refused` compromise.
-            throw new Error(`${side}'s choice "${error.choice}" was refused but was not listed with possiblyIllegal: ${error.reason}`);
+            throw new Error(`${side}'s choice "${error.choice}" was refused and the action was not flagged possiblyIllegal in the list given to its agent: ${error.reason}`);
           }
           events.push({ side, choice: error.choice, outcome: 'refused', reason: error.reason });
           if (legalActions(battle, side, 'player').some((candidate) => sameAction(candidate, refusedAction))) {
             // S1-14/S1-15 turn this into a `choice-refused` compromise.
-            throw new Error(`${side}'s choice "${error.choice}" was refused and is still listed, so the game is compromised (choice-refused): ${error.reason}`);
+            throw new Error(`${side}'s choice "${error.choice}" was refused and the refused action is still on the list read after the refusal (choice-refused):${error.reason}`);
           }
           // The refusal can put nothing in the side's stream, so `newLines` is empty.
           const { possiblyIllegal: _flag, ...plain } = match;
@@ -76,7 +77,7 @@ export function playGame(options: PlayGameOptions): GameRecord {
             action: plain,
             reason: error.reason,
           });
-          offered = observation.legalActions;
+          offered = jsonCopy(observation.legalActions);
           action = jsonCopy(deciders[side](observation));
           continue;
         }

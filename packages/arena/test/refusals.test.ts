@@ -61,9 +61,10 @@ describe('ordinary refusals', () => {
     expect(JSON.parse(again.request).active[0].trapped).toBe(true);
     expect(again.legalActions.some((a) => a.kind === 'switch')).toBe(false);
     expect(p2.observations.every((o) => o.refused === null)).toBe(true);
-    // p2 was asked once at the first decision point, not again for p1's refusal.
-    expect(p2.observations[0]!.newLines).not.toEqual([]);
-    expect(p2.observations[1]!.newLines).not.toEqual([]);
+    // p2 was asked exactly once per submission it made (the team preview answer is not counted by `scripted`),
+    // so p1's refusal did not make it be asked again.
+    const p2Accepted = record.events.filter((e) => e.side === 'p2' && e.outcome === 'accepted').length;
+    expect(p2.observations).toHaveLength(p2Accepted - 1);
   });
 
   it('Imprison: the disabled move is refused once and the game goes on', { timeout: 20_000 }, () => {
@@ -101,11 +102,29 @@ describe('ordinary refusals', () => {
     ]);
   });
 
-  it('a refused action still listed after the refusal is not played on', () => {
-    // An agent that keeps choosing a flagged switch is refused; the trapped list drops it, so it is asked again
-    // with an unflagged list. Here the refusal is for an unflagged, unlisted choice: that must throw.
+  it('a refusal of an action that is not flagged possiblyIllegal in the list throws', () => {
+    // The agent re-picks the switch the refusal took off the list; that one was never flagged, so it throws.
+    // (The "still on the list after the refusal" branch is tested in S1-15 by mocking legalActions.)
     const p1 = scripted(() => ({ kind: 'switch', slot: 2 }));
     const p2 = scripted((o) => o.legalActions[0]!);
-    expect(() => play(team(SEISMIC_BLISSEY, PIKACHU), team(DUGTRIO_TRAP), p1, p2)).toThrow(/flagged|possiblyIllegal|listed/);
+    expect(() => play(team(SEISMIC_BLISSEY, PIKACHU), team(DUGTRIO_TRAP), p1, p2)).toThrow(
+      /not flagged possiblyIllegal/,
+    );
+  });
+
+  it('an agent that strips the flags and empties its observation list still gets the ordinary re-ask', { timeout: 20_000 }, () => {
+    const p1 = scripted((o, calls) => {
+      if (calls !== 0) return o.legalActions[0]!;
+      const pick: LegalAction = { kind: 'switch', slot: 2 };
+      for (const a of o.legalActions as LegalAction[]) delete (a as { possiblyIllegal?: true }).possiblyIllegal;
+      (o.legalActions as LegalAction[]).length = 0;
+      return pick;
+    });
+    const p2 = scripted((o) => o.legalActions[0]!);
+    const record = play(team(SEISMIC_BLISSEY, PIKACHU), team(DUGTRIO_TRAP), p1, p2);
+    expect(record.compromised).toBeNull();
+    expect(record.result.ended).toBe(true);
+    expect(record.events.filter((e) => e.outcome === 'refused')).toHaveLength(1);
+    expect(p1.observations.filter((o) => o.refused !== null)).toHaveLength(1);
   });
 });
