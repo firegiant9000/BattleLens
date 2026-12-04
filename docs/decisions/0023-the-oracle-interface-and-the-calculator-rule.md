@@ -71,10 +71,10 @@ choice to the builder, what is held by code and what only by review, and what is
      calculator throws an `AdapterError` with reason `unsupported-species` and message
      `the calculator does not know the species "Aegislash"`.
    - The record has label `oracle`; `compromised` is `{ reason: 'calculator-error', side: 'p1',
-     detail: 'unsupported-species' }` with that message; `result` is `{ ended: false, winner: null }`;
-     p1's only event is `default`. `replayGame` returns `[]` for the record and for its JSON round
-     trip. `calculator-error` stops before any submission, so replay has no last-event rule for it
-     (decision 0022 point 5).
+     detail: 'unsupported-species' }` with that message; `result` is
+     `{ ended: false, winner: null }`; p1's only event is `default`. `replayGame` returns `[]`
+     for the record and for its JSON round trip. `calculator-error` stops before any submission,
+     so replay has no last-event rule for it (decision 0022 point 5).
    - The pinning test is `packages/oracle-agents/test/calculator-error.test.ts`; it fixes both
      packed teams.
 9. **Why the calculator refuses Aegislash.** `pokemon-showdown` 0.11.11 names the Shield forme plain
@@ -90,23 +90,27 @@ choice to the builder, what is held by code and what only by review, and what is
     `gen9randombattle` only (`sim-adapter` `dex.ts:70`). So the scan read the simulator's `Dex`
     directly. The other candidates the plan named (a transformed Pokémon, HP above the maximum)
     were not needed.
-11. **No fix in this wave.** Whether `calc-adapter` should map `Aegislash` to `Aegislash-Shield` is a
-    Stage 0 question, and spec 6.2 limits Stage 0 changes. The test relies on the refusal. If the
-    mapping is ever added, the test of S1-22 needs another position.
+11. **No fix in this wave.** Whether `calc-adapter` should map `Aegislash` to `Aegislash-Shield`
+    is a Stage 0 question, and spec 6.2 limits Stage 0 changes. The test relies on the refusal.
+    If the mapping is ever added, the test of S1-22 needs another position.
 
 ## What is enforced by code and what by review
 
 - **By code.** The boundary row `'oracle-agents': ['core', 'sim-adapter', 'calc-adapter', 'arena']`
   in `scripts/check-boundaries.mjs`. `check-boundaries.test.ts` lists `oracle-agents` among the
   packages that may not import `testkit`, and has a test that it may not import `tracker`,
-  `formats` or `agents`. The label cannot be passed in; it follows the agents' kinds.
+  `formats` or `agents`; the check reads `src/` only, and tests may import any package. The label
+  cannot be passed in; it follows the agents' kinds.
 - **By review.** `oracle-agents` imports `arena` with `import type` only (spec 6.1). The boundary
-  check allows a value import from `arena`, so this rule is held by review.
+  check allows a value import from `arena`, so this rule is held by review. So is "only the arena
+  builds an `OracleObservation`": `oracleObservation` is exported from the `arena` index, and
+  nothing stops another package from calling it.
 - **`jsonCopy` in `oracleObservation` is not mutation-detectable.** Removing it fails no test:
   `truthOf`, `legalActions` and `newLines` already return fresh plain data. It stays because spec
-  6.4 says the oracle's observation is copied like a player observation. The test in `oracle.test.ts`
-  pins the visible contract: an oracle that empties its observation's truth teams, `legalActions`
-  and `newLines` produces a record strictly equal to a non-mutating oracle's.
+  6.4 says the oracle's observation is copied like a player observation. The test in
+  `oracle.test.ts` pins the visible contract: an oracle that empties its observation's truth
+  teams, `legalActions` and `newLines` produces a record strictly equal to a non-mutating
+  oracle's.
 - **The Aegislash mapping.** The refusal in point 8 is real behaviour of Stage 0 code, not a stub.
 
 ## What was measured
@@ -141,6 +145,8 @@ choice to the builder, what is held by code and what only by review, and what is
 - Decision 0021 point 1 (the re-ask of a flagged refusal) applies to player agents only; an
   oracle's refusal is `choice-refused` at once (point 4 above). Its `calculator-error` reason
   (point 4 there) now has a real game that reaches it (point 8 above).
+- Decision 0021 point 4 (`stream-rewritten`) says `playerObservation` throws
+  `StreamRewrittenError`. `oracleObservation` throws it too, through the shared stream rule.
 - Decisions 0021 and 0022 each end their known gaps with "The `'oracle'` label is still not
   written." That is no longer true: `playGame` writes it, and the tests of this wave show it.
 - The Nightly schedule item of decision 0017 point 4, 0021 and 0022 stays open; the status above

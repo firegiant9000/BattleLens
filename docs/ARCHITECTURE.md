@@ -4,7 +4,8 @@ BattleLens is meant to become an analysis engine for Pokémon Showdown singles b
 this document describes, built only a tested foundation: six packages, their tests, a throughput
 benchmark, a reproduction runner and a research sandbox. No analysis feature exists. Nothing here
 estimates a hidden team or recommends anything, and nothing chooses a move apart from the random and
-scripted drivers that tests and the benchmark need.
+scripted drivers that tests and the benchmark need and, since Stage 1, the arena's agents (`random`,
+`movesFirst` and the oracle `oracle-max-damage`; sections 1 and 6).
 
 Section 6 describes what Stage 1 is planned to add. Part of the arena is built. Wave 1 of Stage 1
 changed Stage 0 packages as `docs/STAGE1_SPEC.md` section 6.2 says (Ultra Burst and the format

@@ -50,14 +50,16 @@ comment of `truthOf` says it is "for tests and benchmarks, never for analysis co
 
 Since wave 6 (decision 0023) ground truth may also go to an **oracle agent**, through
 `OracleObservation` (`packages/arena/src/oracle.ts`). Its `truth` field is `truthOf(battle)` and its
-`legalActions` use the `'omniscient'` view. Only the arena builds it, and only for a side whose
-agent has `kind: 'oracle'`; a game with an oracle on either side is labelled `oracle`, and the label
+`legalActions` use the `'omniscient'` view. The arena builds it, and only for a side whose
+agent has `kind: 'oracle'` (that nothing else calls `oracleObservation`, which the `arena` index
+exports, is held by review); a game with an oracle on either side is labelled `oracle`, and the label
 is computed by `playGame`, never passed in. A player agent still gets `PlayerObservation` and no
 truth.
 
 This is why `packages/tracker` is isolated. It receives a player-view stream and nothing else, and
-outside `testkit` no package's source may import `sim-adapter`. A package's own tests may import any
-package (section 6).
+in `packages/*/src` only `testkit`, `arena` and `oracle-agents` import `sim-adapter`, and only
+`testkit` and `oracle-agents` import `calc-adapter`. A package's own tests may import any package
+(section 6).
 
 ## 3. What the tracker receives
 
@@ -176,7 +178,7 @@ exists only to test that a wrong feed is caught.
 | Rule | Enforced by | How |
 | --- | --- | --- |
 | `pokemon-showdown` only in `sim-adapter`, `@smogon/calc` only in `calc-adapter`, `@pkmn/*` only in `tracker` | the boundary check | `scripts/check-boundaries.mjs`, rule `THIRD-PARTY` |
-| `tracker` does not import `sim-adapter`; only `testkit` imports the adapters | the boundary check | table of allowed `@battlelens/*` imports, rule `PACKAGE-IMPORT`; its `src/` only. Tests may import any package |
+| `tracker` does not import `sim-adapter`; `testkit` and `oracle-agents` import the adapters, and `arena` imports `sim-adapter` | the boundary check | table of allowed `@battlelens/*` imports, rule `PACKAGE-IMPORT`; its `src/` only. Tests may import any package |
 | `agents` imports `core` only; `arena` imports `core`, `formats` and `sim-adapter` | the boundary check | the same table, rows added in wave 3 (decision 0020); `src/` only |
 | A new package cannot skip the table | the boundary check | rule `UNKNOWN-PACKAGE` |
 | `packages/` opens no network connection | the boundary check, partly | rule `NETWORK`: network modules, `fetch`, `WebSocket`, `XMLHttpRequest`, `EventSource`. Not through a dependency or an alias |
@@ -185,7 +187,8 @@ exists only to test that a wrong feed is caught.
 | `tracker` receives a player-view stream only | test design and review | `feed` takes any strings and has no side parameter; the driver feeds `playerLogOf` only. See the row on `logOf` below |
 | The tracker never sees the truth it is compared with | test design | `trackerMismatches` is a pure function over two values, and the tracker's API cannot take a truth |
 | Ground truth only in `testkit`, tests and `bench` | the boundary check for `packages/` | no package `src/` other than `testkit`, `arena` and `oracle-agents` may import `sim-adapter`. `bench/` and `scripts/` are not restricted by the table. Since wave 6 the arena also hands truth to an oracle agent (section 2) |
-| `oracle-agents` imports `core`, `sim-adapter`, `calc-adapter` and `arena` | the boundary check | the same table, row added in wave 6 (decision 0023); `src/` only. Its tests may not import `testkit`, `tracker`, `formats` or `agents` |
+| `oracle-agents` imports `core`, `sim-adapter`, `calc-adapter` and `arena` | the boundary check | the same table, row added in wave 6 (decision 0023); `src/` only: its `src/` may not import `testkit`, `tracker`, `formats` or `agents`. Its tests may import any package |
+| Only the arena builds an `OracleObservation` | review | `oracleObservation` is exported from the `arena` index, so any package may import it; the check does not see which function is called |
 | `oracle-agents` imports `arena` for types only | review | the check allows value imports from `arena`, so `import type` is a convention (spec 6.1). Today `src/` has `import type` only |
 | An oracle agent's changes to its observation change nothing in the record | tests | the observation is a `jsonCopy` and the arena judges the answer on its own copy. No test fails if the `jsonCopy` in `oracleObservation` is removed, since the parts already return fresh plain data; the test pins the visible contract (decision 0023) |
 | An agent is handed only its own side's player view, and cannot change how its answer is judged | tests | `playerObservation` reads `playerLogOf`, `requestOf` and the `'player'` list; the arena judges an answer against its own JSON copy and an exact field check (decision 0021). Tests: `observe`, `plain-data`, `compromised`, `refusals`. An agent that reads the battle by another route is caught by review only (the row on `agents` below) |
