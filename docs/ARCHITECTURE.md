@@ -12,7 +12,8 @@ changed Stage 0 packages as `docs/STAGE1_SPEC.md` section 6.2 says (Ultra Burst 
 `LegalAction` and `mulberry32` into `core`, with the player-view types (decision 0019). Wave 3 added
 two packages, `agents` and `arena` (decision 0020; section 6), and wave 4 added refusals and
 compromised games to the arena (decision 0021). Wave 5 added `replayGame` and determinism tests in
-four formats (decision 0022). This document notes those changes where they apply.
+four formats (decision 0022). Wave 6 added the oracle interface to `arena` and a third Stage 1
+package, `oracle-agents` (decision 0023). This document notes those changes where they apply.
 
 ## 1. What exists in Stage 0
 
@@ -20,7 +21,7 @@ four formats (decision 0022). This document notes those changes where they apply
 
 | Folder | What it holds |
 | --- | --- |
-| `packages/` | The eight workspace packages: six from Stage 0, `agents` and `arena` from Stage 1 (npm workspaces, source only; decision 0003). |
+| `packages/` | The nine workspace packages: six from Stage 0, `agents`, `arena` and `oracle-agents` from Stage 1 (npm workspaces, source only; decision 0003). |
 | `fixtures/` | `teams/` (four handwritten fixture teams) and `golden/` (recorded expected values). |
 | `bench/` | The throughput benchmark (`bench/suites/throughput/`) and its tests (`bench/test/`). Each run writes one new dated folder, under `bench/results/` unless another results folder is named on the command line. |
 | `scripts/` | Node programs: `repro.mjs`, `repro-historical.mjs` with `historical-normalize.mjs`, `check-boundaries.mjs`, `verify-preserved.mjs`, `write-format-support.mjs`. Tests of the first four are in `scripts/test/`. |
@@ -158,9 +159,25 @@ caller's seed, teams, provenance or agent info is not JSON data and the record c
 - Record types: `GameRecord`, `GameEvent`, `GameLabel`, `Compromise`, `CompromiseReason`,
   `Provenance`, `RecordAgent`, `RecordTeam`, `TeamSource`.
 - The player observation: `playerObservation`, `jsonCopy`, `StreamRewrittenError`, type `SideStream`.
+- The oracle interface (wave 6, decision 0023; `oracle.ts`, `observe.ts`): `oracleObservation` and
+  the types `OracleObservation`, `OracleAgent` and `Agent` (`PlayerAgent | OracleAgent`).
+  `OracleObservation` has `format`, `side`, `request`, `legalActions` (view `'omniscient'`),
+  `newLines` and `truth` (a `BattleTruth`), and no `refused` field. An `OracleAgent` has
+  `kind: 'oracle'`, `info` and `start(game)`, which returns a function from an observation to an
+  action. `PlayGameOptions.agents` takes an `Agent` per side, and `playGame` labels the record
+  `oracle` when either side's agent is one.
 - The loop: `playGame` and type `PlayGameOptions`.
 
 Third-party imports: none. It imports `core`, `formats` and `sim-adapter`.
+
+### `packages/oracle-agents`
+
+Stage 1 oracle agents (decision 0023). It exports `oracleMaxDamage` (`oracle-max-damage`), an
+`OracleAgent` for Generation 9 that plays the plain damaging move with the highest mean calculator
+roll. It imports `core`, `sim-adapter`, `calc-adapter` and `arena`; from `arena` it takes types
+only, which the boundary check does not enforce (`docs/INFORMATION_BOUNDARIES.md`, section 6).
+
+Third-party imports: none.
 
 ## 2. Import rules
 
@@ -192,9 +209,11 @@ packages it may import are:
 | `testkit` | `core`, `sim-adapter`, `calc-adapter`, `tracker` |
 | `agents` | `core` |
 | `arena` | `core`, `formats`, `sim-adapter` |
+| `oracle-agents` | `core`, `sim-adapter`, `calc-adapter`, `arena` |
 
-The last two rows were added in Stage 1 (decision 0020); the boundary check covered 88 files at the
-end of wave 3 (74 before), 92 at the end of wave 4 and 95 at the end of wave 5. A package's own
+The last three rows were added in Stage 1 (decisions 0020 and 0023); the boundary check covered 88
+files at the end of wave 3 (74 before), 92 at the end of wave 4, 95 at the end of wave 5 and 101 at
+the end of wave 6. A package's own
 tests may import any of them.
 A package folder that has no row in the table is a finding (`UNKNOWN-PACKAGE`), so a new package
 needs a row in the same change. The table keeps ground truth out of `tracker` and keeps `testkit` out of everything else.
@@ -316,7 +335,9 @@ format, seed and teams, submits every event again, and returns the list of diffe
 list means the record replays). It compares each event's outcome (accepted, refused with the same
 reason, or failed with the same message) and stops at the first that differs, then compares the log
 hash, `ended`, winner and turns, and checks the last-event rules of spec 6.9 for `choice-refused`
-and `failed`. It needs no agent and does not import `agents`. Stage 0
+and `failed`. It needs no agent and does not import `agents`. Wave 6 (decision 0023) added the
+oracle interface to the arena and `packages/oracle-agents` with `oracle-max-damage`; a game with an
+oracle agent on either side is labelled `oracle`. Stage 0
 had no arena, reconstruction, particles, beliefs, search, payoff tables, reports, CLI, neural
 network, browser extension, server or network client, and still none of those except the arena
 parts above exists. The requirements below were recorded before Stage 1 so that it starts from

@@ -48,6 +48,13 @@ The functions that expose it are `truthOf`, `logOf` and `snapshot` (a snapshot s
 battle, both teams included); `legalActions` with `view: 'omniscient'` reads real state too. The doc
 comment of `truthOf` says it is "for tests and benchmarks, never for analysis code".
 
+Since wave 6 (decision 0023) ground truth may also go to an **oracle agent**, through
+`OracleObservation` (`packages/arena/src/oracle.ts`). Its `truth` field is `truthOf(battle)` and its
+`legalActions` use the `'omniscient'` view. Only the arena builds it, and only for a side whose
+agent has `kind: 'oracle'`; a game with an oracle on either side is labelled `oracle`, and the label
+is computed by `playGame`, never passed in. A player agent still gets `PlayerObservation` and no
+truth.
+
 This is why `packages/tracker` is isolated. It receives a player-view stream and nothing else, and
 outside `testkit` no package's source may import `sim-adapter`. A package's own tests may import any
 package (section 6).
@@ -177,7 +184,10 @@ exists only to test that a wrong feed is caught.
 | Snapshots cross as strings | the adapter's interface and types; a cast is left to review | `snapshot` returns a string, `restore` throws a `TypeError` for anything else, `SimBattle` is opaque in its type. At run time the handle is the simulator's object, and `testkit` and `bench/` hold one, so a cast there would reach `fromJSON` |
 | `tracker` receives a player-view stream only | test design and review | `feed` takes any strings and has no side parameter; the driver feeds `playerLogOf` only. See the row on `logOf` below |
 | The tracker never sees the truth it is compared with | test design | `trackerMismatches` is a pure function over two values, and the tracker's API cannot take a truth |
-| Ground truth only in `testkit`, tests and `bench` | the boundary check for `packages/` | no package `src/` other than `testkit` and `arena` may import `sim-adapter`. `bench/` and `scripts/` are not restricted by the table |
+| Ground truth only in `testkit`, tests and `bench` | the boundary check for `packages/` | no package `src/` other than `testkit`, `arena` and `oracle-agents` may import `sim-adapter`. `bench/` and `scripts/` are not restricted by the table. Since wave 6 the arena also hands truth to an oracle agent (section 2) |
+| `oracle-agents` imports `core`, `sim-adapter`, `calc-adapter` and `arena` | the boundary check | the same table, row added in wave 6 (decision 0023); `src/` only. Its tests may not import `testkit`, `tracker`, `formats` or `agents` |
+| `oracle-agents` imports `arena` for types only | review | the check allows value imports from `arena`, so `import type` is a convention (spec 6.1). Today `src/` has `import type` only |
+| An oracle agent's changes to its observation change nothing in the record | tests | the observation is a `jsonCopy` and the arena judges the answer on its own copy. No test fails if the `jsonCopy` in `oracleObservation` is removed, since the parts already return fresh plain data; the test pins the visible contract (decision 0023) |
 | An agent is handed only its own side's player view, and cannot change how its answer is judged | tests | `playerObservation` reads `playerLogOf`, `requestOf` and the `'player'` list; the arena judges an answer against its own JSON copy and an exact field check (decision 0021). Tests: `observe`, `plain-data`, `compromised`, `refusals`. An agent that reads the battle by another route is caught by review only (the row on `agents` below) |
 | `view: 'player'` reads only the request | the function's own code | not checked by a program for callers; the caller still holds the battle |
 | Nobody feeds the tracker `logOf` (the omniscient log) instead of `playerLogOf` | review | `testkit` may import both, and no check separates them. Untested: what the tracker does with an omniscient log |
