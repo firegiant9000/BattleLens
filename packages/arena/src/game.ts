@@ -38,7 +38,27 @@ class CompromiseSignal extends Error {
 }
 
 function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  if (error instanceof Error) return error.message;
+  try {
+    return String(error);
+  } catch {
+    // A thrown value with no string form (a null-prototype object, a throwing toString) still compromises.
+    return 'the agent threw a value that has no string form';
+  }
+}
+
+/** True when `answer` has exactly the fields of `entry` (and `possiblyIllegal` only as true) with equal values. */
+function isExactly(entry: LegalAction, answer: object): boolean {
+  const { possiblyIllegal: _flag, ...want } = entry;
+  const { possiblyIllegal: given, ...got } = answer as Record<string, unknown>;
+  if (given !== undefined && given !== true) return false;
+  const wantKeys = Object.keys(want);
+  const gotRecord = got as Record<string, unknown>;
+  const wantRecord = want as Record<string, unknown>;
+  return (
+    Object.keys(gotRecord).length === wantKeys.length &&
+    wantKeys.every((key) => key in gotRecord && gotRecord[key] === wantRecord[key])
+  );
 }
 
 /** The JSON text of an answer, or null when it has none (undefined, a function, a cycle, ...). */
@@ -72,7 +92,7 @@ function answerOf(
   }
   const text = jsonTextOf(answer);
   const copy: unknown = text === null ? undefined : JSON.parse(text);
-  if (typeof copy === 'object' && copy !== null && offered.some((entry) => sameAction(entry, copy as Action))) {
+  if (typeof copy === 'object' && copy !== null && offered.some((entry) => isExactly(entry, copy))) {
     return copy as Action;
   }
   throw new CompromiseSignal({
@@ -85,8 +105,10 @@ function answerOf(
 
 /**
  * Plays one game to its end. At each decision point every side that has legal actions is asked first,
- * then p1 and p2 are submitted in that order. Errors from the format lookup, the battle creation, an
- * agent's `start` and (in this task) `choose` or an agent propagate to the caller.
+ * then p1 and p2 are submitted in that order. An agent that throws or answers with anything but a listed
+ * action, and a refusal that is not the ordinary kind, compromise the game: it stops with a record that
+ * names the reason. Errors from the format lookup, the battle creation, an agent's `start` and any other
+ * simulator error still propagate to the caller until S1-15 handles them.
  */
 export function playGame(options: PlayGameOptions): GameRecord {
   const { format, seed, teams, agents, agentSeeds } = options;

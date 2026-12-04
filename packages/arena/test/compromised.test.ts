@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AdapterError } from '@battlelens/core';
-import type { PlayerAgent, SideId } from '@battlelens/core';
+import type { LegalAction, PlayerAgent, PlayerObservation, SideId } from '@battlelens/core';
 import { random } from '@battlelens/agents';
 import { playGame } from '../src/index.js';
 import { FOUR_FORMATS, gameOptions } from './helpers.js';
@@ -38,6 +38,79 @@ const CASES: readonly (readonly [string, () => unknown, string, string | null])[
     'calculator-exception',
   ],
 ];
+
+/** Behaves as random; at its `nth` decision answers with `third(observation)`. Counts the calls of each side. */
+function faulty(
+  side: SideId,
+  nth: number,
+  third: (obs: PlayerObservation) => unknown,
+  calls: Record<SideId, number>,
+): Record<SideId, PlayerAgent> {
+  const wrap = (who: SideId): PlayerAgent => ({
+    kind: 'player',
+    info: random.info,
+    start(game) {
+      const decide = random.start(game);
+      return (obs) => {
+        calls[who] += 1;
+        if (who === side && calls[who] === nth) return third(obs) as never;
+        return decide(obs);
+      };
+    },
+  });
+  return { p1: wrap('p1'), p2: wrap('p2') };
+}
+
+const RANDOM = FOUR_FORMATS[0]!;
+
+describe('strict answers on a real game', () => {
+  const withKind = (obs: PlayerObservation, kind: string): LegalAction => {
+    const found = obs.legalActions.find((a) => a.kind === kind);
+    if (found === undefined) throw new Error(`no listed ${kind}`);
+    return found;
+  };
+  const strictCases: readonly (readonly [string, (obs: PlayerObservation) => object])[] = [
+    [
+      'a listed switch carrying a modifier',
+      (obs) => ({ ...withKind(obs, 'switch'), possiblyIllegal: undefined, modifier: 'mega' }),
+    ],
+    ['a listed move with an extra field', (obs) => ({ ...withKind(obs, 'move'), note: 'x' })],
+  ];
+  it.each(strictCases)('%s is unlisted', (_name, build) => {
+    const calls = { p1: 0, p2: 0 };
+    let answered = '';
+    const agents = faulty('p1', 3, (obs) => {
+      const answer = build(obs);
+      answered = JSON.stringify(answer);
+      return answer;
+    }, calls);
+    const record = playGame(gameOptions(RANDOM, 0, agents));
+    expect(record.compromised).toMatchObject({ reason: 'agent-unlisted-action', side: 'p1', detail: answered });
+    expect(record.events).toHaveLength(2 + calls.p2);
+  });
+});
+
+describe('other faults', () => {
+  it('an agent that throws a value with no string form is an agent-error', () => {
+    const calls = { p1: 0, p2: 0 };
+    const agents = faulty('p1', 3, () => {
+      throw Object.create(null);
+    }, calls);
+    const record = playGame(gameOptions(RANDOM, 0, agents));
+    expect(record.compromised).toMatchObject({ reason: 'agent-error', side: 'p1', detail: null });
+  });
+
+  it('a p2 fault keeps p1\'s earlier events and submits nothing at the fault\'s decision point', () => {
+    const calls = { p1: 0, p2: 0 };
+    const record = playGame(gameOptions(RANDOM, 0, faulty('p2', 3, () => 'move 1', calls)));
+    expect(record.compromised).toMatchObject({ reason: 'agent-unlisted-action', side: 'p2', detail: '"move 1"' });
+    expect(calls.p2).toBe(3);
+    // Two earlier decision points, both sides submitted; p1 was asked a third time but not submitted.
+    expect(calls.p1).toBe(3);
+    expect(record.events).toHaveLength(4);
+    expect(record.events.filter((e) => e.side === 'p1')).toHaveLength(2);
+  });
+});
 
 describe('games compromised by an agent', () => {
   for (const format of FOUR_FORMATS) {
