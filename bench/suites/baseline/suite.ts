@@ -131,15 +131,18 @@ export function runBaseline(options: RunBaselineOptions): { folders: Partial<Rec
   }
 
   const folders: Partial<Record<GameLabel, string>> = {};
+  let attempted = '';
   try {
     for (const label of wanted) {
       const { records, summary } = byLabel[label];
+      attempted = join(resultsRoot, label, resultFolderName(at, SUITE));
       folders[label] = writeLabelFolder(resultsRoot, label, at, manifest, records, summary);
     }
   } catch (error) {
     const written = Object.values(folders);
     throw new Error(
       `could not write the results after playing; folders written: ${written.length === 0 ? 'none' : written.join(', ')}; ` +
+        `failed at ${attempted} (it may exist, partly written); ` +
         `${(error as Error).message}\n${lines.join('\n')}`,
       { cause: error },
     );
