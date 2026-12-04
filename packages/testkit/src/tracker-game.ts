@@ -1,8 +1,9 @@
+import { mulberry32 } from '@battlelens/core';
 import type { FormatId, SideId } from '@battlelens/core';
 import { create, playerLogOf, statusOf, step, truthOf } from '@battlelens/sim-adapter';
 import type { BattleTruth, PokemonTruth } from '@battlelens/sim-adapter';
 import { createTracker, feed, viewOf } from '@battlelens/tracker';
-import { mulberry32, seed4 } from './random.js';
+import { seed4 } from './random.js';
 import { randomActions } from './playout.js';
 import { HAZARD_IDS, TRACKER_CHECKS, hasIllusionUser, trackerMismatches } from './tracker-check.js';
 import type { TrackerCheck, TrackerMismatch } from './tracker-check.js';

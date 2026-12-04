@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
-import { IllegalChoiceError, SimulatorError, toFormatId, toSeed } from '@battlelens/core';
+import { IllegalChoiceError, SimulatorError, actionToChoice, toFormatId, toSeed } from '@battlelens/core';
 import type { Action, View } from '@battlelens/core';
 import {
   create,
@@ -188,12 +188,23 @@ describe('legalActions', () => {
     ]);
   });
 
-  it('reports a gimmick it cannot express as an action instead of leaving it out', () => {
+  it('lists Ultra Burst, and the simulator takes it once', () => {
     const necrozma = set('Necrozma-Dusk-Mane @ Ultranecrozium Z', ['Ability: Prism Armor'], ['Photon Geyser']);
     const battle = started(team(necrozma), team(BLISSEY));
-    expect(() => legalActions(battle, 'p1', 'omniscient')).toThrow(SimulatorError);
-    expect(() => legalActions(battle, 'p1', 'omniscient')).toThrow(/canUltraBurst/);
-    expect(legalActions(battle, 'p2', 'omniscient').length).toBeGreaterThan(0);
+    expect(legalActions(battle, 'p1', 'omniscient').map(actionToChoice)).toContain('move 1 ultra');
+    step(battle, { p1: { kind: 'move', slot: 1, modifier: 'ultra' }, p2: MOVE_1 });
+    expect(logOf(battle).some((line) => line.startsWith('|-burst|'))).toBe(true);
+    expect(legalActions(battle, 'p1', 'omniscient').map(actionToChoice)).not.toContain('move 1 ultra');
+  });
+
+  it('refuses an Ultra Burst from a Pokémon that cannot do it', () => {
+    const battle = started(team(PIKACHU), team(BLISSEY));
+    expect(() => step(battle, { p1: { kind: 'move', slot: 1, modifier: 'ultra' }, p2: MOVE_1 })).toThrow(IllegalChoiceError);
+  });
+
+  it('still reports Dynamax as a gimmick it cannot express', () => {
+    const battle = create({ format: toFormatId('gen8randombattle'), seed: toSeed([1, 2, 3, 4]), teams: { p1: team(PIKACHU), p2: team(BLISSEY) } });
+    expect(() => legalActions(battle, 'p1', 'omniscient')).toThrow(/canDynamax/);
   });
 
   it('rejects a view it does not know', () => {
@@ -331,7 +342,7 @@ describe('step when the simulator would accept a choice and drop its modifier', 
     return battle;
   }
 
-  it.each(['terastallize', 'mega'] as const)('refuses "move 1 %s" for a forced move and does not run the turn', (modifier) => {
+  it.each(['terastallize', 'mega', 'ultra'] as const)('refuses "move 1 %s" for a forced move and does not run the turn', (modifier) => {
     const battle = lockedIntoOutrage();
     let thrown: unknown;
     try {

@@ -1,4 +1,5 @@
-export { mulberry32, randomTeam, seed4 } from './random.js';
+export { mulberry32 } from '@battlelens/core';
+export { randomTeam, seed4 } from './random.js';
 export { currentTier, tierSize } from './tier.js';
 export type { Tier } from './tier.js';
 export { FIXTURE_TEAM_IDS, fixtureTeam, loadFixtureTeams } from './fixtures.js';

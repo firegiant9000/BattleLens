@@ -95,6 +95,7 @@ has not changed.
 | Command | What it does | Notes |
 | --- | --- | --- |
 | `npm run bench:throughput` | Measures snapshot and restore time, one-turn evaluations per second, random playouts per second, and one against two worker processes. Writes `bench/results/<UTC timestamp>-throughput/` with `manifest.json`, `raw.json` and `output.txt` | Refuses to write into a folder that exists. Never part of a test. The numbers describe one machine at one commit and prove nothing about correctness (decision 0010). No result folder is committed |
+| `npm run bench:baseline -- [--pairs <n>] [--results-dir <dir>] [--stamp <UTC stamp>]` | Plays three matches of paired games in `gen9randombattle` (`moves-first` vs `random`, `oracle-max-damage` vs `moves-first`, `oracle-max-damage` vs `random`), 200 pairs each by default. Writes `bench/results/player/<stamp>-baseline/` and `bench/results/oracle/<stamp>-baseline/`, each with `manifest.json`, `games.jsonl` and `summary.json`, and prints one line per match | Refuses to write into a folder that exists, before it plays anything. Exit 0 means it ran (compromised games are counted, not failures), 1 means it could not run, 2 means bad arguments. Never part of a test at the default size. The oracle rows use ground truth and are not a player-view result. No result folder is committed (decision 0025) |
 | `npm run docs:formats` | Writes `docs/FORMAT_SUPPORT.md` from the format registry | Run it after changing `packages/formats/src/registry.ts`; a test fails when the file and the registry differ. Never edit the file by hand |
 
 ### Python: the research replication (Linux only)
@@ -129,32 +130,38 @@ been run on Windows: Windows is unsupported and untested for it.
   `research/ml/requirements.txt`, a check that `pip freeze` equals that file, `pytest research/ml`,
   the script that prints the values, and a check that the working tree is unchanged afterwards.
 
-`.github/workflows/nightly.yml` runs `npm run test:slow` on both systems. GitHub starts a schedule
-only from the default branch, so the nightly schedule begins once the workflow file is on `main`.
-Until then it runs when it is started by hand on a branch, and on a push that changes the workflow
-file itself.
+`.github/workflows/nightly.yml` runs `npm run repro:full` on both systems: the full tier
+(`npm run test:slow`) with the type-check, the preserved-file check and the boundary check, as one
+command (decision 0017). GitHub starts a schedule only from the default branch. The workflow file
+has been on `main` since `ed63e17`, and the schedule is set for 07:17 UTC each day. The first
+scheduled run is Nightly run 47284038423 on 2026-12-04, at `ed63e17` on `main`: green on both
+systems. GitHub reports it as created at 06:47:12 UTC, 30 minutes before the slot; no cause is
+claimed (decision 0024). It tests `main`, not a `stage1/*` branch. The workflow also runs when it
+is started by hand on a branch, and on a push that changes the workflow file itself.
 
 No step is allowed to fail: there is no `continue-on-error`.
 
 ## Where each command has been verified
 
 The table gives the state at commit `1152b5c`, the commit that added the historical re-run. A later
-commit that changes only documents does not change it.
+commit that changes only documents does not change it. The rows for `npm run test:slow` and
+`npm run repro:full` are newer and name their own commits (decision 0017).
 
 | Command | Windows | Linux |
 | --- | --- | --- |
 | `npm ci` and the unchanged lockfile | Verified in CI | Verified in CI |
 | `npm run typecheck` | Verified in CI | Verified in CI |
 | `npm test` | Verified in CI | Verified in CI |
-| `npm run test:slow` | Verified in CI at `e649525` (Nightly workflow, started by hand on the branch) | Verified in CI at `e649525` (Nightly workflow, started by hand on the branch) |
+| `npm run test:slow` | Verified in CI at `ed63e17` on `main` (Nightly workflow, started by the merge) | Verified in CI at `ed63e17` on `main` (Nightly workflow, started by the merge) |
 | `npm run verify:preserved` | Verified in CI | Verified in CI |
 | `npm run check:boundaries` | Verified in CI | Verified in CI |
 | `npm run repro` | Verified in CI | Verified in CI |
 | `npm run repro:selftest` | Verified in CI | Verified in CI |
-| `npm run repro:full` | Not verified as one command. Its steps are verified separately, the full tier by the Nightly workflow | Not verified as one command. Its steps are verified separately, the full tier by the Nightly workflow |
+| `npm run repro:full` | Verified in CI at `69fb9fd` (Nightly workflow, started by the push that changed the workflow file). Also run as one command on the development machine, on the code of `ed63e17` | Verified in CI at `69fb9fd` (Nightly workflow, started by the push that changed the workflow file) |
 | `npm run repro:historical` and its unit tests | Verified in CI: all five scripts match (54, 98, 10, 11 and 33 lines compared) | Verified in CI: all five scripts match (the same line counts) |
 | `npm run verify:preserved` after the historical re-run | Verified in CI: 88 files unchanged | Verified in CI: 88 files unchanged |
 | `npm run bench:throughput` | Not run in CI. Its code is tested at small sizes by `npm test` | Not run in CI. Its code is tested at small sizes by `npm test` |
+| `npm run bench:baseline` | Not run in CI. Its code is tested at a very small size by `npm test`. Run once at the default size on the development machine (decision 0025) | Not run in CI. Its code is tested at a very small size by `npm test` |
 | `npm run docs:formats` | Run on the development machine only | Untested. A test in `npm test` compares its output function with the committed file on both systems |
 | Python replication | Unsupported and untested | Verified in CI |
 
@@ -163,10 +170,68 @@ The CI runs behind this table:
 - CI run 47042244530 at commit `1152b5c`: both Node jobs (30 test files, 743 tests, `repro: OK, 4
   steps passed`, the historical re-run and the second preserved-file check) and the Python job
   (`4 passed`).
-- Nightly run 47032146991 at commit `e649525`, both systems: the full tier. The commits between
-  `e649525` and `1152b5c` change the format registry with its tests, give three tests a longer time
-  limit and add the tests of the historical re-run. A Nightly run at a later commit is named in the
+- Nightly run 47044485611 at commit `ed63e17`, the merge that put Stage 0 on `main`, both systems:
+  the full tier as `npm run test:slow` (30 test files, 743 tests). CI run 47044485549 at the same
+  commit is green in all three jobs. Between `1152b5c` and `ed63e17` only documents changed.
+- `npm run repro:full` as one command on the development machine (Windows 11, Node 22), 2026-12-03,
+  on the code of `ed63e17` with the Stage 1 specification and plan in the tree as untracked files:
+  exit code 0, `repro: OK, 4 steps passed`; 30 test files and 743 tests at the full tier, 88
+  preserved files matching, 69 files passing the boundary check. Decision 0017 records it.
+- Nightly run 47053732759 at commit `69fb9fd`, the commit that made the Nightly workflow run
+  `npm run repro:full`, both systems: `repro: OK, 4 steps passed`, with 30 test files and 743 tests
+  at the full tier, 88 preserved files matching and 69 files passing the boundary check. The commit
+  that added this entry changes documents only. A Nightly run at a later commit is named in the
   pull request that carries it, since a document cannot name a run of its own commit.
+- Stage 1 wave 1 (branch `stage1/gen7-ultra`, decision 0018): measured with `npm run repro` on the
+  development machine (Windows) at `92508f0`: `repro: OK, 4 steps passed`, 30 test files and 751
+  tests (743 before the wave), 88 preserved files matching, 69 files passing the boundary check. At
+  `05d5503`, CI run 47207050718 passed on Windows and Linux and the Nightly run 47207050177 passed
+  the full tier on both systems. Later commits on the branch change the registry, its test, the
+  generated table and documents; the pull request names their runs.
+- Stage 1 wave 2 (branch `stage1/choose`, decision 0019): measured with `npm run repro` on the
+  development machine (Windows) at `ebec9fb`: `repro: OK, 4 steps passed`, 33 test files and 762
+  tests (30 and 752 at the start of the wave), 88 preserved files matching, 74 files passing the
+  boundary check (69 before). No CI or Nightly run exists yet for this branch; the pull request
+  names them once it is pushed.
+- Stage 1 wave 3 (branch `stage1/agents-loop`, decision 0020): measured with `npm run repro` on the
+  development machine (Windows) at `779c701`: `repro: OK, 4 steps passed`, 39 test files and 794
+  tests (33 and 762 at the start of the wave), 88 preserved files matching, 88 files passing the
+  boundary check (74 before). No pinned count in an existing test changed. No CI or Nightly run
+  exists yet for this branch; the pull request names them once it is pushed.
+- Stage 1 wave 4 (branch `stage1/failures`, decision 0021): measured with `npm run repro` on the
+  development machine (Windows) at `0dd563f`, the last code commit (the commit that added this
+  entry changes documents only): `repro: OK, 4 steps passed`, 43 test files and 859 tests (39 and
+  794 at the start of the wave), 88 preserved files matching, 92 files passing the boundary check
+  (88 before). No CI or Nightly run exists yet for this branch; the pull request names them once
+  it is pushed.
+- Stage 1 wave 5 (branch `stage1/replay`, decision 0022): measured with `npm run repro` on the
+  development machine (Windows) at `c1ef15d`, the last code commit (the commit that added this
+  entry changes documents only): `repro: OK, 4 steps passed`, 45 test files and 891 tests (43 and
+  859 at the start of the wave), 88 preserved files matching, 95 files passing the boundary check
+  (92 before). The four pinned log hashes in `determinism.test.ts` were produced on Windows; a
+  Linux run has not confirmed them yet. No CI or Nightly run exists yet for this branch; the pull
+  request names them once it is pushed.
+- Stage 1 wave 6 (branch `stage1/oracle`, decision 0023): measured with `npm run repro` on the
+  development machine (Windows) at `8d35e07`, the last code commit (the commit that added this
+  entry changes documents only): `repro: OK, 4 steps passed`, 48 test files and 918 tests (45 and
+  891 at the start of the wave), 88 preserved files matching, 101 files passing the boundary check
+  (95 before). No CI or Nightly run exists yet for this commit; the pull request names them once it
+  is pushed.
+- Stage 1 wave 7 (branch `stage1/pairs`, decision 0024): measured with `npm run repro` on the
+  development machine (Windows) at `804338b`, the last code commit (the commit that added this
+  entry changes documents only): `repro: OK, 4 steps passed`, 50 test files and 953 tests (48 and
+  918 at the start of the wave), 88 preserved files matching, 105 files passing the boundary check
+  (101 before). No CI or Nightly run exists yet for this branch; the pull request names them once
+  it is pushed.
+- Stage 1 wave 8 (branch `stage1/baseline`, decision 0025): measured with `npm run repro` on the
+  development machine (Windows) at `19b48f6`, the last code commit (the commits after it change
+  documents only): `repro: OK, 4 steps passed`, 51 test files and 961 tests (50 and
+  953 at the start of the wave), 88 preserved files matching, 108 files passing the boundary check
+  (105 before). The new test file is `bench/test/baseline.test.ts` (7 tests); the other new test is
+  the Imprison replay test in `packages/arena/test/replay.test.ts`. No CI or Nightly run is named
+  here, since a document cannot name a run of its own commit; the pull request names them.
+  `npm run bench:baseline` was run once at the default size on a clean tree at `f6af151`; decision
+  0025 has its lines. Its results are not committed.
 
 The three verifications the specification asks for on both systems are in that CI run: `npm ci`
 from the committed lockfile leaves `package-lock.json` unchanged; `npm run repro` and

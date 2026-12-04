@@ -1,15 +1,8 @@
 import type { Side } from 'pokemon-showdown';
 import { SimulatorError, VIEWS } from '@battlelens/core';
-import type { Action, SideId, View } from '@battlelens/core';
+import type { Action, LegalAction, SideId, View } from '@battlelens/core';
 import { unwrap } from './handle.js';
 import type { SimBattle } from './handle.js';
-
-/**
- * An action the side may choose. `possiblyIllegal` appears only with `view: 'player'`: on switches
- * when the request says `maybeTrapped`, and on moves (Z-Moves excepted) when it says `maybeDisabled`.
- * The player cannot know whether the simulator will accept them.
- */
-export type LegalAction = Action & { readonly possiblyIllegal?: true };
 
 /** A request that asks for a choice: team preview, a move, or a forced switch. */
 type SimRequest = Exclude<NonNullable<Side['activeRequest']>, { wait: true }>;
@@ -33,7 +26,7 @@ function benchSwitches(team: readonly TeamEntry[], fainted: boolean): Action[] {
 
 /**
  * Lists what `side` may choose at this decision point, from its pending request: moves in slot order
- * (each followed by its Mega and Tera variants), then Z-Moves, then switches. Empty when the side is
+ * (each followed by its Mega, Ultra Burst and Tera variants), then Z-Moves, then switches. Empty when the side is
  * waiting or the battle has ended.
  *
  * With `view: 'omniscient'` a `maybeTrapped` or `maybeDisabled` request is resolved from the Pokémon's
@@ -56,7 +49,7 @@ export function legalActions(battle: SimBattle, side: SideId, view: View): Legal
 
   const active = request.active[0];
   if (!active) throw new SimulatorError(`${side} has a move request without an active Pokémon`);
-  for (const gimmick of ['canMegaEvoX', 'canMegaEvoY', 'canUltraBurst', 'canDynamax'] as const) {
+  for (const gimmick of ['canMegaEvoX', 'canMegaEvoY', 'canDynamax'] as const) {
     if (active[gimmick]) {
       throw new SimulatorError(`${side}'s request offers ${gimmick}, which an Action cannot express yet`);
     }
@@ -83,6 +76,7 @@ export function legalActions(battle: SimBattle, side: SideId, view: View): Legal
       const slot = index + 1;
       actions.push({ kind: 'move', slot, ...unsure });
       if (active.canMegaEvo) actions.push({ kind: 'move', slot, modifier: 'mega', ...unsure });
+      if (active.canUltraBurst) actions.push({ kind: 'move', slot, modifier: 'ultra', ...unsure });
       if (active.canTerastallize) actions.push({ kind: 'move', slot, modifier: 'terastallize', ...unsure });
     });
     // A Z-Move is not subject to a disabled base move, so it is listed from the request as it stands.

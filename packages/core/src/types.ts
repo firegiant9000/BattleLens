@@ -43,8 +43,8 @@ export function toSeed(values: readonly number[]): Seed {
   return [a, b, c, d];
 }
 
-/** What a move can be combined with in the formats Stage 0 covers. */
-export type MoveModifier = 'mega' | 'zmove' | 'terastallize';
+/** What a move can be combined with: Mega Evolution, a Z-Move, Ultra Burst (Generation 7, added in Stage 1) or Terastallization. */
+export type MoveModifier = 'mega' | 'zmove' | 'ultra' | 'terastallize';
 
 /**
  * One side's decision. Slots are numbered from 1, as in the simulator's choice syntax. `default` asks
@@ -54,6 +54,13 @@ export type Action =
   | { readonly kind: 'move'; readonly slot: number; readonly modifier?: MoveModifier }
   | { readonly kind: 'switch'; readonly slot: number }
   | { readonly kind: 'default' };
+
+/**
+ * An action the side may choose. `possiblyIllegal` appears only with `view: 'player'`: on switches
+ * when the request says `maybeTrapped`, and on moves (Z-Moves excepted) when it says `maybeDisabled`.
+ * The player cannot know whether the simulator will accept them.
+ */
+export type LegalAction = Action & { readonly possiblyIllegal?: true };
 
 /** Writes an action in the simulator's choice syntax, for example `move 2 mega` or `switch 3`. */
 export function actionToChoice(action: Action): string {

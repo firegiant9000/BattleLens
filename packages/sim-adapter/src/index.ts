@@ -1,8 +1,8 @@
 export type { SimBattle } from './handle.js';
-export { create, logOf, playerLogOf, reseed, restore, snapshot, statusOf, step } from './battle.js';
+export { choose, create, logOf, playerLogOf, reseed, restore, snapshot, statusOf, step } from './battle.js';
 export type { BattleStatus, CreateOptions, StepActions } from './battle.js';
 export { legalActions } from './actions.js';
-export type { LegalAction } from './actions.js';
+export type { LegalAction } from '@battlelens/core';
 export { requestOf, truthOf } from './truth.js';
 export type {
   BattleTruth,

@@ -21,6 +21,7 @@
     "repro:selftest": "vitest run scripts/test/repro.test.ts",
     "repro:historical": "node scripts/repro-historical.mjs",
     "bench:throughput": "node --import tsx bench/suites/throughput/run.ts",
+    "bench:baseline": "node --import tsx bench/suites/baseline/run.ts",
     "docs:formats": "node --import tsx scripts/write-format-support.mjs"
   },
   "devDependencies": {
