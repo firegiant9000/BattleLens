@@ -6,7 +6,7 @@ import type { OracleAgent, OracleObservation } from '@battlelens/arena';
 
 type MoveAction = Extract<LegalAction, { kind: 'move' }>;
 
-const mean =(values: readonly number[]): number => values.reduce((sum, v) => sum + v, 0) / values.length;
+const mean = (values: readonly number[]): number => values.reduce((sum, v) => sum + v, 0) / values.length;
 
 /**
  * Tie and rounding rule: the score of a move is the exact mean of its damage rolls (a multi-hit move: the
@@ -16,10 +16,23 @@ function score(rolls: DamageRolls): number {
   return rolls.kind === 'single' ? mean(rolls.rolls) : rolls.hits.reduce((sum, hit) => sum + mean(hit), 0);
 }
 
-/** A copy of the action without `possiblyIllegal`, which an action sent to the simulator does not carry. */
+/** The action as the simulator takes it: kind and slot, with the modifier only when there is one. */
 function plain(action: LegalAction): Action {
-  const { possiblyIllegal: _flag, ...rest } = action as Record<string, unknown>;
-  return rest as unknown as Action;
+  if (action.kind === 'default') return { kind: 'default' };
+  if (action.kind === 'switch') return { kind: 'switch', slot: action.slot };
+  return action.modifier === undefined ? { kind: 'move', slot: action.slot } : { kind: 'move', slot: action.slot, modifier: action.modifier };
+}
+
+/**
+ * The id of the move in a slot. A slot indexes the request's `active[0].moves`, not the truth's move list:
+ * on a locked request (Outrage, a recharge turn, Struggle) the request lists one move at slot 1 while the
+ * truth's first move is the Pokemon's first real move.
+ */
+function requestMoveId(observation: OracleObservation, slot: number): string {
+  const request = JSON.parse(observation.request) as { active?: { moves?: { id?: unknown }[] }[] };
+  const id = request.active?.[0]?.moves?.[slot - 1]?.id;
+  if (typeof id !== 'string') throw new Error(`oracle-max-damage (${observation.side}): the request lists no move in slot ${slot}`);
+  return id;
 }
 
 function choose(observation: OracleObservation): Action {
@@ -30,6 +43,9 @@ function choose(observation: OracleObservation): Action {
   const firstMove = moves[0];
   if (firstMove === undefined) return plain(first);
 
+  // One plain move listed (a locked or recharge request, or a single move): the choice cannot depend on a query.
+  if (moves.length === 1) return plain(firstMove);
+
   const other: SideId = side === 'p1' ? 'p2' : 'p1';
   const attacker = truth.sides[side].active;
   const defender = truth.sides[other].active;
@@ -38,8 +54,7 @@ function choose(observation: OracleObservation): Action {
   let best: MoveAction | undefined;
   let bestScore = -Infinity;
   for (const action of moves) {
-    const id = attacker.moves[action.slot - 1]?.id;
-    if (id === undefined) throw new Error(`oracle-max-damage: the truth has no move in slot ${action.slot}`);
+    const id = requestMoveId(observation, action.slot);
     const info = moveInfo(format, id);
     if (info.category === 'Status') continue;
     const rolls = damageRolls({
