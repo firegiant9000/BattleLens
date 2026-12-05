@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { movesFirst, random } from '@battlelens/agents';
 import { toFormatId } from '@battlelens/core';
+import type { PlayerAgent } from '@battlelens/core';
 import { generateTeam } from '@battlelens/sim-adapter';
 import { seed4, tierSize } from '@battlelens/testkit';
-import { agentSeed, playMatch, replayGame } from '../src/index.js';
+import { MatchError, agentSeed, playMatch, replayGame } from '../src/index.js';
 import type { MatchPair } from '../src/index.js';
 import { PROVENANCE } from './helpers.js';
 
@@ -79,6 +80,33 @@ describe('playMatch', () => {
   it('plays nothing for no pairs', () => {
     const agents = [movesFirst, random] as const;
     expect(playMatch({ format: RANDOM, agents, pairs: [], provenance: PROVENANCE })).toEqual([]);
+  });
+
+  it('an error from a game throws a MatchError that names the pair and game and holds the records already played', { timeout: 25_000 }, () => {
+    let starts = 0;
+    const failure = new Error('start failed');
+    const flaky: PlayerAgent = {
+      kind: 'player',
+      info: { ...random.info, id: 'flaky' },
+      start(game) {
+        starts += 1;
+        if (starts === 2) throw failure;
+        return random.start(game);
+      },
+    };
+    let caught: unknown;
+    try {
+      playMatch({ format: RANDOM, agents: [flaky, movesFirst], pairs: pairs(2), provenance: PROVENANCE });
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(MatchError);
+    const error = caught as MatchError;
+    expect(error.message).toBe('playMatch: pair 0 game 1: start failed');
+    expect(error.cause).toBe(failure);
+    expect([error.pair, error.game]).toEqual([0, 1]);
+    expect(error.records).toHaveLength(1);
+    expect(error.records[0]!.pair).toEqual({ index: 0, game: 0 });
   });
 
   it('refuses two agents with the same id', () => {
