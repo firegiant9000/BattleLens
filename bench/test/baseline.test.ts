@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
-import { random } from '@battlelens/agents';
+import { movesFirst, random } from '@battlelens/agents';
 import { oracleMaxDamage } from '@battlelens/oracle-agents';
 import { playMatch, provenanceOf, replayGame } from '@battlelens/arena';
 import type { GameRecord, OracleAgent, PairStatistics } from '@battlelens/arena';
@@ -18,6 +18,8 @@ import { FORMAT, MATCHES, runBaseline, writeLabelFolder } from '../suites/baseli
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const runPath = join(repoRoot, 'bench', 'suites', 'baseline', 'run.ts');
 const AT = new Date('2026-12-03T00:00:00Z');
+const SALT = '00112233445566778899aabbccddeeff';
+const OTHER_SALT = 'ffeeddccbbaa99887766554433221100';
 
 const scratch = mkdtempSync(join(tmpdir(), 'battlelens-baseline-'));
 afterAll(() => {
@@ -51,7 +53,7 @@ const faulty: PlayerAgent = {
 describe('baseline suite', () => {
   it('writes a player folder and an oracle folder, three files each', { timeout: 120_000 }, () => {
     const root = join(scratch, 'both');
-    const result = runBaseline({ repoRoot, resultsRoot: root, at: AT, pairs: 2, command: ['test'] });
+    const result = runBaseline({ repoRoot, resultsRoot: root, at: AT, pairs: 2, command: ['test'], salt: SALT });
     const player = result.folders.player as string;
     const oracle = result.folders.oracle as string;
     expect(player.replaceAll('\\', '/')).toMatch(/\/player\/20261203T000000Z-baseline$/);
@@ -75,9 +77,36 @@ describe('baseline suite', () => {
     expect(oracleSummary).toHaveLength(2);
     for (const s of [...playerSummary, ...oracleSummary]) expect(s.pairs.played).toBe(2);
     expect(result.lines).toHaveLength(MATCHES.length);
-    const manifest = JSON.parse(readFileSync(join(player, 'manifest.json'), 'utf8')) as { seeds: { battle: unknown[]; teams: unknown[] } };
+    const manifest = JSON.parse(readFileSync(join(player, 'manifest.json'), 'utf8')) as { seeds: { battle: unknown[]; teams: unknown[] }; salt: string };
     expect(manifest.seeds.battle).toHaveLength(2);
     expect(manifest.seeds.teams).toHaveLength(4);
+    expect(manifest.salt).toBe(SALT);
+    const oracleManifest = JSON.parse(readFileSync(join(oracle, 'manifest.json'), 'utf8')) as { salt: string };
+    expect(oracleManifest.salt).toBe(SALT);
+  });
+
+  it('draws a random salt when none is given, writes it to the manifest, and the same salt reproduces the records', { timeout: 120_000 }, () => {
+    const matches = [{ agents: [movesFirst, random] as const }];
+    const run = (name: string, salt?: string) => {
+      const result = runBaseline({
+        repoRoot,
+        resultsRoot: join(scratch, name),
+        at: AT,
+        pairs: 1,
+        command: ['test'],
+        matches,
+        ...(salt === undefined ? {} : { salt }),
+      });
+      const folder = result.folders.player as string;
+      const manifest = JSON.parse(readFileSync(join(folder, 'manifest.json'), 'utf8')) as { salt: string };
+      return { salt: manifest.salt, records: lines(join(folder, 'games.jsonl')) };
+    };
+    const drawn = run('salt-drawn');
+    expect(drawn.salt).toMatch(/^[0-9a-f]{32}$/);
+    const again = run('salt-again', drawn.salt);
+    expect(again.records).toEqual(drawn.records);
+    const other = run('salt-other', SALT === drawn.salt ? OTHER_SALT : SALT);
+    expect(other.records.map((r) => r.agents.p1.seed)).not.toEqual(drawn.records.map((r) => r.agents.p1.seed));
   });
 
   it('refuses to write into an existing folder and plays nothing', () => {
@@ -162,6 +191,7 @@ describe('baseline suite', () => {
         },
       ],
       provenance: provenanceOf(manifest),
+      salt: SALT,
     });
     expect(() => writeLabelFolder(root, 'player', AT, manifest, [oracleRecord as GameRecord], [])).toThrow(/label/);
     expect(existsSync(join(root, 'player'))).toBe(false);
@@ -176,6 +206,7 @@ describe('baseline suite', () => {
       pairs: 2,
       command: ['test'],
       matches: [{ agents: [faulty, random] }],
+      salt: SALT,
     });
     const summary = JSON.parse(readFileSync(join(result.folders.player as string, 'summary.json'), 'utf8')) as PairStatistics[];
     expect(summary[0]!.compromisedGames['agent-error']).toBeGreaterThan(0);
@@ -189,7 +220,15 @@ describe('baseline suite', () => {
   });
 
   it('run.ts exits 2 for a bad argument', { timeout: 120_000 }, () => {
-    for (const args of [['--pairs', 'x'], ['--pairs', '0'], ['--bogus']]) {
+    for (const args of [
+      ['--pairs', 'x'],
+      ['--pairs', '0'],
+      ['--bogus'],
+      ['--salt', 'abc'],
+      ['--salt', 'ABCDEF0123456789ABCDEF0123456789'],
+      ['--salt', '0123456789abcdef0123456789abcdeg'],
+      ['--salt'],
+    ]) {
       const out = spawnSync(process.execPath, ['--import', 'tsx', runPath, ...args], {
         cwd: repoRoot,
         shell: false,

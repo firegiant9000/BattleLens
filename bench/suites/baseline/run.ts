@@ -1,6 +1,6 @@
 // Baseline suite, command-line entry.
 //
-// Usage: node --import tsx bench/suites/baseline/run.ts [--pairs <n>] [--results-dir <dir>] [--stamp <YYYYMMDDTHHMMSSZ>]
+// Usage: node --import tsx bench/suites/baseline/run.ts [--pairs <n>] [--results-dir <dir>] [--stamp <YYYYMMDDTHHMMSSZ>] [--salt <32 hex>]
 //   (or: npm run bench:baseline -- [options])
 //
 // Plays three paired matches in gen9randombattle over the same pairs (default 200): movesFirst vs random,
@@ -10,6 +10,10 @@
 // INIT_CWD when it is set, else the current directory. npm sets INIT_CWD to the directory it was started
 // from, and any process started under npm inherits it, so plain node run from an npm script uses it too.
 // --stamp sets the UTC time used for the folder names instead of now.
+// --salt sets the 32 lowercase hex characters (128 bits) that key the agents' seeds. Without it a random salt
+// is drawn for the run. Either way it is written to manifest.json as "salt"; pass it again to reproduce a
+// run. Keep it away from agents: with the salt and a battle seed anyone can compute an agent's seed, but an
+// agent, which does not have it, cannot compute the battle or team seed from its own seed.
 // Exit codes: 0 the matches ran and the folders were written; 1 it could not run (refused before anything
 // is played: an existing result folder or a results root that cannot be created) or could not write after
 // play (the message names the folders written and holds the result lines); 2 bad arguments (nothing is
@@ -24,7 +28,7 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '.
 
 function usageError(text: string): never {
   process.stderr.write(
-    `baseline: ${text}\nusage: run.ts [--pairs <n>] [--results-dir <dir>] [--stamp <YYYYMMDDTHHMMSSZ>]\n`,
+    `baseline: ${text}\nusage: run.ts [--pairs <n>] [--results-dir <dir>] [--stamp <YYYYMMDDTHHMMSSZ>] [--salt <32 hex>]\n`,
   );
   process.exit(2);
 }
@@ -47,18 +51,25 @@ function parsePairs(text: string): number {
   return n;
 }
 
+function parseSalt(text: string): string {
+  if (!/^[0-9a-f]{32}$/.test(text)) usageError(`--salt must be 32 lowercase hex characters, got '${text}'`);
+  return text;
+}
+
 const args = process.argv.slice(2);
 let resultsRoot = join(repoRoot, 'bench', 'results');
 let at = new Date();
 let pairs = DEFAULT_PAIRS;
+let salt: string | undefined;
 for (let i = 0; i < args.length; i++) {
   const arg = args[i] as string;
-  if (arg === '--results-dir' || arg === '--stamp' || arg === '--pairs') {
+  if (arg === '--results-dir' || arg === '--stamp' || arg === '--pairs' || arg === '--salt') {
     const value = args[i + 1];
     if (value === undefined) usageError(`${arg} needs a value`);
     i++;
     if (arg === '--results-dir') resultsRoot = resolve(process.env['INIT_CWD'] ?? process.cwd(), value);
     else if (arg === '--stamp') at = parseStamp(value);
+    else if (arg === '--salt') salt = parseSalt(value);
     else pairs = parsePairs(value);
   } else {
     usageError(`unknown option '${arg}'`);
@@ -71,6 +82,7 @@ try {
     resultsRoot,
     at,
     pairs,
+    ...(salt === undefined ? {} : { salt }),
     command: ['node', '--import', 'tsx', 'bench/suites/baseline/run.ts', ...args],
   });
   for (const line of outcome.lines) process.stdout.write(`${line}\n`);

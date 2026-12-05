@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { FormatId, Seed, SideId } from '@battlelens/core';
 import { messageOf, playGame } from './game.js';
 import type { Agent } from './oracle.js';
@@ -13,6 +14,8 @@ export interface PlayMatchOptions {
   readonly agents: readonly [a: Agent, b: Agent];
   readonly pairs: readonly MatchPair[];
   readonly provenance: Provenance;
+  /** Exactly 32 lowercase hex characters (128 bits); keys the agents' seeds. Never given to an agent. */
+  readonly salt: string;
 }
 
 /**
@@ -34,12 +37,22 @@ export class MatchError extends Error {
   }
 }
 
-/** The seed of the agent on `side` in game `game` of a pair: a 32-bit unsigned integer. */
-export function agentSeed(seed: Seed, side: SideId, game: 0 | 1): number {
-  let h = 0;
-  for (const v of seed) h = (Math.imul(h, 31) + v) >>> 0;
-  return (Math.imul(h, 4) + (side === 'p2' ? 1 : 0) + 2 * game) >>> 0;
+/**
+ * The seed of the agent on `side` in game `game` of a pair: a 32-bit unsigned integer, the first 4 bytes
+ * (big-endian) of SHA-256 over `${salt}:${seed}:${side}:${game}`.
+ *
+ * Why a salted hash: an agent is handed its own seed, and the battle seeds of a suite are public and easy to
+ * enumerate. With an unsalted or invertible derivation the agent could match its seed against them and so
+ * compute the battle seed (the simulator's rolls) and the opponent's team seed. The salt is random per run,
+ * recorded in the run's manifest, and never handed to an agent (it is not in `GameStart`), so the agent's
+ * seed tells it nothing about the battle seed or the team seeds.
+ */
+export function agentSeed(salt: string, seed: Seed, side: SideId, game: 0 | 1): number {
+  const digest = createHash('sha256').update(`${salt}:${seed.join(',')}:${side}:${game}`, 'utf8').digest();
+  return digest.readUInt32BE(0);
 }
+
+const SALT = /^[0-9a-f]{32}$/;
 
 /**
  * Plays each pair twice, the agents swapped and the teams staying on their sides. Two records per
@@ -52,6 +65,17 @@ export function playMatch(options: PlayMatchOptions): GameRecord[] {
       `playMatch: both agents have the same id "${a.info.id}"; a pair cannot be scored`,
     );
   }
+  if (typeof options.salt !== 'string' || !SALT.test(options.salt)) {
+    throw new Error('playMatch: the salt must be exactly 32 lowercase hex characters');
+  }
+  const { salt } = options;
+  // The four agent seeds of a pair must differ (a collision is about 1 in 1e9); checked before anything is played.
+  options.pairs.forEach((pair, index) => {
+    const seeds = ([0, 1] as const).flatMap((game) => [agentSeed(salt, pair.seed, 'p1', game), agentSeed(salt, pair.seed, 'p2', game)]);
+    if (new Set(seeds).size !== 4) {
+      throw new Error(`playMatch: pair ${index}: the four agent seeds are not all different; use another salt`);
+    }
+  });
   const records: GameRecord[] = [];
   options.pairs.forEach((pair, index) => {
     for (const game of [0, 1] as const) {
@@ -63,8 +87,8 @@ export function playMatch(options: PlayMatchOptions): GameRecord[] {
             teams: pair.teams,
             agents: game === 0 ? { p1: a, p2: b } : { p1: b, p2: a },
             agentSeeds: {
-              p1: agentSeed(pair.seed, 'p1', game),
-              p2: agentSeed(pair.seed, 'p2', game),
+              p1: agentSeed(salt, pair.seed, 'p1', game),
+              p2: agentSeed(salt, pair.seed, 'p2', game),
             },
             provenance: options.provenance,
             pair: { index, game },
