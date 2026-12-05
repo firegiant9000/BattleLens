@@ -136,8 +136,8 @@ describe('PACKAGE-IMPORT', () => {
       expectFlag({ 'packages/oracle-agents/src/x.ts': `import { a } from '@battlelens/${name}';\n` }, 'PACKAGE-IMPORT', 'packages/oracle-agents/src/x.ts:1');
     }
   });
-  it('flags arena src importing calc-adapter, tracker, agents or testkit', () => {
-    for (const name of ['calc-adapter', 'tracker', 'agents', 'testkit']) {
+  it('flags arena src importing calc-adapter, tracker, agents, oracle-agents or testkit', () => {
+    for (const name of ['calc-adapter', 'tracker', 'agents', 'oracle-agents', 'testkit']) {
       expectFlag({ 'packages/arena/src/x.ts': `import { a } from '@battlelens/${name}';\n` }, 'PACKAGE-IMPORT', 'packages/arena/src/x.ts:1');
     }
   });
