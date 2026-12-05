@@ -114,7 +114,7 @@ export function pairStatistics(
   }
 
   const pairs: (readonly [GameRecord, GameRecord])[] = [];
-  for (const [index, list] of byPair) {
+  for (const [index, list] of [...byPair].sort(([x], [y]) => x - y)) {
     const game0 = list.find((r) => r.pair?.game === 0);
     const game1 = list.find((r) => r.pair?.game === 1);
     if (list.length !== 2 || game0 === undefined || game1 === undefined) {

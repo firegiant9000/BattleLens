@@ -134,18 +134,18 @@ describe('pairStatistics', () => {
     expect(swapped.compromisedBy).toEqual({ agent: 2, opponent: 2, arena: 1 });
   });
 
-  it('does not depend on the order of the records', () => {
-    const records = [...pair(0, 'W', 'W'), ...pair(1, 'L', 'T'), ...pair(2, 'T', 'T')];
-    expect(pairStatistics([...records].reverse(), options)).toEqual(
-      pairStatistics(records, options),
-    );
-  });
-
   const outcomes = ['W', 'T', 'L'] as const;
   // 45 pairs cycling through every combination of two game outcomes, with varied scores
   const varied = Array.from({ length: 45 }, (_, i) =>
     pair(i, outcomes[i % 3]!, outcomes[(Math.floor(i / 3) + (i % 5)) % 3]!),
   ).flat();
+
+  it('does not depend on the order of the records', () => {
+    const reversed = [...varied].reverse();
+    expect(pairStatistics(reversed, { agent: 'a', bootstrapSeed: 1 })).toEqual(
+      pairStatistics(varied, { agent: 'a', bootstrapSeed: 1 }),
+    );
+  });
 
   it('the same seed gives the same interval, and a different seed may not', () => {
     const first = pairStatistics(varied, { agent: 'a', bootstrapSeed: 7 });
