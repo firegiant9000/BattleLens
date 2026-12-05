@@ -155,6 +155,67 @@ describe('other faults', () => {
   });
 });
 
+describe('configuration errors before the battle is created', () => {
+  /** A random agent that counts its `start` calls and uses `info` as given. */
+  function probe(info: PlayerAgent['info'] | (() => PlayerAgent['info']), starts: { count: number }): PlayerAgent {
+    const agent: PlayerAgent = {
+      kind: 'player',
+      info: random.info,
+      start(game) {
+        starts.count += 1;
+        return random.start(game);
+      },
+    };
+    if (typeof info === 'function') Object.defineProperty(agent, 'info', { get: info });
+    else Object.defineProperty(agent, 'info', { value: info });
+    return agent;
+  }
+
+  it('a throwing info getter throws from playGame and start is never called', () => {
+    const starts = { count: 0 };
+    const bad = probe(() => {
+      throw new Error('no info');
+    }, starts);
+    expect(() => playGame(gameOptions(RANDOM, 0, { p1: bad, p2: random }))).toThrow(/p1 agent's info/);
+    expect(starts.count).toBe(0);
+  });
+
+  it.each([
+    ['a BigInt', { big: 1n }],
+    ['NaN', { n: NaN }],
+    ['an undefined value', { u: undefined }],
+  ])('settings holding %s throw before start', (_name, settings) => {
+    const starts = { count: 0 };
+    const bad = probe({ ...random.info, settings: settings as never }, starts);
+    expect(() => playGame(gameOptions(RANDOM, 0, { p1: random, p2: bad }))).toThrow(/p2 agent's info/);
+    expect(starts.count).toBe(0);
+  });
+
+  it.each([NaN, -1, 2 ** 32, 1.5])('an agent seed of %s throws before start', (agentSeed) => {
+    const starts = { count: 0 };
+    const options = gameOptions(RANDOM, 0, { p1: probe(random.info, starts), p2: random });
+    expect(() => playGame({ ...options, agentSeeds: { p1: agentSeed, p2: 1 } })).toThrow(/p1 agent seed/);
+    expect(starts.count).toBe(0);
+  });
+
+  it('an agent that changes its settings during the game is recorded with the starting settings', () => {
+    const settings: Record<string, unknown> = { level: 1 };
+    const agent: PlayerAgent = {
+      kind: 'player',
+      info: { ...random.info, settings: settings as never },
+      start(game) {
+        const decide = random.start(game);
+        return (obs) => {
+          settings.level = 2;
+          return decide(obs);
+        };
+      },
+    };
+    const record = playGame(gameOptions(RANDOM, 0, { p1: agent, p2: random }));
+    expect(record.agents.p1.settings).toEqual({ level: 1 });
+  });
+});
+
 describe('games compromised by an agent', () => {
   for (const format of FOUR_FORMATS) {
     it.each(CASES)(`${format}: third answer is %s`, (_name, third, reason, detail) => {
