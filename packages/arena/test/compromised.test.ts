@@ -100,6 +100,49 @@ describe('other faults', () => {
     expect(record.compromised).toMatchObject({ reason: 'agent-error', side: 'p1', detail: null });
   });
 
+  it('an AdapterError whose message getter throws is a calculator-error with the fallback message', () => {
+    const calls = { p1: 0, p2: 0 };
+    const agents = faulty('p1', 3, () => {
+      const error = new AdapterError('calculator-exception', 'x');
+      Object.defineProperty(error, 'message', {
+        get() {
+          throw 0;
+        },
+      });
+      throw error;
+    }, calls);
+    const record = playGame(gameOptions(RANDOM, 0, agents));
+    expect(record.compromised).toEqual({
+      reason: 'calculator-error',
+      side: 'p1',
+      message: 'a thrown value that has no message or string form',
+      detail: 'calculator-exception',
+    });
+  });
+
+  it.each([
+    ['an object', { evil: true }],
+    ['an unlisted string', 'made-up'],
+    ['a number', 7],
+  ])('an AdapterError whose reason is %s has detail null', (_name, reason) => {
+    const calls = { p1: 0, p2: 0 };
+    const agents = faulty('p1', 3, () => {
+      const error = new AdapterError('calculator-exception', 'no');
+      Object.defineProperty(error, 'reason', { value: reason });
+      throw error;
+    }, calls);
+    const record = playGame(gameOptions(RANDOM, 0, agents));
+    expect(record.compromised).toEqual({ reason: 'calculator-error', side: 'p1', message: 'no', detail: null });
+  });
+
+  it('the record\'s compromised field is a copy that serialises unchanged', () => {
+    const calls = { p1: 0, p2: 0 };
+    const record = playGame(gameOptions(RANDOM, 0, faulty('p1', 3, () => 'move 1', calls)));
+    const before = JSON.stringify(record);
+    expect(JSON.parse(before)).toEqual(record);
+    expect(record.compromised).not.toBeNull();
+  });
+
   it('a p2 fault keeps p1\'s earlier events and submits nothing at the fault\'s decision point', () => {
     const calls = { p1: 0, p2: 0 };
     const record = playGame(gameOptions(RANDOM, 0, faulty('p2', 3, () => 'move 1', calls)));

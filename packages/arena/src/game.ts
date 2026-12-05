@@ -1,6 +1,7 @@
 import { AdapterError, IllegalChoiceError, SIDE_IDS, actionToChoice } from '@battlelens/core';
 import type {
   Action,
+  AdapterErrorReason,
   FormatId,
   GameStart,
   LegalAction,
@@ -129,6 +130,23 @@ function jsonTextOf(answer: unknown): string | null {
   }
 }
 
+const ADAPTER_REASONS: ReadonlySet<string> = new Set<AdapterErrorReason>([
+  'unsupported-species',
+  'calculator-exception',
+  'protocol-exception',
+]);
+
+/** The error's `reason` when it is one of the AdapterError reasons; null for anything else or a throwing read. */
+function adapterReasonOf(error: unknown): string | null {
+  try {
+    const reason: unknown = (error as AdapterError).reason;
+    return typeof reason === 'string' && ADAPTER_REASONS.has(reason) ? reason : null;
+  } catch {
+    // A reason that cannot be read is recorded as no detail; the game is still compromised.
+    return null;
+  }
+}
+
 /**
  * Asks one agent and checks the answer against the arena's own copy of the list it was given. An agent that
  * throws, or answers with anything that is not a listed action, compromises the game (spec 6.6).
@@ -139,8 +157,12 @@ function answerOf(side: SideId, decide: () => Action, offered: readonly LegalAct
     answer = decide();
   } catch (error) {
     if (isInstance(error, AdapterError)) {
-      const { message, reason } = error as AdapterError;
-      throw new CompromiseSignal({ reason: 'calculator-error', side, message, detail: reason });
+      throw new CompromiseSignal({
+        reason: 'calculator-error',
+        side,
+        message: messageOf(error),
+        detail: adapterReasonOf(error),
+      });
     }
     throw new CompromiseSignal({ reason: 'agent-error', side, message: messageOf(error), detail: null });
   }
@@ -323,7 +345,7 @@ export function playGame(options: PlayGameOptions): GameRecord {
         ? { ended: status.ended, winner: status.winner, turns: status.turn }
         : { ended: false, winner: null, turns: status.turn },
     logHash: logHashOf(log),
-    compromised,
+    compromised: compromised === null ? null : jsonCopy(compromised),
     provenance: jsonCopy(options.provenance),
   };
 }
