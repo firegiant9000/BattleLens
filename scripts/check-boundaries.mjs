@@ -9,7 +9,8 @@
 // skipping node_modules. Rules:
 //   THIRD-PARTY      pokemon-showdown only in packages/sim-adapter, @smogon/calc only in packages/calc-adapter,
 //                    @pkmn/* only in packages/tracker (tests included, type-only imports included)
-//   PACKAGE-IMPORT   which @battlelens/* packages a package's src/ may import (table below)
+//   PACKAGE-IMPORT   which @battlelens/* packages a package's src/ may import (table below); a subpath
+//                    import ('#...', which the import table cannot see through) is never allowed outside test/
 //   UNKNOWN-PACKAGE  a package folder with source but no row in the table
 //   LEAVES-PACKAGE   a relative import in packages/<name>/ that resolves outside it
 //   PRESERVED        a relative import into research/ or experiments/
@@ -588,6 +589,9 @@ function checkFile(rel, source, problems) {
         const allowed = ALLOWED_PACKAGE_IMPORTS[pkg];
         add('PACKAGE-IMPORT', imp.line, `packages/${pkg}/ (outside test/) may not import '${spec}' (allowed: ${allowed.length ? allowed.join(', ') : 'none'})`);
       }
+    }
+    if (pkg !== null && !isTest && spec.startsWith('#')) {
+      add('PACKAGE-IMPORT', imp.line, `packages/${pkg}/ (outside test/) may not import '${spec}': subpath imports ('#...') are not allowed in package sources because the import table cannot see through them`);
     }
 
     // Backslashes are path separators on Windows, so a specifier written with them is still relative.
