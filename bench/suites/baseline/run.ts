@@ -7,7 +7,8 @@
 // oracleMaxDamage vs movesFirst, oracleMaxDamage vs random. Writes <results-dir>/player/<UTC stamp>-baseline/
 // and <results-dir>/oracle/<UTC stamp>-baseline/, each with manifest.json, games.jsonl and summary.json.
 // The results directory defaults to <repository>/bench/results; a relative --results-dir is resolved against
-// the directory npm was started from (npm sets INIT_CWD; under plain node, the current directory).
+// INIT_CWD when it is set, else the current directory. npm sets INIT_CWD to the directory it was started
+// from, and any process started under npm inherits it, so plain node run from an npm script uses it too.
 // --stamp sets the UTC time used for the folder names instead of now.
 // Exit codes: 0 the matches ran and the folders were written; 1 it could not run (refused before anything
 // is played: an existing result folder or a results root that cannot be created) or could not write after

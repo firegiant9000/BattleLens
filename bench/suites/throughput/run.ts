@@ -7,8 +7,9 @@
 // random playouts per second in this process; and, for gen9randombattle, playouts per second across 1 and
 // 2 worker processes.
 // Writes <results-dir>/<UTC stamp>-throughput/ with manifest.json, raw.json and output.txt. The results
-// directory defaults to <repository>/bench/results; a relative --results-dir is resolved against the
-// directory npm was started from (npm sets INIT_CWD; under plain node, the current directory).
+// directory defaults to <repository>/bench/results; a relative --results-dir is resolved against INIT_CWD
+// when it is set, else the current directory. npm sets INIT_CWD to the directory it was started from, and
+// any process started under npm inherits it, so plain node run from an npm script uses it too.
 // --stamp sets the UTC time used for the folder name
 // instead of now, to label a run or to test the refusal to reuse a folder.
 // Exit codes: 0 measured and written with no errors; 1 the result folder already exists (nothing is
