@@ -52,7 +52,10 @@ export function agentSeed(salt: string, seed: Seed, side: SideId, game: 0 | 1): 
   return digest.readUInt32BE(0);
 }
 
-const SALT = /^[0-9a-f]{32}$/;
+/** Whether `value` is a salt `playMatch` takes: exactly 32 lowercase hex characters (128 bits). */
+export function isSalt(value: unknown): value is string {
+  return typeof value === 'string' && /^[0-9a-f]{32}$/.test(value);
+}
 
 /**
  * Plays each pair twice, the agents swapped and the teams staying on their sides. Two records per
@@ -65,7 +68,7 @@ export function playMatch(options: PlayMatchOptions): GameRecord[] {
       `playMatch: both agents have the same id "${a.info.id}"; a pair cannot be scored`,
     );
   }
-  if (typeof options.salt !== 'string' || !SALT.test(options.salt)) {
+  if (!isSalt(options.salt)) {
     throw new Error('playMatch: the salt must be exactly 32 lowercase hex characters');
   }
   const { salt } = options;

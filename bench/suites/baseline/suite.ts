@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { movesFirst, random } from '@battlelens/agents';
-import { pairStatistics, playMatch, provenanceOf } from '@battlelens/arena';
+import { isSalt, pairStatistics, playMatch, provenanceOf } from '@battlelens/arena';
 import type { Agent, GameLabel, GameRecord, MatchPair, PairStatistics } from '@battlelens/arena';
 import { buildResultManifest, toFormatId } from '@battlelens/core';
 import type { FormatId, ResultManifest, Seed } from '@battlelens/core';
@@ -92,6 +92,8 @@ export function runBaseline(options: RunBaselineOptions): { folders: Partial<Rec
   const { repoRoot, resultsRoot, at, pairs, command } = options;
   const matches = options.matches ?? MATCHES;
   const salt = options.salt ?? randomBytes(16).toString('hex');
+  // Checked here as well as in playMatch, so a bad salt creates no folder.
+  if (!isSalt(salt)) throw new Error('runBaseline: the salt must be exactly 32 lowercase hex characters');
 
   const wanted = LABELS.filter((label) => matches.some((m) => labelOf(m) === label));
   for (const label of wanted) {

@@ -161,6 +161,16 @@ describe('baseline suite', () => {
     expect(started).toBe(0);
   });
 
+  it('refuses a bad salt before creating any folder', () => {
+    const root = join(scratch, 'bad-salt');
+    for (const salt of ['abc', 'ABCDEF0123456789ABCDEF0123456789']) {
+      expect(() => runBaseline({ repoRoot, resultsRoot: root, at: AT, pairs: 1, command: ['test'], salt })).toThrow(
+        /salt must be exactly 32 lowercase hex/,
+      );
+    }
+    expect(existsSync(root)).toBe(false);
+  });
+
   it('run.ts exits 1 and refuses before playing when the folder exists', { timeout: 120_000 }, () => {
     const root = join(scratch, 'cli-existing');
     mkdirSync(join(root, 'player', resultFolderName(AT, 'baseline')), { recursive: true });

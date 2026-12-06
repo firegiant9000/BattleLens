@@ -22,6 +22,8 @@
 // This is never part of `npm test`.
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { inspect } from 'node:util';
+import { isSalt } from '@battlelens/arena';
 import { DEFAULT_PAIRS, runBaseline } from './suite.js';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -52,7 +54,7 @@ function parsePairs(text: string): number {
 }
 
 function parseSalt(text: string): string {
-  if (!/^[0-9a-f]{32}$/.test(text)) usageError(`--salt must be 32 lowercase hex characters, got '${text}'`);
+  if (!isSalt(text)) usageError(`--salt must be 32 lowercase hex characters, got '${text}'`);
   return text;
 }
 
@@ -91,6 +93,7 @@ try {
 } catch (error) {
   const text = (error as Error).message;
   const plain = text.startsWith('refusing') || text.startsWith('could not write');
-  process.stderr.write(`baseline: ${plain ? text : (error as Error).stack ?? text}\n`);
+  // inspect prints the stack and any `cause`, so a MatchError still points into the agent's code.
+  process.stderr.write(`baseline: ${plain ? text : inspect(error)}\n`);
   process.exitCode = 1;
 }
