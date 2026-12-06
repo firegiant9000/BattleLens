@@ -422,7 +422,8 @@ describe('tracker', () => {
       );
       const side = p2(tracker);
       expect(side.team.map((member) => member.name)).toEqual(['Caterpie', 'Morpeko']);
-      expect(side.team[1]).toMatchObject({ fainted: true, hp: 0, firstSpecies: 'Morpeko' });
+      // The client clears the Tera type of a fainted Pokémon; the earlier entry's copy must not bring it back.
+      expect(side.team[1]).toMatchObject({ fainted: true, hp: 0, firstSpecies: 'Morpeko', teraType: null });
       expect(side.faintedCount).toBe(1);
       expect(side.active).toBeNull();
       expect(side.activeIndex).toBeNull();
@@ -502,6 +503,33 @@ describe('tracker', () => {
       expect(p2(tracker).team[1]!.ability).toBeNull();
       feed(tracker, ['|-ability|p2a: Scizor|Light Metal']);
       expect(p2(tracker).team[1]!.ability).toEqual({ id: 'lightmetal', original: true });
+    });
+
+    it('a transformer whose target ability was not shown has no known ability, and a shown one is not original', () => {
+      const tracker = started(
+        '|switch|p2a: Ditto|Ditto, L80|100/100',
+        '|-ability|p2a: Ditto|Imposter|boost',
+        '|-transform|p2a: Ditto|p1a: Blissey|[from] ability: Imposter',
+      );
+      expect(p2(tracker).active!.ability).toBeNull();
+      feed(tracker, ['|-ability|p1a: Blissey|Natural Cure']);
+      const known = started(
+        '|-ability|p1a: Blissey|Natural Cure',
+        '|switch|p2a: Ditto|Ditto, L80|100/100',
+        '|-transform|p2a: Ditto|p1a: Blissey|[from] ability: Imposter',
+      );
+      expect(p2(known).active!.ability).toEqual({ id: 'naturalcure', original: false });
+    });
+
+    it('a Pokemon with a copied ability that switches out has its own back', () => {
+      const tracker = started(
+        '|switch|p2a: Ditto|Ditto, L80|100/100',
+        '|-ability|p2a: Ditto|Imposter|boost',
+        '|-transform|p2a: Ditto|p1a: Blissey|[from] ability: Imposter',
+        '|switch|p2a: Caterpie|Caterpie, L1, M|100/100',
+        '|switch|p2a: Ditto|Ditto, L80|100/100',
+      );
+      expect(p2(tracker).active!.ability).toEqual({ id: 'imposter', original: true });
     });
 
     it('an ability taken by Mummy is not original', () => {

@@ -5,6 +5,7 @@ import type { Pokemon, Side } from '@pkmn/client';
 import { Generations } from '@pkmn/data';
 import { Dex } from '@pkmn/dex';
 import { Protocol } from '@pkmn/protocol';
+import type { PokemonIdent } from '@pkmn/protocol';
 import { AdapterError } from '@battlelens/core';
 import type { SideId } from '@battlelens/core';
 import type { TrackedBattle, TrackedBoosts, TrackedItem, TrackedPokemon, TrackedSide } from './types.js';
@@ -26,6 +27,8 @@ interface TrackerState {
   readonly abilityTaken: Set<string>;
   /** Names (keyed `p1|Name`) to the ability id the client guessed for a forme change, until the stream shows one. */
   readonly abilityGuessed: Map<string, string>;
+  /** The names in `abilityGuessed` whose guess is the ability a transformer kept because the target's was not shown. */
+  readonly transformGuess: Set<string>;
   /** How often each move was shown used, keyed `p1|Name`, then by move id. */
   readonly uses: Map<string, Map<string, number>>;
   /** Set once a line has failed; the client may be half-updated, so the tracker is not used again. */
@@ -78,7 +81,11 @@ function noteCarried(state: TrackerState, args: readonly unknown[], kwArgs: Reco
   const key = keyOf(args[1]);
   const from = effectId(kwArgs.from);
   if (type === 'switch' || type === 'drag') {
-    if (key !== null) state.abilityTaken.delete(key);
+    if (key !== null) {
+      state.abilityTaken.delete(key);
+      // Transform ends when the Pokémon leaves, and its own ability is then the one it showed.
+      if (state.transformGuess.delete(key)) state.abilityGuessed.delete(key);
+    }
   } else if (type === '-item') {
     if (key !== null && ITEM_SOURCES.has(from)) state.itemTaken.add(key);
   } else if (type === 'detailschange') {
@@ -89,8 +96,21 @@ function noteCarried(state: TrackerState, args: readonly unknown[], kwArgs: Reco
     const first = species?.abilities?.['0'];
     if (abilities.size > 1 && first) state.abilityGuessed.set(key, idOf(first));
     else state.abilityGuessed.delete(key);
+  } else if (type === '-transform') {
+    // The client gives the transformer the target's ability, which is empty when the stream never showed
+    // it, and the view would then fall back to the transformer's own. The copy is not its original ability.
+    if (key === null || typeof args[1] !== 'string') return;
+    state.abilityTaken.add(key);
+    const poke = state.battle.getPokemon(args[1] as PokemonIdent);
+    if (poke && !poke.ability && poke.baseAbility) {
+      state.abilityGuessed.set(key, poke.baseAbility);
+      state.transformGuess.add(key);
+    }
   } else if (type === '-ability') {
-    if (key !== null) state.abilityGuessed.delete(key);
+    if (key !== null) {
+      state.abilityGuessed.delete(key);
+      state.transformGuess.delete(key);
+    }
     if (key !== null && ABILITY_SOURCES.has(from)) state.abilityTaken.add(key);
   } else if (type === '-activate') {
     // Skill Swap and Wandering Spirit change both Pokémon; Mummy and Lingering Aroma change the one in `[of]`.
@@ -139,6 +159,7 @@ export function createTracker(): Tracker {
     itemTaken: new Set(),
     abilityTaken: new Set(),
     abilityGuessed: new Map(),
+    transformGuess: new Set(),
     uses: new Map(),
     failure: null,
   });
@@ -277,26 +298,36 @@ const PENDING_MOVES: ReadonlySet<string> = new Set(['futuresight', 'doomdesire']
 function teamOf(side: Side, id: SideId, state: TrackerState): TrackedPokemon[] {
   const team: TrackedPokemon[] = [];
   const indexOfName = new Map<string, number>();
+  // The client object whose state each entry holds. The client's active Pokémon is the one the later lines
+  // were applied to, so its state wins even when it is the earlier of two entries of one name (an Illusion
+  // user's disguise and the real Pokémon it imitates, which the stream names alike, are such a pair).
+  const owner: Pokemon[] = [];
+  const activeObject = side.active[0];
   for (const pokemon of side.team) {
     const key = `${id}|${pokemon.name}`;
     const entry = pokemonOf(pokemon, state.firstSpecies.get(key) ?? pokemon.baseSpeciesForme, key, state);
     const index = indexOfName.get(pokemon.name);
     if (index === undefined) {
       indexOfName.set(pokemon.name, team.length);
+      owner.push(pokemon);
       team.push(entry);
     } else {
       const earlier = team[index]!;
+      const keepEarlier = owner[index] === activeObject;
+      const [base, other] = keepEarlier ? [earlier, entry] : [entry, earlier];
       const moves = [...earlier.moves, ...entry.moves.filter((move) => !earlier.moves.includes(move))];
-      // What the later entry has not seen is still on the earlier one: it was shown before the Pokémon left.
+      // What the winning entry has not seen is still on the other one: it was shown before the Pokémon left.
+      // A fainted Pokémon has no Tera type: the client clears it on the entry the faint line reached.
       team[index] = {
-        ...entry,
+        ...base,
         firstSpecies: earlier.firstSpecies,
         moves,
         moveUses: Object.fromEntries(moves.map((move) => [move, state.uses.get(key)?.get(move) ?? 0])),
-        item: entry.item.state === 'unseen' ? earlier.item : entry.item,
-        ability: entry.ability ?? earlier.ability,
-        teraType: entry.teraType ?? earlier.teraType,
+        item: base.item.state === 'unseen' ? other.item : base.item,
+        ability: base.ability ?? other.ability,
+        teraType: base.fainted || other.fainted ? null : (base.teraType ?? other.teraType),
       };
+      if (!keepEarlier) owner[index] = pokemon;
     }
   }
   return team;

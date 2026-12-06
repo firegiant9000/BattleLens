@@ -155,10 +155,11 @@ export function trackerMismatches(
   ): void => {
     const problems: string[] = [];
     for (const side of [own, opp]) {
-      // With an Illusion user on the opposing team the stream names the imitated Pokémon for what the
-      // Illusion user does (the owner's ruling of 2026-12-02, decision 0009), so what a Pokémon carries and
-      // uses is held against the whole team, as `movesSubset` is. The own side's stream names them truly.
-      const teamLevel = side === opp && hasIllusionUser(truth, opp);
+      // With an Illusion user on a side the stream names the imitated Pokémon for what the Illusion user
+      // does (the owner's ruling of 2026-12-02, decision 0009), so what a Pokémon carries and uses is held
+      // against the whole team, as `movesSubset` is. The own side's stream does the same: it is the
+      // player's log, which shows the disguise too (seen in random battle, own side p2, seed 61117).
+      const teamLevel = hasIllusionUser(truth, side);
       for (const tracked of view.sides[side].team) {
         const actual = matches[side].get(tracked)?.actual;
         if (!actual) continue;
@@ -180,15 +181,24 @@ export function trackerMismatches(
       if (!match) {
         teamProblems.push(`${side} tracked ${pokemon.name} has no truth Pokémon of that name`);
       } else if (history !== undefined) {
-        const first = history.firstSpecies[side][match.actual.name];
-        if (first === undefined || !(match.preview ? speciesMatches(pokemon.firstSpecies, first) : pokemon.firstSpecies === first)) {
-          teamProblems.push(`${side} ${pokemon.name} firstSpecies tracker ${pokemon.firstSpecies} truth ${first ?? 'none'}`);
+        const recorded = history.firstSpecies[side][match.actual.name];
+        // Named exception: the history holds no species for a Pokémon that had already transformed when it
+        // was taken (Ditto with Imposter on a lead), whose truth species is the target's, not its own.
+        if (recorded !== undefined && !firstFormeMatches(pokemon.firstSpecies, recorded, match.preview)) {
+          teamProblems.push(`${side} ${pokemon.name} firstSpecies tracker ${pokemon.firstSpecies} truth ${recorded}`);
         }
       }
     }
     const trackedActive = tracked.activeIndex === null ? undefined : tracked.team[tracked.activeIndex];
+    // Named exception: with an Illusion user on the side the stream names the imitated Pokémon for the
+    // active one, so the tracked active need only be a Pokémon of that team.
+    const disguised = hasIllusionUser(truth, side);
     if (!trackedActive) teamProblems.push(missing(side));
-    else if (trackedActive.name !== truth.sides[side].active?.name) {
+    else if (disguised) {
+      if (!truth.sides[side].team.some((actual) => actual.name === trackedActive.name)) {
+        teamProblems.push(`${side} active tracker ${trackedActive.name} is no Pokémon of the team`);
+      }
+    } else if (trackedActive.name !== truth.sides[side].active?.name) {
       teamProblems.push(`${side} active tracker ${trackedActive.name} truth ${truth.sides[side].active?.name ?? 'none'}`);
     }
   }
@@ -201,7 +211,10 @@ export function trackerMismatches(
     const trueFainted = trueTeam.filter((pokemon) => pokemon.fainted).length;
     const tracked = view.sides[side];
     if (tracked.size !== trueTeam.length) countProblems.push(`${side} size tracker ${tracked.size} truth ${trueTeam.length}`);
-    if (tracked.faintedCount !== trueFainted) {
+    // Named exception: an Illusion user that faints is shown as the Pokémon it imitated, whose entry the
+    // tracker shares with the real one (one entry per name), so the count can be off by one per Illusion user.
+    const slack = trueTeam.filter((pokemon) => pokemon.baseAbility === 'illusion').length;
+    if (Math.abs(tracked.faintedCount - trueFainted) > slack) {
       countProblems.push(`${side} faintedCount tracker ${tracked.faintedCount} truth ${trueFainted}`);
     }
   }
@@ -213,8 +226,12 @@ export function trackerMismatches(
   );
 
   // 11. Fainted.
-  eachTracked('fainted', (_side, tracked, actual) =>
-    tracked.fainted === actual.fainted ? null : `fainted tracker ${tracked.fainted} truth ${actual.fainted}`,
+  // Named exception: under an Illusion user the faint of the disguised user is shown on the imitated
+  // Pokémon's name, so a tracked entry is held against the whole team (see `eachTracked`).
+  eachTracked('fainted', (_side, tracked, actual, holders) =>
+    holders.some((h) => h.fainted === tracked.fainted)
+      ? null
+      : `fainted tracker ${tracked.fainted} truth ${actual.fainted}`,
   );
 
   // 12. Item. A gone item is compared only when the stream named it.
@@ -239,22 +256,32 @@ export function trackerMismatches(
   eachTracked('ability', (_side, tracked, _actual, holders) => {
     const ability = tracked.ability;
     if (ability === null) return null;
-    if (!holders.some((h) => h.ability === ability.id)) {
+    if (!holders.some((h) => abilityMatches(ability.id, h.ability))) {
       return `ability tracker ${ability.id} truth ${holders.map((h) => h.ability).join('/')}`;
     }
     // Named exception: a forme change (Mega Evolution, a Terastallized Ogerpon or Terapagos) gives the Pokémon
     // its forme's ability without that ability coming from elsewhere, so `original` is held against the
     // ability the set was created with or the one its forme has (`baseAbility`, which Mummy, Skill Swap
     // and the like leave alone).
-    if (ability.original && !holders.some((h) => h.created.ability === ability.id || h.baseAbility === ability.id)) {
+    if (
+      ability.original &&
+      !holders.some((h) => abilityMatches(ability.id, h.created.ability) || abilityMatches(ability.id, h.baseAbility))
+    ) {
       return `ability tracker original ${ability.id} truth created ${holders.map((h) => h.created.ability).join('/')} forme ${holders.map((h) => h.baseAbility).join('/')}`;
     }
     return null;
   });
 
   // 14. Tera type.
-  eachTracked('teraType', (_side, tracked, actual) =>
-    tracked.teraType === actual.terastallized
+  // Named exception: under an Illusion user the disguise shows the imitated Pokémon's `tera:` detail, so
+  // an entry is held against the whole team (see `eachTracked`).
+  eachTracked('teraType', (_side, tracked, actual, holders) =>
+    holders.some(
+      (h) =>
+        h.terastallized === tracked.teraType ||
+        // the Illusion user fainted, which clears its Tera type, but the disguise it wore still shows it
+        (holders.length > 1 && h.baseAbility === 'illusion' && h.created.teraType === tracked.teraType),
+    )
       ? null
       : `teraType tracker ${tracked.teraType ?? 'none'} truth ${actual.terastallized ?? 'none'}`,
   );
@@ -266,6 +293,9 @@ export function trackerMismatches(
   // Mimic copied earlier and truth no longer holds. Any other Pokémon is held to every move it lists.
   eachTracked('moveUses', (_side, tracked, _actual, holders) => {
     if (holders.some(slotsRewritten)) return null;
+    // Named exception: a Leppa Berry the stream showed eaten restored 10 PP of a move, which lowers the PP
+    // truth shows as spent, so the counts cannot be held against it.
+    if (tracked.item.state === 'gone' && tracked.item.id === 'leppaberry') return null;
     const mimickers = holders.filter(mayHoldMimicked);
     const over: string[] = [];
     for (const [id, count] of Object.entries(tracked.moveUses)) {
@@ -281,6 +311,40 @@ export function trackerMismatches(
   });
 
   return out;
+}
+
+/**
+ * Named exception: the simulator announces As One (Glastrier, Spectrier) as the two abilities it is made
+ * of, so the stream shows `asone`, `unnerve` and `chillingneigh` or `grimneigh` where truth has one id.
+ */
+const AS_ONE: Readonly<Record<string, readonly string[]>> = {
+  asoneglastrier: ['asone', 'unnerve', 'chillingneigh'],
+  asonespectrier: ['asone', 'unnerve', 'grimneigh'],
+};
+function abilityMatches(shown: string, truthId: string): boolean {
+  return shown === truthId || (AS_ONE[truthId]?.includes(shown) ?? false);
+}
+
+/**
+ * Named exception: the forme the first line shows for a Pokémon whose truth species at the first decision
+ * point differs. The simulator's details hide Greninja-Bond and Rockruff-Dusk behind their base species
+ * (`getUpdatedDetails`), and Terapagos is shown as Terapagos, then changes to Terapagos-Terastal on arrival.
+ */
+const FIRST_LINE_FORME: Readonly<Record<string, string>> = {
+  'Greninja-Bond': 'Greninja',
+  'Rockruff-Dusk': 'Rockruff',
+  'Terapagos-Terastal': 'Terapagos',
+};
+const MINIOR_CORE = /^Minior-(Red|Orange|Yellow|Green|Blue|Indigo|Violet)$/;
+
+/**
+ * Whether the forme the stream first showed is the one truth gave at the start. Named exception, as above:
+ * Minior-Meteor is shown as the colour of its core, which truth does not say.
+ */
+function firstFormeMatches(shown: string, recorded: string, preview: boolean): boolean {
+  if (recorded === 'Minior-Meteor') return MINIOR_CORE.test(shown) || (preview && speciesMatches(shown, recorded));
+  const expected = FIRST_LINE_FORME[recorded] ?? recorded;
+  return preview ? speciesMatches(shown, expected) : shown === expected;
 }
 
 /** Whether its set lists Mimic, so that it may hold, or have held, a move it copied. */

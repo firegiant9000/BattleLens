@@ -134,7 +134,10 @@ export function runTrackerGame(options: TrackerGameOptions): TrackerGameResult {
       // The species of every Pokémon of both sides, taken once, at the first decision point with both actives.
       if (history === undefined && truth.sides[own].active && truth.sides[opp].active) {
         const speciesOf = (side: SideId): Record<string, string> =>
-          Object.fromEntries(truth.sides[side].team.map((pokemon) => [pokemon.name, pokemon.species]));
+          // A Pokémon already transformed (Imposter on a lead) has the target's species: none is recorded.
+          Object.fromEntries(
+            truth.sides[side].team.filter((pokemon) => !pokemon.transformed).map((pokemon) => [pokemon.name, pokemon.species]),
+          );
         history = { firstSpecies: { p1: speciesOf('p1'), p2: speciesOf('p2') } };
       }
       const found = trackerMismatches(view, truth, own, history);

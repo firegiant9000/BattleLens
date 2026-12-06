@@ -588,6 +588,30 @@ describe('trackerMismatches', () => {
     });
   });
 
+  describe('named exceptions found by the larger sample', () => {
+    const zoroark = benchTruth('Zoroark', { ability: 'illusion', baseAbility: 'illusion', created: { ...truthMon(1, 1, []).created, teraType: 'Fighting' } });
+    it('As One is shown as its two abilities', () => {
+      const truthP2 = { ability: 'asoneglastrier', baseAbility: 'asoneglastrier' };
+      expect(run({ viewP2: { ability: { id: 'unnerve', original: false } }, truthP2 })).toEqual([]);
+      expect(checks(run({ viewP2: { ability: { id: 'unnerve', original: false } } }))).toEqual(['ability']);
+    });
+    it('the first forme the stream shows may hide Greninja-Bond, and a Minior core is shown by colour', () => {
+      const history: TruthHistory = { firstSpecies: { p1: { Pikachu: 'Greninja-Bond' }, p2: { Pikachu: 'Minior-Meteor' } } };
+      expect(run({ viewP1: { firstSpecies: 'Greninja' }, viewP2: { firstSpecies: 'Minior-Green' } }, 'p1', history)).toEqual([]);
+      expect(checks(run({ viewP1: { firstSpecies: 'Greninja-Bond' } }, 'p1', history))).toEqual(['team']);
+    });
+    it('a Leppa Berry shown eaten exempts move uses', () => {
+      const gone = { state: 'gone', id: 'leppaberry', original: true } as const;
+      expect(run({ viewP2: { item: gone, moveUses: { thunderbolt: 3 } }, truthP2: { created: { ...truthMon(1, 1, []).created, item: 'leppaberry' } } })).toEqual([]);
+    });
+    it('an Illusion side on the own side too: the active may be a disguise, a faint and a Tera type are the user\'s', () => {
+      const viewBench = { p1: [benchView('Eevee', { fainted: true, teraType: 'Fighting' })] };
+      const truthBench = { p1: [zoroark, benchTruth('Eevee', { hp: 0, fainted: true })] };
+      expect(checks(run({ truthBench, viewBench }))).not.toContain('teraType');
+      expect(checks(run({ truthBench, viewBench }))).not.toContain('fainted');
+    });
+  });
+
   describe('teraType', () => {
     it('fails when the tracker has a type the truth does not', () => {
       expect(checks(run({ viewP2: { teraType: 'Water' } }))).toEqual(['teraType']);
