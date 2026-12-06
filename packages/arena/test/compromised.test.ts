@@ -100,6 +100,49 @@ describe('other faults', () => {
     expect(record.compromised).toMatchObject({ reason: 'agent-error', side: 'p1', detail: null });
   });
 
+  it('an AdapterError whose message getter throws is a calculator-error with the fallback message', () => {
+    const calls = { p1: 0, p2: 0 };
+    const agents = faulty('p1', 3, () => {
+      const error = new AdapterError('calculator-exception', 'x');
+      Object.defineProperty(error, 'message', {
+        get() {
+          throw 0;
+        },
+      });
+      throw error;
+    }, calls);
+    const record = playGame(gameOptions(RANDOM, 0, agents));
+    expect(record.compromised).toEqual({
+      reason: 'calculator-error',
+      side: 'p1',
+      message: 'a thrown value that has no message or string form',
+      detail: 'calculator-exception',
+    });
+  });
+
+  it.each([
+    ['an object', { evil: true }],
+    ['an unlisted string', 'made-up'],
+    ['a number', 7],
+  ])('an AdapterError whose reason is %s has detail null', (_name, reason) => {
+    const calls = { p1: 0, p2: 0 };
+    const agents = faulty('p1', 3, () => {
+      const error = new AdapterError('calculator-exception', 'no');
+      Object.defineProperty(error, 'reason', { value: reason });
+      throw error;
+    }, calls);
+    const record = playGame(gameOptions(RANDOM, 0, agents));
+    expect(record.compromised).toEqual({ reason: 'calculator-error', side: 'p1', message: 'no', detail: null });
+  });
+
+  it('the record\'s compromised field is a copy that serialises unchanged', () => {
+    const calls = { p1: 0, p2: 0 };
+    const record = playGame(gameOptions(RANDOM, 0, faulty('p1', 3, () => 'move 1', calls)));
+    const before = JSON.stringify(record);
+    expect(JSON.parse(before)).toEqual(record);
+    expect(record.compromised).not.toBeNull();
+  });
+
   it('a p2 fault keeps p1\'s earlier events and submits nothing at the fault\'s decision point', () => {
     const calls = { p1: 0, p2: 0 };
     const record = playGame(gameOptions(RANDOM, 0, faulty('p2', 3, () => 'move 1', calls)));
@@ -109,6 +152,73 @@ describe('other faults', () => {
     expect(calls.p1).toBe(3);
     expect(record.events).toHaveLength(4);
     expect(record.events.filter((e) => e.side === 'p1')).toHaveLength(2);
+  });
+});
+
+describe('configuration errors before the battle is created', () => {
+  /** A random agent that counts its `start` calls and uses `info` as given. */
+  function probe(info: PlayerAgent['info'] | (() => PlayerAgent['info']), starts: { count: number }): PlayerAgent {
+    const agent: PlayerAgent = {
+      kind: 'player',
+      info: random.info,
+      start(game) {
+        starts.count += 1;
+        return random.start(game);
+      },
+    };
+    if (typeof info === 'function') Object.defineProperty(agent, 'info', { get: info });
+    else Object.defineProperty(agent, 'info', { value: info });
+    return agent;
+  }
+
+  it('a throwing info getter throws from playGame and start is never called', () => {
+    const starts = { count: 0 };
+    const bad = probe(() => {
+      throw new Error('no info');
+    }, starts);
+    expect(() => playGame(gameOptions(RANDOM, 0, { p1: bad, p2: random }))).toThrow(/p1 agent's info/);
+    expect(starts.count).toBe(0);
+  });
+
+  it.each([
+    ['a BigInt', { big: 1n }],
+    ['NaN', { n: NaN }],
+    ['an undefined value', { u: undefined }],
+  ])('settings holding %s throw before start', (_name, settings) => {
+    const starts = { count: 0 };
+    const bad = probe({ ...random.info, settings: settings as never }, starts);
+    expect(() => playGame(gameOptions(RANDOM, 0, { p1: random, p2: bad }))).toThrow(/p2 agent's info/);
+    expect(starts.count).toBe(0);
+  });
+
+  it.each([NaN, -1, 2 ** 32, 1.5])('an agent seed of %s throws before start', (agentSeed) => {
+    const starts = { count: 0 };
+    const options = gameOptions(RANDOM, 0, { p1: probe(random.info, starts), p2: random });
+    expect(() => playGame({ ...options, agentSeeds: { p1: agentSeed, p2: 1 } })).toThrow(/p1 agent seed/);
+    expect(starts.count).toBe(0);
+  });
+
+  it('an agent seed of -0 is recorded as 0', { timeout: 20_000 }, () => {
+    const options = gameOptions(RANDOM, 0, { p1: random, p2: random });
+    const record = playGame({ ...options, agentSeeds: { p1: -0, p2: 1 } });
+    expect(Object.is(record.agents.p1.seed, 0)).toBe(true);
+  });
+
+  it('an agent that changes its settings during the game is recorded with the starting settings', () => {
+    const settings: Record<string, unknown> = { level: 1 };
+    const agent: PlayerAgent = {
+      kind: 'player',
+      info: { ...random.info, settings: settings as never },
+      start(game) {
+        const decide = random.start(game);
+        return (obs) => {
+          settings.level = 2;
+          return decide(obs);
+        };
+      },
+    };
+    const record = playGame(gameOptions(RANDOM, 0, { p1: agent, p2: random }));
+    expect(record.agents.p1.settings).toEqual({ level: 1 });
   });
 });
 

@@ -18,7 +18,9 @@ tested only by replacing adapter functions, and what is still open.
      game is compromised with `choice-refused`.
    - If it was flagged, the arena reads the legal actions again. If any action refused for that
      side at this decision point (the latest or an earlier one) is on that list, the game is
-     compromised with `choice-refused`. So the re-asks are bounded by the size of the first list.
+     compromised with `choice-refused`. So a refused action can never be listed again at that
+     decision point, and since the set of possible actions is finite, the loop ends. (An earlier
+     text said the re-asks are bounded by the size of the first list; that is not the bound.)
    - Otherwise that side alone is asked again. Its observation has `refused: { action, reason }`
      (the action without its flag), its updated request and list, and an empty `newLines`; the
      refusal puts nothing into the side's stream. The other side is not asked again. p1 is settled
@@ -33,7 +35,9 @@ tested only by replacing adapter functions, and what is still open.
 3. **A strict answer check, not `sameAction`.** An answer is accepted only if, after a JSON copy,
    it is an object with exactly the fields of a listed action (`kind`, `slot`, and `modifier` for a
    move that has one) and equal values. A `default` action has `kind` only, with no slot.
-   `possiblyIllegal` is allowed only as `true`. This is `isExactly` in `game.ts`. `sameAction` in
+   `possiblyIllegal` is allowed only as `true`. The answer is its JSON copy (spec 6.3), so an
+   agent's own `toJSON` or getters decide what is submitted, and the record matches it. A throwing
+   `toJSON` is recorded as `agent-unlisted-action`. This is `isExactly` in `game.ts`. `sameAction` in
    `record.ts` is unchanged and looser: it compares kind, slot and modifier, ignores a switch's
    modifier, and ignores slot for `default`. The loop still uses `sameAction` to find the
    refused action in a list, and `isExactly` for what an agent answers.
@@ -59,11 +63,11 @@ tested only by replacing adapter functions, and what is still open.
      side, because lines already handed to that side have changed or gone.
 5. **A compromised record.** The `result` is `{ ended: false, winner: null, turns }`, `logHash` is
    that of the log as the battle stands, no event follows the fault, and no agent is called after
-   it. `playGame` throws before the battle exists: the format lookup, `create` and an agent's
-   `start` (configuration errors, spec 6.5 step 1). Once the battle exists, no simulator, adapter or
-   agent fault leaves it. Building the record is not guarded: a caller-supplied seed, teams,
-   provenance or agent info that is not JSON data (`jsonCopy`, `recordAgent` reading `agent.info`)
-   still throws then, as a configuration error.
+   it. `playGame` throws, with no record, for configuration errors (spec 6.5 step 1): the format
+   lookup, `create`, and an agent's `start`, which runs after `create`. Once every agent has
+   started, no simulator, adapter or agent fault leaves `playGame`. Since decision 0027 the seed,
+   teams, pair, provenance, agent seeds and agent info are copied and checked before `create`, so a
+   value that is not JSON data throws then, as a configuration error, and never after a game.
 6. **Fallbacks when the final reads fail.** The record's `result` and `logHash` need a last
    `statusOf` and `logOf`. If `statusOf` throws there, the turn is that of the last status read in
    the loop, or 0 if none was ever read. If `logOf` throws, `logHash` is the hash of an empty log.
@@ -139,6 +143,7 @@ tested only by replacing adapter functions, and what is still open.
 
 - `docs/ARCHITECTURE.md`, `docs/INFORMATION_BOUNDARIES.md` and `docs/REPRODUCING.md` are updated in
   the same change.
-- Later waves can rely on a record that is always returned once the battle exists, with
+- Later waves can rely on a record that is always returned once the battle exists (an agent's
+  `start`, which runs after `create`, is the exception: a throw from it gives no record), with
   `compromised` set when the game did not end by itself, and must not treat the dropped-modifier
   case as settled.

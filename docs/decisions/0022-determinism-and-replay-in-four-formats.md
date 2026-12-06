@@ -41,7 +41,10 @@ left the choice to the builder, what the samples measured, and what is still ope
    shows a log-hash or turn difference. It is not special-cased and not tested.
 7. **What replay does not check.** It compares the record's own `logHash`. It checks nothing about
    `provenance`, `agents`, `pair` or `label`; spec 6.9 names only the events, log hash, winner,
-   `ended` and turns.
+   `ended` and turns. It does check two more shapes (decision 0027): a refused event that is not
+   last is followed by an event of its own side, and a choice is not refused twice before its side
+   has a choice accepted. A removed refusal leaves no trace in the log and still replays with no
+   difference; that is a limit of replay.
 8. **The pinned-hash test reads `PINNED[format]` for each of `FOUR_FORMATS`.** An empty entry fails.
    Iterating the keys of `PINNED` would have run zero tests if it were empty.
 9. **A record equals its JSON round trip, and the round trip replays** (review focus 2 of the
@@ -146,7 +149,8 @@ one test counts the gimmicks, and one hand-built game uses Ultra Burst.
 
 - A record compromised by a failed final read is not tested (point 6).
 - Ultra Burst is shown in one hand-built game only; no random sample used it.
-- Hashes are not yet confirmed on Linux.
+- Hashes were not confirmed on Linux when this was written. CI run 47256852892 at commit `b9b068d`
+  (ubuntu) confirmed them.
 - The `'oracle'` label is still not written.
 
 ## Consequences

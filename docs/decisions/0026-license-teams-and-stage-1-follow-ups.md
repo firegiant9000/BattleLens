@@ -46,6 +46,9 @@ committed.
 
 ## Consequences
 
+- `experiments/round2/package.json` has `"license": "ISC"`, which is npm's default. That file is
+  hash-pinned, so it stays, and `LICENSE` supersedes it. The root and workspace manifests now say
+  MIT (decision 0027).
 - Decision 0025's "open" list is answered here: the license, teams, and spec section 11.
 - `docs/STAGE1_SPEC.md` and `docs/STAGE1_PLAN.md` still say "no license file". They are the record
   of what Stage 1 was asked to do and are not edited; this record supersedes that line.

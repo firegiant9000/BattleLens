@@ -25,13 +25,14 @@ what those numbers do and do not show, and what the check of spec section 7 foun
    `seed4(1_000_000 + k)`. Its teams are `generateTeam(FORMAT, seed4(2_000_000 + 2k))` for `p1` and
    `seed4(2_000_000 + 2k + 1)` for `p2`, with the source `{ kind: 'generated', seed }`. The
    bootstrap seed is 20261203, the same for every match (`BOOTSTRAP_SEED`). The seeds of the agents
-   come from `agentSeed` (decision 0024).
+   come from `agentSeed` (decision 0024), salted since decision 0027.
 4. **What is written.** Two folders: `<results>/player/<stamp>-baseline/` and
    `<results>/oracle/<stamp>-baseline/`. The default results folder is `bench/results/`, which is
    not git-ignored (spec 6.11 and decision 0010, point 11). Each folder holds `manifest.json`,
    `games.jsonl` (one record per line, in match order) and `summary.json` (the `PairStatistics` of
    each match of that label, in match order, with `compromisedGames` by reason and `compromisedBy`).
-   A label with no match gets no folder. The manifest holds the seeds (`battle`, `teams`) and the
+   A label with no match gets no folder. The manifest holds a top-level `salt` (decision 0027), the
+   seeds (`battle`, `teams`) and the
    versions of `pokemon-showdown`, `@smogon/calc`, `@pkmn/client`, `@pkmn/protocol`, `@pkmn/data`,
    `@pkmn/dex` and `tsx`. `writeLabelFolder` throws, before it creates a folder, when a record's
    label differs from the folder's.

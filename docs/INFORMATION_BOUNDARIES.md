@@ -11,7 +11,7 @@ and which of these rules a program enforces and which only review does.
 | --- | --- | --- | --- |
 | Own team and sets | all of both teams | its own team, through its request | not given |
 | Opposing team | all of it | only what the stream has revealed | only what the stream has revealed |
-| Random seed | yes | no | no |
+| Random seed | yes | no (its own seed is a salted hash and reveals neither the battle seed nor the team seeds; decision 0027) | no |
 | Own HP | exact | exact | as the public stream shows it |
 | Opposing HP | exact | as the stream shows it (a fraction: a percentage under the HP Percentage Mod) | as the stream shows it |
 | Moves, items, abilities of the opponent | all | only those the stream revealed | only those the stream revealed |
@@ -106,7 +106,9 @@ does not stop a caller from also holding the battle. Stage 1 requirement 1 (in
 Wave 2 of Stage 1 put the interface that an agent is handed into `core` (`packages/core/src/agent.ts`;
 decision 0019): `AgentInfo`, `GameStart`, `PlayerObservation`, `PlayerAgent`, `JsonValue` and
 `JsonObject`, with `LegalAction` (also in `core` now). What the types say an agent is handed
-(`docs/STAGE1_SPEC.md` section 6.3) is the game's format and its own side, its own seed, the JSON text
+(`docs/STAGE1_SPEC.md` section 6.3) is the game's format and its own side, its own seed (a salted
+hash that reveals neither the battle seed nor the team seeds, decision 0027; inferring its pair or
+the teams through state kept between games is still held by review, decision 0024), the JSON text
 of its own request, its legal actions listed with view `'player'`, the new lines of its own side's
 stream, and the refused action when it is asked again. That is the player column of section 1 and
 nothing from the simulator column.

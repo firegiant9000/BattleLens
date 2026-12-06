@@ -1,6 +1,8 @@
+import { isDeepStrictEqual } from 'node:util';
 import { AdapterError, IllegalChoiceError, SIDE_IDS, actionToChoice } from '@battlelens/core';
 import type {
   Action,
+  AdapterErrorReason,
   FormatId,
   GameStart,
   LegalAction,
@@ -30,9 +32,33 @@ export interface PlayGameOptions {
 
 type AgentKind = Agent['kind'];
 
-function recordAgent(agent: Agent, kind: AgentKind, seed: number): RecordAgent {
-  const { id, version, settings, datasets } = agent.info;
-  return { kind, id, version, settings, datasets, seed };
+/** The record entry for an agent, read once before the game. A bad seed or an unreadable `info` throws. */
+function recordAgentOf(agent: Agent, kind: AgentKind, seed: number, side: SideId): RecordAgent {
+  if (!Number.isInteger(seed) || seed < 0 || seed > 4294967295) {
+    throw new Error(`the ${side} agent seed must be an integer from 0 to 4294967295, not ${String(seed)}`);
+  }
+  // -0 is the seed 0; JSON writes it as 0, so record it as 0 rather than fail the round-trip check.
+  const value = seed === 0 ? 0 : seed;
+  try {
+    const { id, version, settings, datasets } = agent.info;
+    return { kind, id, version, settings, datasets, seed: value };
+  } catch (error) {
+    throw new Error(`the ${side} agent's info cannot be read: ${messageOf(error)}`);
+  }
+}
+
+/** A JSON copy of `value`, or a configuration error when it has no JSON form or the copy differs from it. */
+function plainCopy<T>(value: T, what: string): T {
+  let copy: T;
+  try {
+    copy = JSON.parse(JSON.stringify(value)) as T;
+  } catch (error) {
+    throw new Error(`${what} cannot be copied as JSON: ${messageOf(error)}`);
+  }
+  if (!isDeepStrictEqual(copy, value)) {
+    throw new Error(`${what} does not survive a JSON round trip unchanged (NaN, Infinity, undefined, non-plain)`);
+  }
+  return copy;
 }
 
 /** Reads an agent's kind once. Anything but 'player' or 'oracle' is a configuration error. */
@@ -129,6 +155,23 @@ function jsonTextOf(answer: unknown): string | null {
   }
 }
 
+const ADAPTER_REASONS: ReadonlySet<string> = new Set<AdapterErrorReason>([
+  'unsupported-species',
+  'calculator-exception',
+  'protocol-exception',
+]);
+
+/** The error's `reason` when it is one of the AdapterError reasons; null for anything else or a throwing read. */
+function adapterReasonOf(error: unknown): string | null {
+  try {
+    const reason: unknown = (error as AdapterError).reason;
+    return typeof reason === 'string' && ADAPTER_REASONS.has(reason) ? reason : null;
+  } catch {
+    // A reason that cannot be read is recorded as no detail; the game is still compromised.
+    return null;
+  }
+}
+
 /**
  * Asks one agent and checks the answer against the arena's own copy of the list it was given. An agent that
  * throws, or answers with anything that is not a listed action, compromises the game (spec 6.6).
@@ -139,8 +182,12 @@ function answerOf(side: SideId, decide: () => Action, offered: readonly LegalAct
     answer = decide();
   } catch (error) {
     if (isInstance(error, AdapterError)) {
-      const { message, reason } = error as AdapterError;
-      throw new CompromiseSignal({ reason: 'calculator-error', side, message, detail: reason });
+      throw new CompromiseSignal({
+        reason: 'calculator-error',
+        side,
+        message: messageOf(error),
+        detail: adapterReasonOf(error),
+      });
     }
     throw new CompromiseSignal({ reason: 'agent-error', side, message: messageOf(error), detail: null });
   }
@@ -162,13 +209,25 @@ function answerOf(side: SideId, decide: () => Action, offered: readonly LegalAct
  * then p1 and p2 are submitted in that order. An agent that throws or answers with anything but a listed
  * action, a refusal that is not the ordinary kind, a simulator or adapter error and a rewritten stream
  * compromise the game: it stops with a record that names the reason. Errors from the format lookup, the
- * battle creation and an agent's `start` propagate to the caller; once the battle exists nothing else does.
+ * configuration checks (agent kinds, agent seeds, and the copies of the agents' info, teams, pair, provenance and
+ * seed, which must survive a JSON round trip unchanged), the battle creation and an agent's `start` propagate to
+ * the caller; once the battle exists nothing else does.
  */
 export function playGame(options: PlayGameOptions): GameRecord {
   const { format, seed, teams, agents, agentSeeds } = options;
   getFormat(format);
   // Read once: the kind decides what each agent is handed, so it must not change during the game.
   const kinds: Record<SideId, AgentKind> = { p1: kindOf(agents.p1, 'p1'), p2: kindOf(agents.p2, 'p2') };
+  // Everything the record holds besides the game itself is copied and checked now (spec 6.5 step 1): a bad value
+  // is a configuration error before any battle exists, and the record shows what the game started with.
+  const recordSeed = plainCopy(seed, 'the seed');
+  const recordTeams = plainCopy({ p1: teams.p1, p2: teams.p2 }, 'the teams');
+  const recordAgents: Record<SideId, RecordAgent> = {
+    p1: plainCopy(recordAgentOf(agents.p1, kinds.p1, agentSeeds.p1, 'p1'), "the p1 agent's info"),
+    p2: plainCopy(recordAgentOf(agents.p2, kinds.p2, agentSeeds.p2, 'p2'), "the p2 agent's info"),
+  };
+  const recordPair = options.pair === undefined ? null : plainCopy(options.pair, 'the pair');
+  const recordProvenance = plainCopy(options.provenance, 'the provenance');
   const battle = create({ format, seed, teams: { p1: teams.p1.packed, p2: teams.p2.packed } });
   const deciders: Record<SideId, Decider> = {
     p1: deciderOf(agents.p1, kinds.p1, { format, side: 'p1', seed: agentSeeds.p1 }),
@@ -310,20 +369,17 @@ export function playGame(options: PlayGameOptions): GameRecord {
     schema: 1,
     label: kinds.p1 === 'oracle' || kinds.p2 === 'oracle' ? 'oracle' : 'player',
     format,
-    seed: jsonCopy(seed),
-    teams: jsonCopy({ p1: teams.p1, p2: teams.p2 }),
-    agents: jsonCopy({
-      p1: recordAgent(agents.p1, kinds.p1, agentSeeds.p1),
-      p2: recordAgent(agents.p2, kinds.p2, agentSeeds.p2),
-    }),
-    pair: options.pair === undefined ? null : jsonCopy(options.pair),
+    seed: recordSeed,
+    teams: recordTeams,
+    agents: recordAgents,
+    pair: recordPair,
     events,
     result:
       compromised === null
         ? { ended: status.ended, winner: status.winner, turns: status.turn }
         : { ended: false, winner: null, turns: status.turn },
     logHash: logHashOf(log),
-    compromised,
-    provenance: jsonCopy(options.provenance),
+    compromised: compromised === null ? null : jsonCopy(compromised),
+    provenance: recordProvenance,
   };
 }

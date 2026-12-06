@@ -136,8 +136,8 @@ describe('PACKAGE-IMPORT', () => {
       expectFlag({ 'packages/oracle-agents/src/x.ts': `import { a } from '@battlelens/${name}';\n` }, 'PACKAGE-IMPORT', 'packages/oracle-agents/src/x.ts:1');
     }
   });
-  it('flags arena src importing calc-adapter, tracker, agents or testkit', () => {
-    for (const name of ['calc-adapter', 'tracker', 'agents', 'testkit']) {
+  it('flags arena src importing calc-adapter, tracker, agents, oracle-agents or testkit', () => {
+    for (const name of ['calc-adapter', 'tracker', 'agents', 'oracle-agents', 'testkit']) {
       expectFlag({ 'packages/arena/src/x.ts': `import { a } from '@battlelens/${name}';\n` }, 'PACKAGE-IMPORT', 'packages/arena/src/x.ts:1');
     }
   });
@@ -483,6 +483,13 @@ describe('smaller rules', () => {
   it('applies PACKAGE-IMPORT outside src/ but not in test/', () => {
     expectFlag({ 'packages/tracker/index.ts': "import a from '@battlelens/sim-adapter';\n" }, 'PACKAGE-IMPORT', 'packages/tracker/index.ts:1');
     expectFlag({ 'packages/tracker/src-extra/x.ts': "import a from '@battlelens/sim-adapter';\n" }, 'PACKAGE-IMPORT', 'packages/tracker/src-extra/x.ts:1');
+  });
+  it('flags a subpath import (#...) in agents and arena src, which the import table cannot see through', () => {
+    expectFlag({ 'packages/agents/src/x.ts': "import { a } from '#o';\n" }, 'PACKAGE-IMPORT', 'packages/agents/src/x.ts:1');
+    expectFlag({ 'packages/arena/src/x.ts': "import { a } from '#o';\n" }, 'PACKAGE-IMPORT', 'packages/arena/src/x.ts:1');
+  });
+  it('flags a dynamic import of a subpath import (#...)', () => {
+    expectFlag({ 'packages/agents/src/x.ts': "const m = await import('#o');\n" }, 'PACKAGE-IMPORT', 'packages/agents/src/x.ts:1');
   });
 });
 

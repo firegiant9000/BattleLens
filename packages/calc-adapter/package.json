@@ -2,6 +2,7 @@
   "name": "@battlelens/calc-adapter",
   "version": "0.0.0",
   "private": true,
+  "license": "MIT",
   "description": "The only package that imports @smogon/calc.",
   "type": "module",
   "exports": "./src/index.ts",

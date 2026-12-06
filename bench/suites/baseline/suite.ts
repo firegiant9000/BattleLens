@@ -1,7 +1,8 @@
+import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { movesFirst, random } from '@battlelens/agents';
-import { pairStatistics, playMatch, provenanceOf } from '@battlelens/arena';
+import { isSalt, pairStatistics, playMatch, provenanceOf } from '@battlelens/arena';
 import type { Agent, GameLabel, GameRecord, MatchPair, PairStatistics } from '@battlelens/arena';
 import { buildResultManifest, toFormatId } from '@battlelens/core';
 import type { FormatId, ResultManifest, Seed } from '@battlelens/core';
@@ -32,7 +33,12 @@ export interface RunBaselineOptions {
   readonly command: readonly string[];
   /** Tests pass their own. */
   readonly matches?: readonly Match[];
+  /** 32 lowercase hex characters keying the agents' seeds; drawn with randomBytes(16) when absent. */
+  readonly salt?: string;
 }
+
+/** The manifest of a baseline run: the common manifest plus the salt that keyed the agents' seeds. */
+export type BaselineManifest = ResultManifest & { salt: string };
 
 const LABELS: readonly GameLabel[] = ['player', 'oracle'];
 const SUITE = 'baseline';
@@ -51,7 +57,7 @@ export function writeLabelFolder(
   resultsRoot: string,
   label: GameLabel,
   at: Date,
-  manifest: ResultManifest,
+  manifest: ResultManifest | BaselineManifest,
   records: readonly GameRecord[],
   summary: readonly PairStatistics[],
 ): string {
@@ -85,6 +91,9 @@ function describe(stats: PairStatistics): string {
 export function runBaseline(options: RunBaselineOptions): { folders: Partial<Record<GameLabel, string>>; lines: string[] } {
   const { repoRoot, resultsRoot, at, pairs, command } = options;
   const matches = options.matches ?? MATCHES;
+  const salt = options.salt ?? randomBytes(16).toString('hex');
+  // Checked here as well as in playMatch, so a bad salt creates no folder.
+  if (!isSalt(salt)) throw new Error('runBaseline: the salt must be exactly 32 lowercase hex characters');
 
   const wanted = LABELS.filter((label) => matches.some((m) => labelOf(m) === label));
   for (const label of wanted) {
@@ -113,7 +122,11 @@ export function runBaseline(options: RunBaselineOptions): { folders: Partial<Rec
   }
 
   // Built before any folder exists, so git.dirty describes the measured tree and not this run's output.
-  const manifest = buildResultManifest({ repoRoot, command, seeds: { battle, teams }, packages: PACKAGES });
+  // The salt is recorded beside the seeds (it is a string, so it is a field of its own); --salt reproduces the run.
+  const manifest: BaselineManifest = {
+    ...buildResultManifest({ repoRoot, command, seeds: { battle, teams }, packages: PACKAGES }),
+    salt,
+  };
   const provenance = provenanceOf(manifest);
 
   const lines: string[] = [];
@@ -122,7 +135,7 @@ export function runBaseline(options: RunBaselineOptions): { folders: Partial<Rec
     oracle: { records: [], summary: [] },
   };
   for (const match of matches) {
-    const records = playMatch({ format: FORMAT, agents: match.agents, pairs: matchPairs, provenance });
+    const records = playMatch({ format: FORMAT, agents: match.agents, pairs: matchPairs, provenance, salt });
     const stats = pairStatistics(records, { agent: match.agents[0].info.id, bootstrapSeed: BOOTSTRAP_SEED });
     lines.push(describe(stats));
     const label = labelOf(match);

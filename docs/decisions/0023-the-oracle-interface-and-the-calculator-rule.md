@@ -171,6 +171,7 @@ choice to the builder, what is held by code and what only by review, and what is
 - The `jsonCopy` of `oracleObservation` has no test that fails without it.
 - The refusal-with-a-refused-field path for an oracle side is unreachable and untested.
 - Hashes of decision 0022 are still not confirmed on Linux, and no CI run of this commit exists.
+  Later: CI run 47256852892 at commit `b9b068d` (ubuntu) confirmed them.
 - The position of S1-22 depends on a gap in `calc-adapter`; closing the gap changes the test.
 
 ## Consequences

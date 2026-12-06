@@ -12,7 +12,7 @@ export type {
 } from './record.js';
 export { playGame } from './game.js';
 export type { PlayGameOptions } from './game.js';
-export { agentSeed, playMatch } from './match.js';
+export { MatchError, agentSeed, isSalt, playMatch } from './match.js';
 export type { MatchPair, PlayMatchOptions } from './match.js';
 export { pairStatistics } from './statistics.js';
 export type { PairStatistics } from './statistics.js';
