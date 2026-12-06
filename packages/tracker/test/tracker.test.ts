@@ -521,6 +521,25 @@ describe('tracker', () => {
       expect(uses.struggle).toBeUndefined();
     });
 
+    it('keeps the uses of a move a Terastallized Pokemon showed before it left', () => {
+      const tracker = started(
+        '|switch|p2a: Morpeko|Morpeko, L80, M|100/100',
+        '|move|p2a: Morpeko|Aura Wheel|p1a: Blissey',
+        '|-terastallize|p2a: Morpeko|Electric',
+        '|move|p2a: Morpeko|Aura Wheel|p1a: Blissey',
+        '|switch|p2a: Caterpie|Caterpie, L1, M|100/100',
+        '|switch|p2a: Morpeko|Morpeko, L80, M|100/100',
+        '|move|p2a: Morpeko|Protect|p2a: Morpeko',
+      );
+      const side = p2(tracker);
+      expect(side.team).toHaveLength(2);
+      expect(side.active).toMatchObject({
+        moves: ['aurawheel', 'protect'],
+        moveUses: { aurawheel: 2, protect: 1 },
+        teraType: 'Electric',
+      });
+    });
+
     it('keeps the item, ability and Tera type of a Terastallized Pokemon that left and came back', () => {
       const tracker = started(
         '|switch|p2a: Morpeko|Morpeko, L80, M|100/100',

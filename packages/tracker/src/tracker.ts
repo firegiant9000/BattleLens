@@ -279,6 +279,7 @@ function teamOf(side: Side, id: SideId, state: TrackerState): TrackedPokemon[] {
         ...entry,
         firstSpecies: earlier.firstSpecies,
         moves,
+        moveUses: Object.fromEntries(moves.map((move) => [move, state.uses.get(key)?.get(move) ?? 0])),
         item: entry.item.state === 'unseen' ? earlier.item : entry.item,
         ability: entry.ability ?? earlier.ability,
         teraType: entry.teraType ?? earlier.teraType,
