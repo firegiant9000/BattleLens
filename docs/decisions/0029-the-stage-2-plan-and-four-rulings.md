@@ -1,10 +1,10 @@
-# 0028. The Stage 2 plan, and four rulings on the specification
+# 0029. The Stage 2 plan, and four rulings on the specification
 
 Date: 2026-12-05. Status: accepted.
 
 ## Context
 
-Decision 0027 made `docs/STAGE2_SPEC.md` the specification of Stage 2 and named the implementation
+Decision 0028 made `docs/STAGE2_SPEC.md` the specification of Stage 2 and named the implementation
 plan as the next step. While the plan was written, every file, exported name and signature it names
 was checked against the code. Four places were found where the specification could not be built as
 written, or where two of its parts disagreed. The owner ruled on each on 2026-12-05.
@@ -52,4 +52,4 @@ written, or where two of its parts disagreed. The owner ruled on each on 2026-12
   where ground truth already goes.
 - `calc-adapter` still exports nothing that reads a battle: both new exports answer from the
   calculator's data and from the description they are given.
-- Building starts with wave 1 of the plan. The next free decision number is 0029.
+- Building starts with wave 1 of the plan. The next free decision number is 0030.

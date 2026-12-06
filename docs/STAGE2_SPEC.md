@@ -1,13 +1,13 @@
 # Stage 2 specification: the ladder
 
-Date: 2026-12-05. Status: approved by the owner on 2026-12-05 (decision 0027). Nothing in this
-document is built yet. Decision 0028 records four rulings of the owner that sections 6.2, 6.5 and
+Date: 2026-12-05. Status: approved by the owner on 2026-12-05 (decision 0028). Nothing in this
+document is built yet. Decision 0029 records four rulings of the owner that sections 6.2, 6.5 and
 6.9 are read with.
 
 This is the specification Stage 2 is planned and built from. It starts from what Stage 1 left out
 on purpose (`docs/STAGE1_SPEC.md`, section 2), from that document's known gaps (section 11), and from
-decisions 0025 and 0026. Where it says "the builder decides", the choice is left to whoever
-implements the task, and is recorded in `docs/decisions/` (next free number: 0027, which records
+decisions 0025 to 0027. Where it says "the builder decides", the choice is left to whoever
+implements the task, and is recorded in `docs/decisions/` (next free number: 0028, which records
 this specification).
 
 Three words are used throughout:
@@ -848,7 +848,7 @@ Brought up to date in the same pull requests as the code they describe:
 - `README.md`: the current stage and what BattleLens is not. It still is not a battle bot: nothing
   submits a choice to a real battle.
 - `docs/FORMAT_SUPPORT.md` only if a `tracker` criterion changes (6.3). It is generated.
-- One decision record for this specification (0027), one for each choice this document leaves to
+- One decision record for this specification (0028), one for each choice this document leaves to
   the builder, and one for each measurement and reporting run that sections 6 and 7 say is recorded.
 
 ## 10. Left to the builder

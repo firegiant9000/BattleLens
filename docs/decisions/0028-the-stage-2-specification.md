@@ -1,10 +1,11 @@
-# 0027. The Stage 2 specification
+# 0028. The Stage 2 specification
 
 Date: 2026-12-05. Status: accepted.
 
 ## Context
 
-Stage 1 is merged on `main` (`8128e61`). Decision 0026 left two things to the Stage 2
+Stage 1 is merged on `main` (`8128e61`), and decision 0027 records the review fixes that followed
+it. Decision 0026 left two things to the Stage 2
 specification: whether more constructed teams are needed, and what becomes of the known gaps of
 `docs/STAGE1_SPEC.md`, section 11. The owner and the author worked out what Stage 2 is on
 2026-12-05. This record says what was decided, what was looked at before the document was
@@ -79,4 +80,4 @@ for choices in the specification.
 - The next step is the implementation plan, a working document kept outside the repository.
 - `README.md`, `docs/ARCHITECTURE.md` and `docs/INFORMATION_BOUNDARIES.md` still describe Stage 1 as
   the current stage. They change with the code, as spec section 9 says.
-- The next free decision number is 0028.
+- The next free decision number is 0029.
