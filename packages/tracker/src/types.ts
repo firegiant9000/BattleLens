@@ -13,6 +13,12 @@ export interface TrackedBoosts {
 
 /** What the protocol stream has shown about one Pokémon. */
 export interface TrackedPokemon {
+  /** The name its protocol lines call it by; unique within its side. */
+  readonly name: string;
+  /** The forme the first line that showed it gave. It never changes, whatever the forme becomes. */
+  readonly firstSpecies: string;
+  readonly level: number;
+  readonly fainted: boolean;
   /** The name of the forme the stream shows, for example `Charizard-Mega-Y`. */
   readonly species: string;
   /**
@@ -41,6 +47,17 @@ export interface TrackedSide {
    * the active Pokémon fainted until its replacement is shown: the protocol client empties the slot.
    */
   readonly active: TrackedPokemon | null;
+  /**
+   * Every Pokémon of the side the stream has shown, in the order first shown, one entry per name. One
+   * on the bench keeps the HP, status and moves it had when it left. `active` equals `team[activeIndex]`.
+   */
+  readonly team: readonly TrackedPokemon[];
+  /** The index in `team` of `active`; `null` exactly when `active` is `null`. */
+  readonly activeIndex: number | null;
+  /** How many Pokémon the side has, as the stream's team size line says (6 until it does). */
+  readonly size: number;
+  /** How many entries of `team` are fainted. */
+  readonly faintedCount: number;
   /** The ids of the side conditions in effect (entry hazards, screens and the like), sorted. */
   readonly conditions: readonly string[];
 }

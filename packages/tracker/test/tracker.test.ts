@@ -39,7 +39,10 @@ describe('tracker', () => {
     expect(view).toEqual({
       turn: 0,
       weather: null,
-      sides: { p1: { active: null, conditions: [] }, p2: { active: null, conditions: [] } },
+      sides: {
+        p1: { active: null, activeIndex: null, team: [], size: 6, faintedCount: 0, conditions: [] },
+        p2: { active: null, activeIndex: null, team: [], size: 6, faintedCount: 0, conditions: [] },
+      },
     });
   });
 
@@ -52,6 +55,10 @@ describe('tracker', () => {
   it('shows a switch-in with species, HP, no status, no boosts and no moves', () => {
     const tracker = started();
     expect(p1(tracker).active).toEqual({
+      name: 'Blissey',
+      firstSpecies: 'Blissey',
+      level: 100,
+      fainted: false,
       species: 'Blissey',
       hp: 651,
       maxHp: 651,
@@ -60,6 +67,10 @@ describe('tracker', () => {
       moves: [],
     });
     expect(p2(tracker).active).toEqual({
+      name: 'Caterpie',
+      firstSpecies: 'Caterpie',
+      level: 1,
+      fainted: false,
       species: 'Caterpie',
       hp: 100,
       maxHp: 100,
@@ -274,6 +285,10 @@ describe('tracker', () => {
     expect(p1(tracker).active?.species).toBe('Blissey');
     feed(tracker, ['|switch|p2a: Magikarp|Magikarp, L1, M|100/100']);
     expect(p2(tracker).active).toEqual({
+      name: 'Magikarp',
+      firstSpecies: 'Magikarp',
+      level: 1,
+      fainted: false,
       species: 'Magikarp',
       hp: 100,
       maxHp: 100,
@@ -320,7 +335,109 @@ describe('tracker', () => {
     });
   });
 
+  describe('the whole team', () => {
+    it('lists every Pokemon the stream has shown, in the order shown, and which is active', () => {
+      const tracker = started(
+        '|-damage|p2a: Caterpie|40/100',
+        '|-status|p2a: Caterpie|brn',
+        '|switch|p2a: Magikarp|Magikarp, L1, M|100/100',
+      );
+      const side = p2(tracker);
+      expect(side.team.map((member) => member.name)).toEqual(['Caterpie', 'Magikarp']);
+      expect(side.activeIndex).toBe(1);
+      expect(side.active).toEqual(side.team[1]);
+      expect(side.team[0]).toMatchObject({ hp: 40, maxHp: 100, status: 'brn' });
+      expect(p1(tracker).team.map((member) => member.name)).toEqual(['Blissey']);
+      expect(p1(tracker).activeIndex).toBe(0);
+    });
+
+    it('lists a Pokemon that was dragged in', () => {
+      const tracker = started('|drag|p1a: Chansey|Chansey, F|250/250');
+      expect(p1(tracker).team.map((member) => member.name)).toEqual(['Blissey', 'Chansey']);
+      expect(p1(tracker).activeIndex).toBe(1);
+    });
+
+    it('reads level, size and the fainted count', () => {
+      const tracker = started(
+        '|switch|p1a: Garchomp|Garchomp, L77, M|250/250',
+        '|-damage|p1a: Garchomp|0 fnt',
+        '|faint|p1a: Garchomp',
+      );
+      const side = p1(tracker);
+      expect(side.size).toBe(2);
+      expect(side.faintedCount).toBe(1);
+      expect(side.team[0]).toMatchObject({ name: 'Blissey', level: 100, fainted: false });
+      expect(side.team[1]).toMatchObject({ name: 'Garchomp', level: 77, fainted: true, hp: 0 });
+      expect(p2(tracker).faintedCount).toBe(0);
+      expect(p2(tracker).team[0]?.level).toBe(1);
+    });
+
+    it('keeps firstSpecies when the forme changes', () => {
+      const tracker = started(
+        '|switch|p2a: Mimikyu|Mimikyu, L88, F|100/100',
+        '|detailschange|p2a: Mimikyu|Mimikyu-Busted, L88, F',
+      );
+      expect(p2(tracker).active).toMatchObject({ species: 'Mimikyu-Busted', firstSpecies: 'Mimikyu' });
+      expect(p2(tracker).team[1]).toMatchObject({ species: 'Mimikyu-Busted', firstSpecies: 'Mimikyu' });
+    });
+
+    it('keeps firstSpecies when a volatile forme change shows another forme', () => {
+      const tracker = started(
+        '|switch|p2a: Aegislash|Aegislash, L80, M|100/100',
+        '|-formechange|p2a: Aegislash|Aegislash-Blade',
+      );
+      expect(p2(tracker).active).toMatchObject({ species: 'Aegislash-Blade', firstSpecies: 'Aegislash' });
+    });
+
+    it('has no active and no activeIndex after a faint, until the replacement is shown', () => {
+      const tracker = started('|-damage|p2a: Caterpie|0 fnt', '|faint|p2a: Caterpie');
+      expect(p2(tracker).active).toBeNull();
+      expect(p2(tracker).activeIndex).toBeNull();
+      expect(p2(tracker).team[0]).toMatchObject({ name: 'Caterpie', fainted: true });
+      feed(tracker, ['|switch|p2a: Magikarp|Magikarp, L1, M|100/100']);
+      expect(p2(tracker).activeIndex).toBe(1);
+      expect(p2(tracker).faintedCount).toBe(1);
+    });
+
+    it('holds one entry for a Terastallized Pokemon that switches out, back in and faints', () => {
+      const tracker = started(
+        '|switch|p2a: Morpeko|Morpeko, L80, M|100/100',
+        '|-terastallize|p2a: Morpeko|Electric',
+        '|switch|p2a: Caterpie|Caterpie, L1, M|100/100',
+        '|switch|p2a: Morpeko|Morpeko, L80, M|100/100',
+        '|-damage|p2a: Morpeko|0 fnt',
+        '|faint|p2a: Morpeko',
+      );
+      const side = p2(tracker);
+      expect(side.team.map((member) => member.name)).toEqual(['Caterpie', 'Morpeko']);
+      expect(side.team[1]).toMatchObject({ fainted: true, hp: 0, firstSpecies: 'Morpeko' });
+      expect(side.faintedCount).toBe(1);
+      expect(side.active).toBeNull();
+      expect(side.activeIndex).toBeNull();
+    });
+
+    it('keeps the moves a Terastallized Pokemon showed before it left', () => {
+      const tracker = started(
+        '|switch|p2a: Morpeko|Morpeko, L80, M|100/100',
+        '|-terastallize|p2a: Morpeko|Electric',
+        '|move|p2a: Morpeko|Aura Wheel|p1a: Blissey',
+        '|switch|p2a: Caterpie|Caterpie, L1, M|100/100',
+        '|switch|p2a: Morpeko|Morpeko, L80, M|50/100',
+      );
+      const side = p2(tracker);
+      expect(side.team).toHaveLength(2);
+      expect(side.active).toMatchObject({ name: 'Morpeko', hp: 50, moves: ['aurawheel'] });
+      expect(side.activeIndex).toBe(1);
+    });
+  });
+
   describe('a view', () => {
+    it('with the team is plain data', () => {
+      const tracker = started('|switch|p2a: Magikarp|Magikarp, L1, M|100/100', '|faint|p1a: Blissey');
+      const view = viewOf(tracker);
+      expect(JSON.parse(JSON.stringify(view))).toEqual(view);
+    });
+
     it('is plain data that survives a JSON round trip', () => {
       const tracker = started(
         '|-weather|RainDance',

@@ -18,8 +18,20 @@ export interface Tracker {
 
 interface TrackerState {
   readonly battle: Battle;
+  /** The forme the first line that showed a Pokémon gave, keyed `p1|Name`. The client keeps no such thing. */
+  readonly firstSpecies: Map<string, string>;
   /** Set once a line has failed; the client may be half-updated, so the tracker is not used again. */
   failure: string | null;
+}
+
+/** Records the forme a `|switch|`, `|drag|` or `|replace|` line shows, the first time it shows that name. */
+function noteFirstSpecies(state: TrackerState, args: readonly unknown[]): void {
+  if (args[0] !== 'switch' && args[0] !== 'drag' && args[0] !== 'replace') return;
+  const ident = args[1];
+  const details = args[2];
+  if (typeof ident !== 'string' || typeof details !== 'string') return;
+  const key = `${ident.slice(0, 2)}|${ident.slice(ident.indexOf(': ') + 2)}`;
+  if (!state.firstSpecies.has(key)) state.firstSpecies.set(key, details.split(',')[0]!.trim());
 }
 
 function wrap(state: TrackerState): Tracker {
@@ -34,7 +46,7 @@ function unwrap(tracker: Tracker): TrackerState {
 const generations = new Generations(Dex, (d) => !!d.exists);
 
 export function createTracker(): Tracker {
-  return wrap({ battle: new Battle(generations), failure: null });
+  return wrap({ battle: new Battle(generations), firstSpecies: new Map(), failure: null });
 }
 
 function describe(error: unknown): string {
@@ -69,6 +81,7 @@ export function feed(tracker: Tracker, lines: readonly string[]): void {
         throw new Error('the weather is not one this tracker knows');
       }
       state.battle.add(args, kwArgs);
+      noteFirstSpecies(state, args);
     } catch (error) {
       const message = `line ${index} of the chunk, ${JSON.stringify(line)}: ${describe(error)}`;
       state.failure = `it failed earlier on ${message}`;
@@ -123,9 +136,13 @@ function boostsOf(pokemon: Pokemon): TrackedBoosts {
   };
 }
 
-function pokemonOf(pokemon: Pokemon): TrackedPokemon {
+function pokemonOf(pokemon: Pokemon, firstSpecies: string): TrackedPokemon {
   const moves = pokemon.side.battle.gen.moves;
   return {
+    name: pokemon.name,
+    firstSpecies,
+    level: pokemon.level,
+    fainted: pokemon.fainted,
     species: pokemon.speciesForme,
     hp: pokemon.hp,
     maxHp: pokemon.maxhp,
@@ -140,10 +157,40 @@ function pokemonOf(pokemon: Pokemon): TrackedPokemon {
 
 const PENDING_MOVES: ReadonlySet<string> = new Set(['futuresight', 'doomdesire']);
 
-function sideOf(side: Side): TrackedSide {
-  const active = side.active[0];
+/**
+ * The side's team, one entry per name. The client can hold two entries for one Pokémon (a Terastallized
+ * Pokémon's search id is rewritten with its slot letter, so a later switch-in misses it and adds another).
+ * The later entry is the one the later lines were applied to, so it gives the state; the moves of every
+ * entry are kept, in the order shown.
+ */
+function teamOf(side: Side, id: SideId, firstSpecies: ReadonlyMap<string, string>): TrackedPokemon[] {
+  const team: TrackedPokemon[] = [];
+  const indexOfName = new Map<string, number>();
+  for (const pokemon of side.team) {
+    const entry = pokemonOf(pokemon, firstSpecies.get(`${id}|${pokemon.name}`) ?? pokemon.baseSpeciesForme);
+    const index = indexOfName.get(pokemon.name);
+    if (index === undefined) {
+      indexOfName.set(pokemon.name, team.length);
+      team.push(entry);
+    } else {
+      const earlier = team[index]!;
+      const moves = [...earlier.moves, ...entry.moves.filter((move) => !earlier.moves.includes(move))];
+      team[index] = { ...entry, firstSpecies: earlier.firstSpecies, moves };
+    }
+  }
+  return team;
+}
+
+function sideOf(side: Side, id: SideId, firstSpecies: ReadonlyMap<string, string>): TrackedSide {
+  const team = teamOf(side, id, firstSpecies);
+  const activePokemon = side.active[0];
+  const index = activePokemon ? team.findIndex((member) => member.name === activePokemon.name) : -1;
   return {
-    active: active ? pokemonOf(active) : null,
+    active: index >= 0 ? team[index]! : null,
+    activeIndex: index >= 0 ? index : null,
+    team,
+    size: side.totalPokemon,
+    faintedCount: team.filter((member) => member.fainted).length,
     // The client deletes a condition when it ends, so every key is in effect. It also files a pending
     // Future Sight or Doom Desire under the user's side; that is no side condition, and is left out.
     conditions: Object.keys(side.sideConditions)
@@ -158,6 +205,10 @@ export function viewOf(tracker: Tracker): TrackedBattle {
     throw new AdapterError('protocol-exception', `the tracker is broken: ${state.failure}`);
   }
   const { battle } = state;
-  const sides: Record<SideId, TrackedSide> = { p1: sideOf(battle.p1), p2: sideOf(battle.p2) };
+  const { firstSpecies } = state;
+  const sides: Record<SideId, TrackedSide> = {
+    p1: sideOf(battle.p1, 'p1', firstSpecies),
+    p2: sideOf(battle.p2, 'p2', firstSpecies),
+  };
   return { turn: battle.turn, weather: weatherOf(battle), sides };
 }

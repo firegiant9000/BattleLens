@@ -34,7 +34,30 @@ function truthMon(hp: number, maxHp: number, moves: string[]): PokemonTruth {
 }
 
 function viewMon(hp: number, maxHp: number, moves: string[]): TrackedPokemon {
-  return { species: 'Pikachu', hp, maxHp, status: '', boosts: ZERO, moves };
+  return {
+    name: 'Pikachu',
+    firstSpecies: 'Pikachu',
+    level: 100,
+    fainted: false,
+    species: 'Pikachu',
+    hp,
+    maxHp,
+    status: '',
+    boosts: ZERO,
+    moves,
+  };
+}
+
+/** A tracked side holding only its active Pokémon, as the checks read it. */
+function viewSide(active: TrackedPokemon | null, conditions: readonly string[]): TrackedBattle['sides'][SideId] {
+  return {
+    active,
+    activeIndex: active === null ? null : 0,
+    team: active === null ? [] : [active],
+    size: 6,
+    faintedCount: 0,
+    conditions,
+  };
 }
 
 interface Overrides {
@@ -59,14 +82,8 @@ function pair(o: Overrides = {}): { view: TrackedBattle; truth: BattleTruth } {
     turn: 3,
     weather: o.viewWeather === undefined ? null : o.viewWeather,
     sides: {
-      p1: {
-        active: mon(viewMon(211, 300, ['tackle', 'surf']), o.viewP1),
-        conditions: o.viewConditions?.p1 ?? [],
-      },
-      p2: {
-        active: mon(viewMon(50, 100, ['thunderbolt']), o.viewP2),
-        conditions: o.viewConditions?.p2 ?? [],
-      },
+      p1: viewSide(mon(viewMon(211, 300, ['tackle', 'surf']), o.viewP1), o.viewConditions?.p1 ?? []),
+      p2: viewSide(mon(viewMon(50, 100, ['thunderbolt']), o.viewP2), o.viewConditions?.p2 ?? []),
     },
   };
   const side = (id: SideId, active: PokemonTruth | null): BattleTruth['sides'][SideId] => ({
