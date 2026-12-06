@@ -144,6 +144,31 @@ describe('replayGame', () => {
     expect(problems.join('\n')).toMatch(/choice-refused for p2/);
   });
 
+  describe('a refused event', () => {
+    const refusedAt = (): number => trap.events.findIndex((e) => e.outcome === 'refused');
+
+    it('followed by an event of the other side is reported', { timeout: 20_000 }, () => {
+      const i = refusedAt();
+      const side = trap.events[i]!.side;
+      const other = trap.events.find((e) => e.side !== side)!;
+      const events = [...trap.events.slice(0, i + 1), other, ...trap.events.slice(i + 1)];
+      const problems = replayGame({ ...trap, events });
+      expect(problems.join('\n')).toContain(`event ${i} is refused but is not followed by an event of ${side}`);
+    });
+
+    it('repeated before its side has a choice accepted is reported', { timeout: 20_000 }, () => {
+      const i = refusedAt();
+      const events = [...trap.events.slice(0, i + 1), trap.events[i]!, ...trap.events.slice(i + 1)];
+      const problems = replayGame({ ...trap, events });
+      expect(problems.join('\n')).toMatch(new RegExp(`event ${i + 1} .* is refused again before any choice`));
+    });
+
+    it('removed from a record cannot be detected: a refusal leaves nothing in the log', { timeout: 20_000 }, () => {
+      const i = refusedAt();
+      const events = trap.events.filter((_, index) => index !== i);
+      expect(replayGame({ ...trap, events })).toEqual([]);
+    });
+  });
 
   const firstAccepted = (r: GameRecord): number => r.events.findIndex((e) => e.outcome === 'accepted');
   const withEvent = (r: GameRecord, index: number, event: GameEvent): GameRecord => ({

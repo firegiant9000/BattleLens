@@ -43,6 +43,26 @@ function structuralProblems(record: GameRecord): string[] {
       problems.push(`event ${index} is failed but the record is not compromised as simulator-error`);
     }
   }
+  // After a refusal `playGame` asks the same side again at once, or stops the game: a refused event that
+  // is not last is followed by an event of its own side, and a side's choice is never refused twice
+  // before one of its choices is accepted. Refusals leave no trace in the log, so these rules are the only
+  // check on an added refusal; a removed one cannot be detected.
+  const refusedSince: Record<string, Set<string>> = {};
+  for (const [index, event] of events.entries()) {
+    if (event.outcome !== 'refused') {
+      if (event.outcome === 'accepted') delete refusedSince[event.side];
+      continue;
+    }
+    const next = events[index + 1];
+    if (next !== undefined && next.side !== event.side) {
+      problems.push(`event ${index} is refused but is not followed by an event of ${event.side}`);
+    }
+    const seen = (refusedSince[event.side] ??= new Set());
+    if (seen.has(event.choice)) {
+      problems.push(`event ${index} (${event.side} "${event.choice}") is refused again before any choice of that side was accepted`);
+    }
+    seen.add(event.choice);
+  }
   return problems;
 }
 
@@ -62,7 +82,10 @@ function structuralProblems(record: GameRecord): string[] {
  * compromised as `choice-refused` must end with a refused event of the compromised side, and a `failed`
  * event may only be the last event of a record compromised as `simulator-error`. Nothing is required of
  * the other reasons: an `agent-unlisted-action` after a re-ask legitimately ends with a refused event, and a
- * `simulator-error` can arise before any submission.
+ * `simulator-error` can arise before any submission. Two more rules follow from how `playGame` re-asks:
+ * a refused event that is not last is followed by an event of its own side, and a side's choice is not
+ * refused twice before one of its choices is accepted. A refusal puts nothing in the log, so a refused
+ * event removed from a record still replays with no difference; that is a limit of replay.
  */
 export function replayGame(record: GameRecord): string[] {
   getFormat(record.format);
