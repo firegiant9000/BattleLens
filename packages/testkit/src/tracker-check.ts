@@ -2,7 +2,23 @@ import type { SideId } from '@battlelens/core';
 import type { BattleTruth, PokemonTruth } from '@battlelens/sim-adapter';
 import type { TrackedBattle, TrackedPokemon } from '@battlelens/tracker';
 
-export const TRACKER_CHECKS = ['ownHp', 'oppHp', 'status', 'boosts', 'weather', 'hazards', 'movesSubset'] as const;
+export const TRACKER_CHECKS = [
+  'ownHp',
+  'oppHp',
+  'status',
+  'boosts',
+  'weather',
+  'hazards',
+  'movesSubset',
+  'team',
+  'counts',
+  'level',
+  'fainted',
+  'item',
+  'ability',
+  'teraType',
+  'moveUses',
+] as const;
 export type TrackerCheck = (typeof TRACKER_CHECKS)[number];
 export const HAZARD_IDS = ['stealthrock', 'spikes', 'toxicspikes', 'stickyweb'] as const;
 export interface TrackerMismatch {
@@ -16,13 +32,25 @@ function boostText(boosts: Readonly<Record<(typeof STAGES)[number], number>>): s
   return STAGES.map((stage) => `${stage}${boosts[stage]}`).join(',');
 }
 
+/** What the driver has seen of the truth since the battle began. A check that needs it is skipped without it. */
+export interface TruthHistory {
+  /** By side, then by a Pokémon's name: the species truth gave it at the first decision point. */
+  readonly firstSpecies: Readonly<Record<SideId, Readonly<Record<string, string>>>>;
+}
+
 /**
  * Compares what a tracker fed `own`'s protocol stream holds with ground truth.
  * Returns `null` when the position is not compared: in the truth, a side has no active Pokémon or an
  * active Pokémon has 0 HP. Otherwise returns one entry per failed check, in TRACKER_CHECKS order;
- * an empty array means all seven hold.
+ * an empty array means all fifteen hold. A tracked Pokémon is matched to the truth's Pokémon of the same
+ * side by `name`.
  */
-export function trackerMismatches(view: TrackedBattle, truth: BattleTruth, own: SideId): TrackerMismatch[] | null {
+export function trackerMismatches(
+  view: TrackedBattle,
+  truth: BattleTruth,
+  own: SideId,
+  history?: TruthHistory,
+): TrackerMismatch[] | null {
   const opp: SideId = own === 'p1' ? 'p2' : 'p1';
   const trueOwn = truth.sides[own].active;
   const trueOpp = truth.sides[opp].active;
@@ -115,6 +143,182 @@ export function trackerMismatches(view: TrackedBattle, truth: BattleTruth, own: 
     }
   }
 
+  // Checks 8 to 15 hold every tracked Pokémon of both sides against the truth's Pokémon of its name. A
+  // tracked Pokémon with no such truth Pokémon fails `team` and is left out of the others.
+  const matches = { p1: matchTeam(view.sides.p1.team, truth.sides.p1.team, history?.firstSpecies.p1), p2: matchTeam(view.sides.p2.team, truth.sides.p2.team, history?.firstSpecies.p2) };
+  const eachTracked = (
+    check: TrackerCheck,
+    compare: (side: SideId, tracked: TrackedPokemon, actual: PokemonTruth, holders: readonly PokemonTruth[]) => string | null,
+  ): void => {
+    const problems: string[] = [];
+    for (const side of [own, opp]) {
+      // With an Illusion user on the opposing team the stream names the imitated Pokémon for what the
+      // Illusion user does (the owner's ruling of 2026-12-02, decision 0009), so what a Pokémon carries and
+      // uses is held against the whole team, as `movesSubset` is. The own side's stream names them truly.
+      const teamLevel = side === opp && hasIllusionUser(truth, opp);
+      for (const tracked of view.sides[side].team) {
+        const actual = matches[side].get(tracked)?.actual;
+        if (!actual) continue;
+        const problem = compare(side, tracked, actual, teamLevel ? truth.sides[side].team : [actual]);
+        if (problem !== null) problems.push(`${side} ${tracked.name} ${problem}`);
+      }
+    }
+    if (problems.length > 0) fail(check, problems.join('; '));
+  };
+
+  // 8. The team: every tracked Pokémon is a real one, the active index names the true active, and
+  // with a history each first forme is the one truth gave at the start.
+  const teamProblems: string[] = [];
+  for (const side of [own, opp]) {
+    const tracked = view.sides[side];
+    const trueTeam = truth.sides[side].team;
+    for (const pokemon of tracked.team) {
+      const match = matches[side].get(pokemon);
+      if (!match) {
+        teamProblems.push(`${side} tracked ${pokemon.name} has no truth Pokémon of that name`);
+      } else if (history !== undefined) {
+        const first = history.firstSpecies[side][match.actual.name];
+        if (first === undefined || !(match.preview ? speciesMatches(pokemon.firstSpecies, first) : pokemon.firstSpecies === first)) {
+          teamProblems.push(`${side} ${pokemon.name} firstSpecies tracker ${pokemon.firstSpecies} truth ${first ?? 'none'}`);
+        }
+      }
+    }
+    const trackedActive = tracked.activeIndex === null ? undefined : tracked.team[tracked.activeIndex];
+    if (!trackedActive) teamProblems.push(missing(side));
+    else if (trackedActive.name !== truth.sides[side].active?.name) {
+      teamProblems.push(`${side} active tracker ${trackedActive.name} truth ${truth.sides[side].active?.name ?? 'none'}`);
+    }
+  }
+  if (teamProblems.length > 0) fail('team', teamProblems.join('; '));
+
+  // 9. Counts: the team size and the number fainted.
+  const countProblems: string[] = [];
+  for (const side of [own, opp]) {
+    const trueTeam = truth.sides[side].team;
+    const trueFainted = trueTeam.filter((pokemon) => pokemon.fainted).length;
+    const tracked = view.sides[side];
+    if (tracked.size !== trueTeam.length) countProblems.push(`${side} size tracker ${tracked.size} truth ${trueTeam.length}`);
+    if (tracked.faintedCount !== trueFainted) {
+      countProblems.push(`${side} faintedCount tracker ${tracked.faintedCount} truth ${trueFainted}`);
+    }
+  }
+  if (countProblems.length > 0) fail('counts', countProblems.join('; '));
+
+  // 10. Level.
+  eachTracked('level', (_side, tracked, actual) =>
+    tracked.level === actual.level ? null : `level tracker ${tracked.level} truth ${actual.level}`,
+  );
+
+  // 11. Fainted.
+  eachTracked('fainted', (_side, tracked, actual) =>
+    tracked.fainted === actual.fainted ? null : `fainted tracker ${tracked.fainted} truth ${actual.fainted}`,
+  );
+
+  // 12. Item. A gone item is compared only when the stream named it.
+  eachTracked('item', (_side, tracked, _actual, holders) => {
+    const item = tracked.item;
+    if (item.state === 'held' && !holders.some((h) => h.item === item.id)) {
+      return `item tracker held ${item.id} truth ${holders.map((h) => h.item || 'none').join('/')}`;
+    }
+    if (item.state === 'gone' && item.id !== null && !holders.some((h) => h.item !== item.id)) {
+      return `item tracker gone ${item.id} truth holds it`;
+    }
+    if (item.state !== 'unseen' && item.original && item.id !== null) {
+      const id = item.id;
+      if (!holders.some((h) => h.created.item === id)) {
+        return `item tracker original ${id} truth created ${holders.map((h) => h.created.item || 'none').join('/')}`;
+      }
+    }
+    return null;
+  });
+
+  // 13. Ability.
+  eachTracked('ability', (_side, tracked, _actual, holders) => {
+    const ability = tracked.ability;
+    if (ability === null) return null;
+    if (!holders.some((h) => h.ability === ability.id)) {
+      return `ability tracker ${ability.id} truth ${holders.map((h) => h.ability).join('/')}`;
+    }
+    // Named exception: a forme change (Mega Evolution, a Terastallized Ogerpon or Terapagos) gives the Pokémon
+    // its forme's ability without that ability coming from elsewhere, so `original` is held against the
+    // ability the set was created with or the one its forme has (`baseAbility`, which Mummy, Skill Swap
+    // and the like leave alone).
+    if (ability.original && !holders.some((h) => h.created.ability === ability.id || h.baseAbility === ability.id)) {
+      return `ability tracker original ${ability.id} truth created ${holders.map((h) => h.created.ability).join('/')} forme ${holders.map((h) => h.baseAbility).join('/')}`;
+    }
+    return null;
+  });
+
+  // 14. Tera type.
+  eachTracked('teraType', (_side, tracked, actual) =>
+    tracked.teraType === actual.terastallized
+      ? null
+      : `teraType tracker ${tracked.teraType ?? 'none'} truth ${actual.terastallized ?? 'none'}`,
+  );
+
+  // 15. Move uses: no move was shown used more often than the PP it spent. A transformed Pokémon, or one
+  // with Mimic, holds moves that are not its own slots, so it is left out, as in `movesSubset`.
+  eachTracked('moveUses', (_side, tracked, _actual, holders) => {
+    if (holders.some((h) => h.transformed || Object.hasOwn(h.volatiles, 'mimic'))) return null;
+    const over: string[] = [];
+    for (const [id, count] of Object.entries(tracked.moveUses)) {
+      const spent = holders.reduce((total, h) => {
+        const slot = h.moves.find((move) => move.id === id);
+        return total + (slot ? slot.maxPp - slot.pp : 0);
+      }, 0);
+      if (count > spent) over.push(`${id} ${count} > ${spent}`);
+    }
+    return over.length > 0 ? `moveUses tracker above PP spent: ${over.join(', ')}` : null;
+  });
+
+  return out;
+}
+
+interface TeamMatch {
+  readonly actual: PokemonTruth;
+  /** The tracked Pokémon is a team-preview entry, matched by species because the stream gave no name. */
+  readonly preview: boolean;
+}
+
+/** Whether a tracked species, which may end in the preview's wildcard (`Zamazenta-*`), names `species`. */
+function speciesMatches(tracked: string, species: string): boolean {
+  if (!tracked.endsWith('-*')) return tracked === species;
+  const base = tracked.slice(0, -2);
+  return species === base || species.startsWith(`${base}-`);
+}
+
+/**
+ * Matches each tracked Pokémon to the truth's Pokémon of the same name. Named exception: a Pokémon that
+ * only a `|poke|` line of team preview has shown is tracked under its species, the stream having given
+ * no nickname and, for some, only `Species-*` for a forme chosen on arrival, so it can have no truth
+ * Pokémon of its name. It is matched by species to a truth Pokémon that no name has matched, and
+ * `firstSpecies` is then compared with the wildcard allowed.
+ */
+function matchTeam(
+  tracked: readonly TrackedPokemon[],
+  trueTeam: readonly PokemonTruth[],
+  startSpecies: Readonly<Record<string, string>> | undefined,
+): Map<TrackedPokemon, TeamMatch> {
+  const out = new Map<TrackedPokemon, TeamMatch>();
+  const claimed = new Set<PokemonTruth>();
+  for (const pokemon of tracked) {
+    const actual = trueTeam.find((candidate) => candidate.name === pokemon.name);
+    if (actual) {
+      out.set(pokemon, { actual, preview: false });
+      claimed.add(actual);
+    }
+  }
+  for (const pokemon of tracked) {
+    if (out.has(pokemon)) continue;
+    const actual = trueTeam.find(
+      (candidate) =>
+        !claimed.has(candidate) && speciesMatches(pokemon.firstSpecies, startSpecies?.[candidate.name] ?? candidate.species),
+    );
+    if (actual) {
+      out.set(pokemon, { actual, preview: true });
+      claimed.add(actual);
+    }
+  }
   return out;
 }
 

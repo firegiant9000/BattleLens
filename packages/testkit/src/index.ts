@@ -24,4 +24,4 @@ export type {
   TrackerGameResult,
 } from './tracker-game.js';
 export { HAZARD_IDS, TRACKER_CHECKS, trackerMismatches } from './tracker-check.js';
-export type { TrackerCheck, TrackerMismatch } from './tracker-check.js';
+export type { TrackerCheck, TrackerMismatch, TruthHistory } from './tracker-check.js';

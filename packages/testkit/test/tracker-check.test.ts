@@ -3,6 +3,7 @@ import type { SideId } from '@battlelens/core';
 import type { BattleTruth, EffectsTruth, PokemonTruth } from '@battlelens/sim-adapter';
 import type { TrackedBattle, TrackedPokemon } from '@battlelens/tracker';
 import { HAZARD_IDS, TRACKER_CHECKS, trackerMismatches } from '../src/index.js';
+import type { TruthHistory } from '../src/index.js';
 
 const ZERO = { atk: 0, def: 0, spa: 0, spd: 0, spe: 0, accuracy: 0, evasion: 0 };
 const STATS = { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
@@ -37,7 +38,7 @@ function viewMon(hp: number, maxHp: number, moves: string[]): TrackedPokemon {
   return {
     name: 'Pikachu',
     firstSpecies: 'Pikachu',
-    level: 100,
+    level: 80,
     fainted: false,
     species: 'Pikachu',
     hp,
@@ -52,17 +53,38 @@ function viewMon(hp: number, maxHp: number, moves: string[]): TrackedPokemon {
   };
 }
 
-/** A tracked side holding only its active Pokémon, as the checks read it. */
-function viewSide(active: TrackedPokemon | null, conditions: readonly string[]): TrackedBattle['sides'][SideId] {
+/** A tracked side: its active Pokémon followed by `bench`, as the checks read it; `size` is the truth's team length. */
+function viewSide(
+  active: TrackedPokemon | null,
+  conditions: readonly string[],
+  bench: readonly TrackedPokemon[],
+  size: number,
+): TrackedBattle['sides'][SideId] {
+  const team = [...(active === null ? [] : [active]), ...bench];
   return {
     active,
     activeIndex: active === null ? null : 0,
-    team: active === null ? [] : [active],
-    size: 6,
-    faintedCount: 0,
+    team,
+    size,
+    faintedCount: team.filter((pokemon) => pokemon.fainted).length,
     conditions,
   };
 }
+
+/** A Pokémon on the bench of the truth, and the view of it. */
+const benchTruth = (name: string, change: Partial<PokemonTruth> = {}): PokemonTruth => ({
+  ...truthMon(100, 100, ['tackle']),
+  name,
+  species: name,
+  ...change,
+});
+const benchView = (name: string, change: Partial<TrackedPokemon> = {}): TrackedPokemon => ({
+  ...viewMon(100, 100, ['tackle']),
+  name,
+  firstSpecies: name,
+  species: name,
+  ...change,
+});
 
 interface Overrides {
   /** Changes to the tracker's p1 and p2 active Pokémon, `null` for none. */
@@ -76,6 +98,8 @@ interface Overrides {
   readonly truthConditions?: Partial<Record<SideId, EffectsTruth>>;
   /** The truth's Pokémon on the bench; the team is the active Pokémon followed by these. */
   readonly truthBench?: Partial<Record<SideId, readonly PokemonTruth[]>>;
+  /** The tracker's Pokémon on the bench, after the active one. */
+  readonly viewBench?: Partial<Record<SideId, readonly TrackedPokemon[]>>;
 }
 
 /** A matching pair: p1 at 211/300 exactly, p2 at truth 100/200 and view 50/100, no weather, no conditions. */
@@ -86,8 +110,8 @@ function pair(o: Overrides = {}): { view: TrackedBattle; truth: BattleTruth } {
     turn: 3,
     weather: o.viewWeather === undefined ? null : o.viewWeather,
     sides: {
-      p1: viewSide(mon(viewMon(211, 300, ['tackle', 'surf']), o.viewP1), o.viewConditions?.p1 ?? []),
-      p2: viewSide(mon(viewMon(50, 100, ['thunderbolt']), o.viewP2), o.viewConditions?.p2 ?? []),
+      p1: viewSide(mon(viewMon(211, 300, ['tackle', 'surf']), o.viewP1), o.viewConditions?.p1 ?? [], o.viewBench?.p1 ?? [], 1 + (o.truthBench?.p1?.length ?? 0)),
+      p2: viewSide(mon(viewMon(50, 100, ['thunderbolt']), o.viewP2), o.viewConditions?.p2 ?? [], o.viewBench?.p2 ?? [], 1 + (o.truthBench?.p2?.length ?? 0)),
     },
   };
   const side = (id: SideId, active: PokemonTruth | null): BattleTruth['sides'][SideId] => ({
@@ -110,25 +134,31 @@ function pair(o: Overrides = {}): { view: TrackedBattle; truth: BattleTruth } {
 
 const checks = (r: ReturnType<typeof trackerMismatches>): string[] | undefined => r?.map((m) => m.check);
 
-function run(o: Overrides = {}, own: SideId = 'p1'): ReturnType<typeof trackerMismatches> {
+function run(o: Overrides = {}, own: SideId = 'p1', history?: TruthHistory): ReturnType<typeof trackerMismatches> {
   const { view, truth } = pair(o);
-  return trackerMismatches(view, truth, own);
+  return trackerMismatches(view, truth, own, history);
 }
 
+const SEVEN = ['ownHp', 'oppHp', 'status', 'boosts', 'weather', 'hazards', 'movesSubset'];
+const EIGHT = ['team', 'counts', 'level', 'fainted', 'item', 'ability', 'teraType', 'moveUses'];
+
 describe('trackerMismatches', () => {
-  it('lists the check names and hazard ids', () => {
-    expect(TRACKER_CHECKS).toEqual(['ownHp', 'oppHp', 'status', 'boosts', 'weather', 'hazards', 'movesSubset']);
+  it('lists the hazard ids', () => {
     expect(HAZARD_IDS).toEqual(['stealthrock', 'spikes', 'toxicspikes', 'stickyweb']);
   });
 
-  it('reports all seven checks, in order, when every one fails', () => {
+  it('TRACKER_CHECKS lists the seven and then the eight new checks, in order', () => {
+    expect(TRACKER_CHECKS).toEqual([...SEVEN, ...EIGHT]);
+  });
+
+  it('reports all seven first checks, in order, when every one fails', () => {
     const result = run({
       viewP1: { hp: 210, status: 'par' },
       viewP2: { hp: 90, boosts: { ...ZERO, spe: 1 }, moves: ['earthquake'] },
       viewWeather: 'sunnyday',
       viewConditions: { p2: ['spikes'] },
     });
-    expect(checks(result)).toEqual([...TRACKER_CHECKS]);
+    expect(checks(result)).toEqual(SEVEN);
   });
 
   describe('with own p2', () => {
@@ -374,12 +404,201 @@ describe('trackerMismatches', () => {
   describe('a tracker with no active Pokémon', () => {
     it('fails the checks that need the own side when it is missing', () => {
       const result = run({ viewP1: null });
-      expect(checks(result)).toEqual(['ownHp', 'status', 'boosts']);
+      expect(checks(result)).toEqual(['ownHp', 'status', 'boosts', 'team']);
       expect(result?.[0]?.detail).toBe('p1 tracker has no active Pokémon');
     });
 
     it('fails the checks that need the opposing side when it is missing', () => {
-      expect(checks(run({ viewP2: null }))).toEqual(['oppHp', 'status', 'boosts', 'movesSubset']);
+      expect(checks(run({ viewP2: null }))).toEqual(['oppHp', 'status', 'boosts', 'movesSubset', 'team']);
+    });
+  });
+
+  describe('team', () => {
+    it('fails for a tracked Pokémon the truth has no Pokémon of that name for', () => {
+      const result = run({ viewBench: { p2: [benchView('Eevee')] }, truthBench: { p2: [benchTruth('Snorlax')] } });
+      expect(checks(result)).toEqual(['team']);
+      expect(result?.[0]?.detail).toContain('Eevee');
+    });
+
+    it('passes when every tracked Pokémon has one', () => {
+      expect(run({ viewBench: { p2: [benchView('Eevee')] }, truthBench: { p2: [benchTruth('Eevee')] } })).toEqual([]);
+    });
+
+    it('fails when activeIndex does not name the truth active', () => {
+      const { view, truth } = pair({
+        viewBench: { p1: [benchView('Eevee')] },
+        truthBench: { p1: [benchTruth('Eevee')] },
+      });
+      const p1 = { ...view.sides.p1, activeIndex: 1 };
+      const result = trackerMismatches({ ...view, sides: { ...view.sides, p1 } }, truth, 'p1');
+      expect(checks(result)).toEqual(['team']);
+    });
+
+    it('with a history, fails a firstSpecies that is not the history\'s', () => {
+      const history: TruthHistory = { firstSpecies: { p1: { Pikachu: 'Pikachu' }, p2: { Pikachu: 'Raichu' } } };
+      expect(checks(run({}, 'p1', history))).toEqual(['team']);
+    });
+
+    it('with a history, passes firstSpecies that are the history\'s', () => {
+      const history: TruthHistory = { firstSpecies: { p1: { Pikachu: 'Pikachu' }, p2: { Pikachu: 'Pikachu' } } };
+      expect(run({}, 'p1', history)).toEqual([]);
+    });
+  });
+
+  describe('a team-preview entry, tracked under its species because the stream gave no name', () => {
+    const truthBench = { p2: [benchTruth('Zamazenta', { species: 'Zamazenta-Crowned' })] };
+    const history: TruthHistory = {
+      firstSpecies: { p1: { Pikachu: 'Pikachu' }, p2: { Pikachu: 'Pikachu', Zamazenta: 'Zamazenta-Crowned' } },
+    };
+    it('is matched by species, the wildcard standing for any forme', () => {
+      const viewBench = { p2: [benchView('Zamazenta-*', { firstSpecies: 'Zamazenta-*', species: 'Zamazenta-*' })] };
+      expect(run({ truthBench, viewBench }, 'p1', history)).toEqual([]);
+    });
+    it('fails when no unmatched truth Pokémon has that species', () => {
+      const viewBench = { p2: [benchView('Eevee-*', { firstSpecies: 'Eevee-*' })] };
+      expect(checks(run({ truthBench, viewBench }, 'p1', history))).toContain('team');
+    });
+    it('is still held to the truth of the Pokémon it matches', () => {
+      const viewBench = { p2: [benchView('Zamazenta-*', { firstSpecies: 'Zamazenta-*', level: 79 })] };
+      expect(checks(run({ truthBench, viewBench }, 'p1', history))).toEqual(['level']);
+    });
+  });
+
+  it('the checks that need a history are skipped without one', () => {
+    expect(run({ viewP1: { firstSpecies: 'Raichu' } })).toEqual([]);
+    const history: TruthHistory = { firstSpecies: { p1: { Pikachu: 'Pikachu' }, p2: { Pikachu: 'Pikachu' } } };
+    expect(checks(run({ viewP1: { firstSpecies: 'Raichu' } }, 'p1', history))).toEqual(['team']);
+  });
+
+  describe('counts', () => {
+    const faintedBench = { p1: [benchTruth('Eevee', { hp: 0, fainted: true })] };
+    it('passes when size and faintedCount agree', () => {
+      const viewBench = { p1: [benchView('Eevee', { fainted: true })] };
+      expect(run({ truthBench: faintedBench, viewBench })).toEqual([]);
+    });
+    it('fails when faintedCount differs', () => {
+      const result = run({ truthBench: faintedBench, viewBench: { p1: [benchView('Eevee')] } });
+      expect(checks(result)).toEqual(['counts', 'fainted']);
+      const { view, truth } = pair({ truthBench: faintedBench, viewBench: { p1: [benchView('Eevee', { fainted: true })] } });
+      const p1 = { ...view.sides.p1, faintedCount: 0 };
+      expect(checks(trackerMismatches({ ...view, sides: { ...view.sides, p1 } }, truth, 'p1'))).toEqual(['counts']);
+    });
+    it('fails when size differs, on the opposing side too', () => {
+      const { view, truth } = pair();
+      const p2 = { ...view.sides.p2, size: 6 };
+      expect(checks(trackerMismatches({ ...view, sides: { ...view.sides, p2 } }, truth, 'p1'))).toEqual(['counts']);
+    });
+  });
+
+  describe('level', () => {
+    it('fails for a level that is not the truth\'s, on the bench', () => {
+      const result = run({
+        viewBench: { p2: [benchView('Eevee', { level: 79 })] },
+        truthBench: { p2: [benchTruth('Eevee', { level: 80 })] },
+      });
+      expect(checks(result)).toEqual(['level']);
+    });
+    it('passes for equal levels', () => {
+      expect(run({ viewP1: { level: 80 } })).toEqual([]);
+    });
+  });
+
+  describe('fainted', () => {
+    it('fails when the tracker says fainted and the truth does not', () => {
+      const result = run({ viewBench: { p1: [benchView('Eevee', { fainted: true })] }, truthBench: { p1: [benchTruth('Eevee')] } });
+      expect(checks(result)).toContain('fainted');
+    });
+    it('passes when both say fainted', () => {
+      const truthBench = { p1: [benchTruth('Eevee', { hp: 0, fainted: true })] };
+      expect(run({ truthBench, viewBench: { p1: [benchView('Eevee', { fainted: true })] } })).toEqual([]);
+    });
+  });
+
+  describe('item', () => {
+    const held = (id: string, original = true): TrackedPokemon['item'] => ({ state: 'held', id, original });
+    it('an item the view calls held that truth does not hold fails item', () => {
+      const result = run({ viewP1: { item: held('leftovers') }, truthP1: { item: '', created: { ...truthMon(1, 1, []).created, item: 'leftovers' } } });
+      expect(checks(result)).toEqual(['item']);
+    });
+    it('passes for a held item truth holds that it was created with', () => {
+      const created = { ...truthMon(1, 1, []).created, item: 'leftovers' };
+      expect(run({ viewP1: { item: held('leftovers') }, truthP1: { item: 'leftovers', created } })).toEqual([]);
+    });
+    it('fails an original item that is not the created one', () => {
+      expect(checks(run({ viewP1: { item: held('leftovers') }, truthP1: { item: 'leftovers' } }))).toEqual(['item']);
+      expect(run({ viewP1: { item: held('leftovers', false) }, truthP1: { item: 'leftovers' } })).toEqual([]);
+    });
+    it('a gone item fails when truth still holds that id, and passes when it does not', () => {
+      const gone: TrackedPokemon['item'] = { state: 'gone', id: 'sitrusberry', original: false };
+      expect(checks(run({ viewP2: { item: gone }, truthP2: { item: 'sitrusberry' } }))).toEqual(['item']);
+      expect(run({ viewP2: { item: gone }, truthP2: { item: '' } })).toEqual([]);
+    });
+    it('a gone item with no id is not compared', () => {
+      expect(run({ viewP2: { item: { state: 'gone', id: null, original: true } }, truthP2: { item: 'x' } })).toEqual([]);
+    });
+    it('held against the whole opposing team when it has an Illusion user', () => {
+      const zoroark = benchTruth('Zoroark', { ability: 'illusion', baseAbility: 'illusion', item: 'choicescarf' });
+      const view = { viewP2: { item: held('choicescarf', false) } };
+      expect(run({ ...view, truthBench: { p2: [zoroark] } })).toEqual([]);
+      expect(checks(run({ ...view, truthBench: { p2: [benchTruth('Zoroark')] } }))).toEqual(['item']);
+    });
+  });
+
+  describe('ability', () => {
+    it('fails when the truth ability is not the id', () => {
+      expect(checks(run({ viewP2: { ability: { id: 'levitate', original: false } } }))).toEqual(['ability']);
+    });
+    it('fails an original ability that is not the created one', () => {
+      expect(checks(run({ viewP1: { ability: { id: 'static', original: true } }, truthP1: { baseAbility: 'lightningrod', created: { ...truthMon(1, 1, []).created, ability: 'lightningrod' } } }))).toEqual(['ability']);
+    });
+    it('an original ability may be the one the forme gives, as after a Mega Evolution', () => {
+      const created = { ...truthMon(1, 1, []).created, ability: 'blaze' };
+      const view = { ability: { id: 'drought', original: true } };
+      expect(run({ viewP1: view, truthP1: { created, ability: 'drought', baseAbility: 'drought' } })).toEqual([]);
+      expect(checks(run({ viewP1: view, truthP1: { created, ability: 'drought', baseAbility: 'blaze' } }))).toEqual(['ability']);
+    });
+    it('passes for the truth ability, original and created', () => {
+      expect(run({ viewP1: { ability: { id: 'static', original: true } } })).toEqual([]);
+    });
+    it('is not checked while the ability is not shown', () => {
+      expect(run({ truthP1: { ability: 'levitate' } })).toEqual([]);
+    });
+  });
+
+  describe('teraType', () => {
+    it('fails when the tracker has a type the truth does not', () => {
+      expect(checks(run({ viewP2: { teraType: 'Water' } }))).toEqual(['teraType']);
+    });
+    it('fails when the truth has terastallized and the tracker has not', () => {
+      expect(checks(run({ truthP1: { terastallized: 'Fire' } }))).toEqual(['teraType']);
+    });
+    it('passes for the same type', () => {
+      expect(run({ viewP1: { teraType: 'Fire' }, truthP1: { terastallized: 'Fire' } })).toEqual([]);
+    });
+  });
+
+  describe('moveUses', () => {
+    it('fails a count above the PP spent', () => {
+      const truthP2 = { moves: [{ id: 'thunderbolt', pp: 9, maxPp: 10 }] };
+      expect(checks(run({ viewP2: { moveUses: { thunderbolt: 2 } }, truthP2 }))).toEqual(['moveUses']);
+    });
+    it('passes a count at the PP spent', () => {
+      const truthP2 = { moves: [{ id: 'thunderbolt', pp: 9, maxPp: 10 }] };
+      expect(run({ viewP2: { moveUses: { thunderbolt: 1 } }, truthP2 })).toEqual([]);
+    });
+    it('is not held against a transformed Pokémon or one with Mimic', () => {
+      expect(run({ viewP2: { moveUses: { thunderbolt: 3 } }, truthP2: { transformed: true } })).toEqual([]);
+      expect(run({ viewP2: { moveUses: { thunderbolt: 3 } }, truthP2: { volatiles: { mimic: {} } } })).toEqual([]);
+    });
+    it('adds up the spent PP of the whole opposing team when it has an Illusion user', () => {
+      const zoroark = benchTruth('Zoroark', {
+        ability: 'illusion',
+        baseAbility: 'illusion',
+        moves: [{ id: 'thunderbolt', pp: 9, maxPp: 10 }],
+      });
+      const truthP2 = { moves: [{ id: 'thunderbolt', pp: 9, maxPp: 10 }] };
+      expect(run({ viewP2: { moveUses: { thunderbolt: 2 } }, truthP2, truthBench: { p2: [zoroark] } })).toEqual([]);
+      expect(checks(run({ viewP2: { moveUses: { thunderbolt: 3 } }, truthP2, truthBench: { p2: [zoroark] } }))).toEqual(['moveUses']);
     });
   });
 
