@@ -93,7 +93,10 @@ try {
 } catch (error) {
   const text = (error as Error).message;
   const plain = text.startsWith('refusing') || text.startsWith('could not write');
-  // inspect prints the stack and any `cause`, so a MatchError still points into the agent's code.
-  process.stderr.write(`baseline: ${plain ? text : inspect(error)}\n`);
+  // The stack, then any `cause`, so a MatchError still points into the agent's code. Not inspect(error):
+  // that would also dump a MatchError's records.
+  const cause = (error as Error).cause;
+  const caused = cause === undefined ? '' : `\ncaused by: ${inspect(cause)}`;
+  process.stderr.write(`baseline: ${plain ? text : `${(error as Error).stack ?? text}${caused}`}\n`);
   process.exitCode = 1;
 }

@@ -163,6 +163,27 @@ describe('replayGame', () => {
       expect(problems.join('\n')).toMatch(new RegExp(`event ${i + 1} .* is refused again before any choice`));
     });
 
+    // Shapes playGame can produce; replay reports the simulator's disagreement, but neither structural rule fires.
+    const structural = /is refused but is not followed|is refused again before any choice/;
+
+    it('the same choice refused again after its side had a choice accepted is not a structural problem', { timeout: 20_000 }, () => {
+      const i = refusedAt();
+      const side = trap.events[i]!.side;
+      const accepted = trap.events.findIndex((e, index) => index > i && e.side === side && e.outcome === 'accepted');
+      const later = trap.events.findIndex((e, index) => index > accepted && e.side === side);
+      expect(accepted).toBeGreaterThan(i);
+      expect(later).toBeGreaterThan(accepted);
+      const events = [...trap.events.slice(0, later), trap.events[i]!, ...trap.events.slice(later)];
+      expect(replayGame({ ...trap, events }).join('\n')).not.toMatch(structural);
+    });
+
+    it('two different choices refused in a row for one side are not a structural problem', { timeout: 20_000 }, () => {
+      const i = refusedAt();
+      const second = { ...trap.events[i]!, choice: `${trap.events[i]!.choice} other` } as GameEvent;
+      const events = [...trap.events.slice(0, i + 1), second, ...trap.events.slice(i + 1)];
+      expect(replayGame({ ...trap, events }).join('\n')).not.toMatch(structural);
+    });
+
     it('removed from a record cannot be detected: a refusal leaves nothing in the log', { timeout: 20_000 }, () => {
       const i = refusedAt();
       const events = trap.events.filter((_, index) => index !== i);
