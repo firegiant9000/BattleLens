@@ -185,6 +185,10 @@ describe('trackerMismatches', () => {
     it('checks the moves of p1, the opposing side', () => {
       expect(swapped({ viewP2: { moves: ['earthquake'] } })).toEqual(['movesSubset']);
     });
+    it('passes for a Pokémon whose set lists Mimic even when its slots are back to the set (switched out and in again)', () => {
+      const created = { ...truthMon(1, 1, []).created, moves: ['mimic', 'thunderbolt'] };
+      expect(run({ viewP2: { moves: ['earthquake'] }, truthP2: { created } })).toEqual([]);
+    });
     it('does not check the moves of p2, the own side', () => {
       expect(swapped({ viewP1: { moves: ['earthquake'] } })).toEqual([]);
     });
@@ -614,9 +618,18 @@ describe('trackerMismatches', () => {
       expect(run({ viewP2: { moveUses: { thunderbolt: 3 } }, truthP2: { transformed: true } })).toEqual([]);
       expect(run({ viewP2: { moveUses: { thunderbolt: 3 } }, truthP2: MIMICKED })).toEqual([]);
     });
-    it('does not hold a move that is in neither the slots nor the set, which Mimic copied before a switch-out', () => {
-      expect(run({ viewP2: { moveUses: { earthquake: 2 } } })).toEqual([]);
+    const MIMIC_SET = { created: { ...truthMon(1, 1, []).created, moves: ['mimic', 'thunderbolt'] } };
+    it('does not hold a move in neither the slots nor the set for a Pokémon whose set lists Mimic (copied before a switch-out)', () => {
+      const truthP2 = { ...MIMIC_SET, moves: [{ id: 'mimic', pp: 16, maxPp: 16 }, { id: 'thunderbolt', pp: 10, maxPp: 10 }] };
+      expect(run({ viewP2: { moveUses: { earthquake: 2 } }, truthP2 })).toEqual([]);
+    });
+    it('holds a Pokémon without Mimic to a move that is in neither its slots nor its set', () => {
+      expect(checks(run({ viewP2: { moveUses: { earthquake: 2 } } }))).toEqual(['moveUses']);
       expect(checks(run({ viewP2: { moveUses: { thunderbolt: 2 } } }))).toEqual(['moveUses']);
+    });
+    it('still checks a Pokémon without Mimic or Transform whose slot ids differ from its set', () => {
+      const truthP2 = { moves: [{ id: 'thunderbolt', pp: 10, maxPp: 10 }, { id: 'surf', pp: 10, maxPp: 10 }] };
+      expect(checks(run({ viewP2: { moveUses: { thunderbolt: 1 } }, truthP2: { ...truthP2, created: { ...truthMon(1, 1, []).created, moves: ['thunderbolt', 'tackle'] } } }))).toEqual(['moveUses']);
     });
     it('adds up the spent PP of the whole opposing team when it has an Illusion user', () => {
       const zoroark = benchTruth('Zoroark', {

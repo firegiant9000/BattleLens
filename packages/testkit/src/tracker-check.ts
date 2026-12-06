@@ -131,10 +131,13 @@ export function trackerMismatches(
   // 7. Revealed opposing moves are a subset of the real ones, unless Transform or Mimic can explain them.
   // With an Illusion user on the opposing team the stream does not say which Pokémon used a move, so
   // the moves are then held against the whole team (the owner's ruling of 2026-12-02, decision 0009).
+  // Named exception: a Pokémon that is transformed or whose set lists Mimic is left out. Mimic adds no
+  // volatile and the simulator restores the slot on switch-out, so after a Mimic that was used and then a
+  // switch out and back in, the stream lists the copied move and truth no longer holds it.
+  const teamLevel = hasIllusionUser(truth, opp);
+  const holders = teamLevel ? truth.sides[opp].team : [trueOpp];
   if (!viewOpp) fail('movesSubset', missing(opp));
-  else if (!slotsRewritten(trueOpp)) {
-    const teamLevel = hasIllusionUser(truth, opp);
-    const holders = teamLevel ? truth.sides[opp].team : [trueOpp];
+  else if (!holders.some((h) => h.transformed || mayHoldMimicked(h))) {
     const known = new Set(holders.flatMap((pokemon) => pokemon.moves.map((move) => move.id)));
     const extra = viewOpp.moves.filter((id) => !known.has(id));
     if (extra.length > 0) {
@@ -258,13 +261,16 @@ export function trackerMismatches(
 
   // 15. Move uses: no move was shown used more often than the PP it spent. Named exceptions (cause: the
   // simulator rewrites a move slot for Mimic, which adds no volatile, and restores it on switch-out): a
-  // Pokémon whose slots are not its set's (Transform, Mimic) is left out, as in `movesSubset`, and so is
-  // a move that is in neither its slots nor its set, which Mimic copied earlier and truth no longer holds.
+  // transformed Pokémon, or one whose set lists Mimic and whose slots now differ from its set's, is left
+  // out, and for a Pokémon whose set lists Mimic so is a move in neither its slots nor its set, which
+  // Mimic copied earlier and truth no longer holds. Any other Pokémon is held to every move it lists.
   eachTracked('moveUses', (_side, tracked, _actual, holders) => {
     if (holders.some(slotsRewritten)) return null;
+    const mimickers = holders.filter(mayHoldMimicked);
     const over: string[] = [];
     for (const [id, count] of Object.entries(tracked.moveUses)) {
-      if (!holders.some((h) => h.created.moves.includes(id) || h.moves.some((move) => move.id === id))) continue;
+      const known = holders.some((h) => h.created.moves.includes(id) || h.moves.some((move) => move.id === id));
+      if (!known && mimickers.length > 0) continue;
       const spent = holders.reduce((total, h) => {
         const slot = h.moves.find((move) => move.id === id);
         return total + (slot ? slot.maxPp - slot.pp : 0);
@@ -277,12 +283,19 @@ export function trackerMismatches(
   return out;
 }
 
+/** Whether its set lists Mimic, so that it may hold, or have held, a move it copied. */
+function mayHoldMimicked(pokemon: PokemonTruth): boolean {
+  return pokemon.created.moves.includes('mimic');
+}
+
 /**
  * Whether the Pokémon's current move slots are not the moves of its set: Transform, or Mimic, which
  * overwrites the slot with the copied move and adds no volatile (read from the simulator's `onHit`).
+ * A Pokémon whose set lists no Mimic is never excluded by a difference between slots and set.
  */
 function slotsRewritten(pokemon: PokemonTruth): boolean {
   if (pokemon.transformed) return true;
+  if (!mayHoldMimicked(pokemon)) return false;
   const current = pokemon.moves.map((move) => move.id).sort().join(',');
   return current !== [...pokemon.created.moves].sort().join(',');
 }
