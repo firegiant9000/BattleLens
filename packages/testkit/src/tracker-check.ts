@@ -155,15 +155,16 @@ export function trackerMismatches(
   ): void => {
     const problems: string[] = [];
     for (const side of [own, opp]) {
-      // With an Illusion user on a side the stream names the imitated Pokémon for what the Illusion user
-      // does (the owner's ruling of 2026-12-02, decision 0009), so what a Pokémon carries and uses is held
-      // against the whole team, as `movesSubset` is. The own side's stream does the same: it is the
-      // player's log, which shows the disguise too (seen in random battle, own side p2, seed 61117).
-      const teamLevel = hasIllusionUser(truth, side);
+      // Named exception, cause: the stream puts an Illusion user's own events (its moves, item, ability, Tera
+      // type, faint) under the name of the Pokémon it imitates (the owner's ruling of 2026-12-02, decision
+      // 0009), on the own side's log too (seen in random battle, own side p2, seed 61117). So the only
+      // Pokémon whose state can show on an entry other than its own is an Illusion user of that side: the
+      // holders are the entry's own Pokémon first, then those users. The other Pokémon are not held.
+      const users = illusionUsers(truth, side);
       for (const tracked of view.sides[side].team) {
         const actual = matches[side].get(tracked)?.actual;
         if (!actual) continue;
-        const problem = compare(side, tracked, actual, teamLevel ? truth.sides[side].team : [actual]);
+        const problem = compare(side, tracked, actual, [actual, ...users.filter((user) => user !== actual)]);
         if (problem !== null) problems.push(`${side} ${tracked.name} ${problem}`);
       }
     }
@@ -190,11 +191,11 @@ export function trackerMismatches(
       }
     }
     const trackedActive = tracked.activeIndex === null ? undefined : tracked.team[tracked.activeIndex];
-    // Named exception: with an Illusion user on the side the stream names the imitated Pokémon for the
-    // active one, so the tracked active need only be a Pokémon of that team.
-    const disguised = hasIllusionUser(truth, side);
+    // Named exception: while truth's active is an Illusion user the stream names the Pokémon it imitates,
+    // so the tracked active need only be a Pokémon of that team. Any other active is held by name.
+    const trueActive = truth.sides[side].active;
     if (!trackedActive) teamProblems.push(missing(side));
-    else if (disguised) {
+    else if (trueActive?.baseAbility === 'illusion') {
       if (!truth.sides[side].team.some((actual) => actual.name === trackedActive.name)) {
         teamProblems.push(`${side} active tracker ${trackedActive.name} is no Pokémon of the team`);
       }
@@ -212,9 +213,10 @@ export function trackerMismatches(
     const tracked = view.sides[side];
     if (tracked.size !== trueTeam.length) countProblems.push(`${side} size tracker ${tracked.size} truth ${trueTeam.length}`);
     // Named exception: an Illusion user that faints is shown as the Pokémon it imitated, whose entry the
-    // tracker shares with the real one (one entry per name), so the count can be off by one per Illusion user.
-    const slack = trueTeam.filter((pokemon) => pokemon.baseAbility === 'illusion').length;
-    if (Math.abs(tracked.faintedCount - trueFainted) > slack) {
+    // tracker shares with the real one (one entry per name), so when both have fainted the tracker counts
+    // one entry for two. The tracker may be below truth by one per fainted Illusion user, never above.
+    const slack = illusionUsers(truth, side).filter((pokemon) => pokemon.fainted).length;
+    if (tracked.faintedCount > trueFainted || trueFainted - tracked.faintedCount > slack) {
       countProblems.push(`${side} faintedCount tracker ${tracked.faintedCount} truth ${trueFainted}`);
     }
   }
@@ -226,10 +228,11 @@ export function trackerMismatches(
   );
 
   // 11. Fainted.
-  // Named exception: under an Illusion user the faint of the disguised user is shown on the imitated
-  // Pokémon's name, so a tracked entry is held against the whole team (see `eachTracked`).
+  // Named exception: the faint of an Illusion user is shown under the name it imitates, so an entry the
+  // tracker marks fainted while its Pokémon is alive passes only when an Illusion user of the side has fainted.
   eachTracked('fainted', (_side, tracked, actual, holders) =>
-    holders.some((h) => h.fainted === tracked.fainted)
+    actual.fainted === tracked.fainted ||
+    (tracked.fainted && holders.slice(1).some((user) => user.fainted))
       ? null
       : `fainted tracker ${tracked.fainted} truth ${actual.fainted}`,
   );
@@ -273,18 +276,18 @@ export function trackerMismatches(
   });
 
   // 14. Tera type.
-  // Named exception: under an Illusion user the disguise shows the imitated Pokémon's `tera:` detail, so
-  // an entry is held against the whole team (see `eachTracked`).
-  eachTracked('teraType', (_side, tracked, actual, holders) =>
-    holders.some(
-      (h) =>
-        h.terastallized === tracked.teraType ||
-        // the Illusion user fainted, which clears its Tera type, but the disguise it wore still shows it
-        (holders.length > 1 && h.baseAbility === 'illusion' && h.created.teraType === tracked.teraType),
-    )
+  // Named exception: the Tera type of an Illusion user is shown under the name it imitates. So an entry may
+  // carry the type an Illusion user of the side has terastallized to, or (the user having fainted, which
+  // clears its Tera type) the one its set was created with. A missed Tera is never excused.
+  eachTracked('teraType', (_side, tracked, actual, holders) => {
+    const type = tracked.teraType;
+    const users = holders.slice(1);
+    const excused =
+      type !== null && users.some((user) => user.terastallized === type || (user.fainted && user.created.teraType === type));
+    return actual.terastallized === type || excused
       ? null
-      : `teraType tracker ${tracked.teraType ?? 'none'} truth ${actual.terastallized ?? 'none'}`,
-  );
+      : `teraType tracker ${type ?? 'none'} truth ${actual.terastallized ?? 'none'}`;
+  });
 
   // 15. Move uses: no move was shown used more often than the PP it spent. Named exceptions (cause: the
   // simulator rewrites a move slot for Mimic, which adds no volatile, and restores it on switch-out): a
@@ -293,11 +296,13 @@ export function trackerMismatches(
   // Mimic copied earlier and truth no longer holds. Any other Pokémon is held to every move it lists.
   eachTracked('moveUses', (_side, tracked, _actual, holders) => {
     if (holders.some(slotsRewritten)) return null;
-    // Named exception: a Leppa Berry the stream showed eaten restored 10 PP of a move, which lowers the PP
-    // truth shows as spent, so the counts cannot be held against it.
-    if (tracked.item.state === 'gone' && tracked.item.id === 'leppaberry') return null;
+    // Named exception: a Leppa Berry that truth shows eaten (created with it, no longer holding it) restored
+    // 10 PP of one move, which lowers the PP truth shows as spent, so the counts may exceed it by 10 in all.
+    // Any other Pokémon is held to every count (a second berry, from Recycle or Harvest, is not allowed for).
+    const ate = holders.some((h) => h.created.item === 'leppaberry' && h.item !== 'leppaberry');
     const mimickers = holders.filter(mayHoldMimicked);
     const over: string[] = [];
+    let excess = 0;
     for (const [id, count] of Object.entries(tracked.moveUses)) {
       const known = holders.some((h) => h.created.moves.includes(id) || h.moves.some((move) => move.id === id));
       if (!known && mimickers.length > 0) continue;
@@ -305,8 +310,12 @@ export function trackerMismatches(
         const slot = h.moves.find((move) => move.id === id);
         return total + (slot ? slot.maxPp - slot.pp : 0);
       }, 0);
-      if (count > spent) over.push(`${id} ${count} > ${spent}`);
+      if (count > spent) {
+        over.push(`${id} ${count} > ${spent}`);
+        excess += count - spent;
+      }
     }
+    if (ate && excess <= LEPPA_PP) return null;
     return over.length > 0 ? `moveUses tracker above PP spent: ${over.join(', ')}` : null;
   });
 
@@ -412,6 +421,14 @@ function matchTeam(
     }
   }
   return out;
+}
+
+/** The PP one Leppa Berry restores. */
+const LEPPA_PP = 10;
+
+/** The Pokémon of `side`'s team whose own ability is Illusion; the base ability is read (see below). */
+function illusionUsers(truth: BattleTruth, side: SideId): PokemonTruth[] {
+  return truth.sides[side].team.filter((pokemon) => pokemon.baseAbility === 'illusion');
 }
 
 /**

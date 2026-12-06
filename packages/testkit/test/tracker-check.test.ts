@@ -604,11 +604,99 @@ describe('trackerMismatches', () => {
       const gone = { state: 'gone', id: 'leppaberry', original: true } as const;
       expect(run({ viewP2: { item: gone, moveUses: { thunderbolt: 3 } }, truthP2: { created: { ...truthMon(1, 1, []).created, item: 'leppaberry' } } })).toEqual([]);
     });
-    it('an Illusion side on the own side too: the active may be a disguise, a faint and a Tera type are the user\'s', () => {
+    it('an Illusion side on the own side too: a faint and a Tera type shown under the imitated name are the fainted user\'s', () => {
       const viewBench = { p1: [benchView('Eevee', { fainted: true, teraType: 'Fighting' })] };
-      const truthBench = { p1: [zoroark, benchTruth('Eevee', { hp: 0, fainted: true })] };
-      expect(checks(run({ truthBench, viewBench }))).not.toContain('teraType');
-      expect(checks(run({ truthBench, viewBench }))).not.toContain('fainted');
+      const truthBench = { p1: [{ ...zoroark, hp: 0, fainted: true }, benchTruth('Eevee')] };
+      expect(run({ truthBench, viewBench })).toEqual([]);
+    });
+  });
+
+  describe('an Illusion user on the side', () => {
+    const user = (change: Partial<PokemonTruth> = {}): PokemonTruth =>
+      benchTruth('Zoroark', { ability: 'illusion', baseAbility: 'illusion', created: { ...truthMon(1, 1, []).created, teraType: 'Fighting' }, ...change });
+    const fainted = { hp: 0, fainted: true };
+    const eeveeFainted = { p1: [benchView('Eevee', { fainted: true })] };
+
+    it('(a) fails a tracked entry marked fainted while no Illusion user has fainted', () => {
+      const result = run({ truthBench: { p1: [user(), benchTruth('Eevee')] }, viewBench: eeveeFainted });
+      expect(checks(result)).toEqual(['counts', 'fainted']);
+    });
+    it('(b) passes that entry when an Illusion user has fainted', () => {
+      expect(run({ truthBench: { p1: [user(fainted), benchTruth('Eevee')] }, viewBench: eeveeFainted })).toEqual([]);
+    });
+    it('does not pass an entry that truth says fainted and the tracker says alive', () => {
+      const result = run({ truthBench: { p1: [user(fainted), benchTruth('Eevee', fainted)] }, viewBench: { p1: [benchView('Eevee')] } });
+      expect(checks(result)).toEqual(['counts', 'fainted']);
+    });
+    it('(c) fails a missed Tera when no Illusion user has terastallized', () => {
+      const truthBench = { p1: [user(), benchTruth('Eevee', { terastallized: 'Fire' })] };
+      expect(checks(run({ truthBench, viewBench: { p1: [benchView('Eevee')] } }))).toEqual(['teraType']);
+    });
+    it('passes a Tera type that an Illusion user of the side has terastallized to', () => {
+      const truthBench = { p1: [user({ terastallized: 'Fire' }), benchTruth('Eevee')] };
+      expect(run({ truthBench, viewBench: { p1: [benchView('Eevee', { teraType: 'Fire' })] } })).toEqual([]);
+    });
+    it('(d) fails a tracked active that is not truth\'s active unless truth\'s active is an Illusion user', () => {
+      const viewP1 = { name: 'Eevee', firstSpecies: 'Eevee', species: 'Eevee' };
+      const bench = { p1: [user(), benchTruth('Eevee')] };
+      const failing = run({ viewP1, truthBench: bench });
+      expect(checks(failing)).toEqual(['team']);
+      expect(failing?.[0]?.detail).toContain('active tracker Eevee truth Pikachu');
+      const truthP1 = { name: 'Zoroark', species: 'Zoroark', ability: 'illusion', baseAbility: 'illusion' };
+      expect(run({ viewP1, truthP1, truthBench: { p1: [benchTruth('Eevee')] } })).toEqual([]);
+      expect(checks(run({ viewP1: { ...viewP1, name: 'Snorlax' }, truthP1, truthBench: { p1: [benchTruth('Eevee')] } }))).toContain('team');
+    });
+    it('(e) fails a faintedCount off by one when no Illusion user has fainted', () => {
+      const { view, truth } = pair({ truthBench: { p1: [user()] }, viewBench: { p1: [benchView('Zoroark')] } });
+      const p1 = { ...view.sides.p1, faintedCount: 1 };
+      expect(checks(trackerMismatches({ ...view, sides: { ...view.sides, p1 } }, truth, 'p1'))).toEqual(['counts']);
+    });
+    it('allows the tracker one below truth per fainted Illusion user (the real Pokémon and its disguise share an entry), and no more, and never above', () => {
+      const both = pair({ truthBench: { p1: [user(fainted), benchTruth('Eevee', fainted)] }, viewBench: eeveeFainted });
+      expect(run({ truthBench: { p1: [user(fainted), benchTruth('Eevee', fainted)] }, viewBench: eeveeFainted })).toEqual([]);
+      const lower = { ...both.view.sides.p1, faintedCount: 0 };
+      expect(checks(trackerMismatches({ ...both.view, sides: { ...both.view.sides, p1: lower } }, both.truth, 'p1'))).toContain('counts');
+      const above = pair({ truthBench: { p1: [user(fainted), benchTruth('Eevee')] }, viewBench: eeveeFainted });
+      const higher = { ...above.view.sides.p1, faintedCount: 2 };
+      expect(checks(trackerMismatches({ ...above.view, sides: { ...above.view.sides, p1: higher } }, above.truth, 'p1'))).toEqual(['counts']);
+    });
+  });
+
+  describe('moveUses with a Leppa Berry', () => {
+    const created = { ...truthMon(1, 1, []).created, item: 'leppaberry' };
+    const eaten = { state: 'gone', id: 'leppaberry', original: true } as const;
+    const held = { state: 'held', id: 'leppaberry', original: true } as const;
+    it('passes a move 10 over the PP spent when the berry was eaten', () => {
+      expect(run({ viewP2: { item: eaten, moveUses: { thunderbolt: 10 } }, truthP2: { created } })).toEqual([]);
+    });
+    it('fails a move 11 over, and 10 over spread across two moves plus one', () => {
+      expect(checks(run({ viewP2: { item: eaten, moveUses: { thunderbolt: 11 } }, truthP2: { created } }))).toEqual(['moveUses']);
+      expect(checks(run({ viewP2: { item: eaten, moveUses: { thunderbolt: 6, surf: 5 } }, truthP2: { created } }))).toEqual(['moveUses']);
+    });
+    it('fails one move over when the Leppa Berry is still held', () => {
+      expect(checks(run({ viewP2: { item: held, moveUses: { thunderbolt: 1 } }, truthP2: { created, item: 'leppaberry' } }))).toEqual(['moveUses']);
+    });
+    it('holds a Pokémon whose berry was not Leppa to the PP spent', () => {
+      const gone = { state: 'gone', id: 'leppaberry', original: false } as const;
+      expect(checks(run({ viewP2: { item: gone, moveUses: { thunderbolt: 1 } }, truthP2: { item: '' } }))).toEqual(['moveUses']);
+    });
+  });
+
+  describe('first formes and the history', () => {
+    it('skips a Pokémon the history has no species for (Imposter on a lead, transformed when the history was taken)', () => {
+      const history: TruthHistory = { firstSpecies: { p1: { Pikachu: 'Pikachu' }, p2: {} } };
+      expect(run({ viewP2: { firstSpecies: 'Ditto' } }, 'p1', history)).toEqual([]);
+      expect(checks(run({ viewP2: { firstSpecies: 'Ditto' } }, 'p1', { firstSpecies: { p1: { Pikachu: 'Pikachu' }, p2: { Pikachu: 'Raichu' } } }))).toEqual(['team']);
+    });
+    it('Rockruff-Dusk is shown as Rockruff on the first line', () => {
+      const history: TruthHistory = { firstSpecies: { p1: { Pikachu: 'Pikachu' }, p2: { Pikachu: 'Rockruff-Dusk' } } };
+      expect(run({ viewP2: { firstSpecies: 'Rockruff' } }, 'p1', history)).toEqual([]);
+      expect(checks(run({ viewP2: { firstSpecies: 'Lycanroc' } }, 'p1', history))).toEqual(['team']);
+    });
+    it('Terapagos-Terastal is shown as Terapagos on the first line', () => {
+      const history: TruthHistory = { firstSpecies: { p1: { Pikachu: 'Pikachu' }, p2: { Pikachu: 'Terapagos-Terastal' } } };
+      expect(run({ viewP2: { firstSpecies: 'Terapagos' } }, 'p1', history)).toEqual([]);
+      expect(checks(run({ viewP2: { firstSpecies: 'Terapagos-Stellar' } }, 'p1', history))).toEqual(['team']);
     });
   });
 
