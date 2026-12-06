@@ -24,6 +24,8 @@ interface TrackerState {
   readonly itemTaken: Set<string>;
   /** Names whose current ability the stream showed came from elsewhere; a switch-in clears it, as the client does. */
   readonly abilityTaken: Set<string>;
+  /** Names (keyed `p1|Name`) to the ability id the client guessed for a forme change, until the stream shows one. */
+  readonly abilityGuessed: Map<string, string>;
   /** How often each move was shown used, keyed `p1|Name`, then by move id. */
   readonly uses: Map<string, Map<string, number>>;
   /** Set once a line has failed; the client may be half-updated, so the tracker is not used again. */
@@ -79,7 +81,16 @@ function noteCarried(state: TrackerState, args: readonly unknown[], kwArgs: Reco
     if (key !== null) state.abilityTaken.delete(key);
   } else if (type === '-item') {
     if (key !== null && ITEM_SOURCES.has(from)) state.itemTaken.add(key);
+  } else if (type === 'detailschange') {
+    // The client gives the new forme its first listed ability, which is a guess when the forme has several.
+    if (key === null || typeof args[2] !== 'string') return;
+    const species = state.battle.gen.species.get(args[2].split(',')[0]!.trim());
+    const abilities = new Set(Object.values(species?.abilities ?? {}).map((name) => idOf(name)));
+    const first = species?.abilities?.['0'];
+    if (abilities.size > 1 && first) state.abilityGuessed.set(key, idOf(first));
+    else state.abilityGuessed.delete(key);
   } else if (type === '-ability') {
+    if (key !== null) state.abilityGuessed.delete(key);
     if (key !== null && ABILITY_SOURCES.has(from)) state.abilityTaken.add(key);
   } else if (type === '-activate') {
     // Skill Swap and Wandering Spirit change both Pokémon; Mummy and Lingering Aroma change the one in `[of]`.
@@ -127,6 +138,7 @@ export function createTracker(): Tracker {
     firstSpecies: new Map(),
     itemTaken: new Set(),
     abilityTaken: new Set(),
+    abilityGuessed: new Map(),
     uses: new Map(),
     failure: null,
   });
@@ -231,7 +243,8 @@ function pokemonOf(pokemon: Pokemon, firstSpecies: string, key: string, state: T
   const moves = pokemon.side.battle.gen.moves;
   const moveIds = pokemon.moveSlots.filter((slot) => !moves.get(slot.id)?.isZ).map((slot) => slot.id);
   const counts = state.uses.get(key);
-  const abilityId = pokemon.ability || pokemon.baseAbility;
+  const shown = pokemon.ability || pokemon.baseAbility;
+  const abilityId = state.abilityGuessed.get(key) === shown ? '' : shown;
   return {
     name: pokemon.name,
     firstSpecies,

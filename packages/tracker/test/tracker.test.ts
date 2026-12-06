@@ -486,6 +486,24 @@ describe('tracker', () => {
       expect(p1(tracker).active!.ability).toEqual({ id: 'shielddust', original: false });
     });
 
+    it('a forme with one ability gives it, and a forme with several leaves it unknown (the client names the first)', () => {
+      const tracker = started('|switch|p2a: Scizor|Scizor, F|100/100');
+      expect(p2(tracker).active!.ability).toBeNull();
+      feed(tracker, ['|detailschange|p2a: Scizor|Scizor-Mega, F', '|-mega|p2a: Scizor|Scizor|Scizorite']);
+      expect(p2(tracker).active!.ability).toEqual({ id: 'technician', original: true });
+      // A fainted Mega Pokémon reverts silently; Scizor has Swarm, Technician and Light Metal, and none was shown.
+      feed(tracker, ['|faint|p2a: Scizor', '|detailschange|p2: Scizor|Scizor, F|[silent]']);
+      expect(p2(tracker).team[1]!.ability).toBeNull();
+    });
+
+    it('an ability the stream shows after a forme change is known', () => {
+      const tracker = started('|switch|p2a: Scizor|Scizor, F|100/100');
+      feed(tracker, ['|detailschange|p2a: Scizor|Scizor-Mega, F', '|detailschange|p2a: Scizor|Scizor, F']);
+      expect(p2(tracker).team[1]!.ability).toBeNull();
+      feed(tracker, ['|-ability|p2a: Scizor|Light Metal']);
+      expect(p2(tracker).team[1]!.ability).toEqual({ id: 'lightmetal', original: true });
+    });
+
     it('an ability taken by Mummy is not original', () => {
       const tracker = started('|-ability|p2a: Caterpie|Mummy|[from] ability: Mummy|[of] p1a: Blissey');
       expect(p2(tracker).active!.ability).toEqual({ id: 'mummy', original: false });
