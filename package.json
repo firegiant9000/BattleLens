@@ -2,6 +2,7 @@
   "name": "battlelens",
   "version": "0.0.0",
   "private": true,
+  "license": "MIT",
   "description": "Multi-format Pokemon Showdown battle analysis engine. Stage 0: tested, reproducible foundation.",
   "type": "module",
   "engines": {

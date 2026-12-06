@@ -2,6 +2,7 @@
   "name": "@battlelens/oracle-agents",
   "version": "0.0.0",
   "private": true,
+  "license": "MIT",
   "description": "Oracle agents. Depends on core, sim-adapter, calc-adapter and arena.",
   "type": "module",
   "exports": "./src/index.ts",

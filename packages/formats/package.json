@@ -2,6 +2,7 @@
   "name": "@battlelens/formats",
   "version": "0.0.0",
   "private": true,
+  "license": "MIT",
   "description": "Format registry: support levels, level 1 criteria and per-format configs.",
   "type": "module",
   "exports": "./src/index.ts",

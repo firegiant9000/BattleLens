@@ -2,6 +2,7 @@
   "name": "@battlelens/tracker",
   "version": "0.0.0",
   "private": true,
+  "license": "MIT",
   "description": "The only package that imports @pkmn/client, @pkmn/protocol, @pkmn/data and @pkmn/dex.",
   "type": "module",
   "exports": "./src/index.ts",

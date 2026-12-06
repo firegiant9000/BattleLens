@@ -2,6 +2,7 @@
   "name": "@battlelens/sim-adapter",
   "version": "0.0.0",
   "private": true,
+  "license": "MIT",
   "description": "The only package that imports pokemon-showdown.",
   "type": "module",
   "exports": "./src/index.ts",

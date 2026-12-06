@@ -2,6 +2,7 @@
   "name": "@battlelens/testkit",
   "version": "0.0.0",
   "private": true,
+  "license": "MIT",
   "description": "Seeded helpers, fixture loaders and game drivers used by tests and benchmarks. May use ground truth.",
   "type": "module",
   "exports": "./src/index.ts",

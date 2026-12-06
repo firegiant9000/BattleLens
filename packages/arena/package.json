@@ -2,6 +2,7 @@
   "name": "@battlelens/arena",
   "version": "0.0.0",
   "private": true,
+  "license": "MIT",
   "description": "Plays games between agents and records them. Depends on core, formats and sim-adapter.",
   "type": "module",
   "exports": "./src/index.ts",
