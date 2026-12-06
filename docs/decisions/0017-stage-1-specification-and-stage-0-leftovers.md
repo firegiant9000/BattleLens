@@ -9,13 +9,14 @@ Stage 0 was merged into `main` at `ed63e17`. It left four things open, which
 had never been run as one command; the owner had not confirmed the ruling in decision 0015 about
 `gen9ou` and `gen9nationaldexag`; the nightly schedule could not start until its workflow file was on
 `main`; and two upstream issue drafts were unfiled. This record closes that wave (task S1-01 of
-`docs/STAGE1_PLAN.md`). It changes no code under `packages/`, `scripts/` or `bench/`.
+the Stage 1 implementation plan). It changes no code under `packages/`, `scripts/` or `bench/`.
 
 ## Decision
 
 1. **The specification and the plan are the basis of Stage 1.** The project owner approved
-   `docs/STAGE1_SPEC.md` on 2026-12-03 and `docs/STAGE1_PLAN.md` on the same day. Both are committed
-   with this record. Where the specification says "the builder decides", the choice is recorded in a
+   `docs/STAGE1_SPEC.md` on 2026-12-03 and the implementation plan on the same day. The
+   specification is in the repository; the plan is a working document and has been kept outside it
+   since Stage 2. Where the specification says "the builder decides", the choice is recorded in a
    decision from 0018 on.
 2. **`npm run repro:full` passes as one command on Windows.** Run on the development machine
    (Windows 11, Node 22) on 2026-12-03, on the code of `ed63e17` with the specification and the plan

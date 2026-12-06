@@ -5,7 +5,7 @@ Date: 2026-12-03. Status: accepted.
 ## Context
 
 `docs/STAGE1_SPEC.md` section 6.2 lists the changes Stage 1 makes to Stage 0 packages. The first wave
-of `docs/STAGE1_PLAN.md` (tasks S1-02 to S1-05) takes items 1, 2, 6 and 7: the `ultra` modifier, Ultra
+of the Stage 1 implementation plan (tasks S1-02 to S1-05) takes items 1, 2, 6 and 7: the `ultra` modifier, Ultra
 Burst in `legalActions` and `step`, the format `gen7randombattle`, and the two `testkit` tests
 extended to it. This record says what the wave decided where the specification left the choice to the
 builder, and what it measured.

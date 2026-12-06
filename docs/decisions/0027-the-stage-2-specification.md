@@ -76,7 +76,7 @@ for choices in the specification.
 
 ## Consequences
 
-- The next step is the implementation plan, `docs/STAGE2_PLAN.md`.
+- The next step is the implementation plan, a working document kept outside the repository.
 - `README.md`, `docs/ARCHITECTURE.md` and `docs/INFORMATION_BOUNDARIES.md` still describe Stage 1 as
   the current stage. They change with the code, as spec section 9 says.
 - The next free decision number is 0028.

@@ -4,7 +4,7 @@ Date: 2026-12-04. Status: accepted.
 
 ## Context
 
-The fourth wave of `docs/STAGE1_PLAN.md` (tasks S1-13 to S1-16) makes `playGame` (decision 0020)
+The fourth wave of the Stage 1 implementation plan (tasks S1-13 to S1-16) makes `playGame` (decision 0020)
 handle a game in which something goes wrong: the simulator refuses a choice, an agent answers badly
 or throws, or the simulator or the stream fails. This record says what the wave built, what it
 decided where `docs/STAGE1_SPEC.md` sections 6.3 and 6.6 left the choice to the builder, what is

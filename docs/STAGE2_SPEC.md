@@ -1,7 +1,8 @@
 # Stage 2 specification: the ladder
 
 Date: 2026-12-05. Status: approved by the owner on 2026-12-05 (decision 0027). Nothing in this
-document is built yet.
+document is built yet. Decision 0028 records four rulings of the owner that sections 6.2, 6.5 and
+6.9 are read with.
 
 This is the specification Stage 2 is planned and built from. It starts from what Stage 1 left out
 on purpose (`docs/STAGE1_SPEC.md`, section 2), from that document's known gaps (section 11), and from

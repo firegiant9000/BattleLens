@@ -4,7 +4,7 @@ Date: 2026-12-04. Status: accepted.
 
 ## Context
 
-The sixth wave of `docs/STAGE1_PLAN.md` (tasks S1-19 to S1-22) lets an agent see ground truth, adds
+The sixth wave of the Stage 1 implementation plan (tasks S1-19 to S1-22) lets an agent see ground truth, adds
 the first such agent, and shows that a calculator refusal compromises a real game. This record says
 what the wave built, what it decided where `docs/STAGE1_SPEC.md` sections 6.1, 6.4 and 6.7 left the
 choice to the builder, what is held by code and what only by review, and what is still open.

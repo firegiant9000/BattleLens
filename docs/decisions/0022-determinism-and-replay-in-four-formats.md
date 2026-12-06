@@ -4,7 +4,7 @@ Date: 2026-12-04. Status: accepted.
 
 ## Context
 
-The fifth wave of `docs/STAGE1_PLAN.md` (tasks S1-17 and S1-18) builds `replayGame` and shows, in
+The fifth wave of the Stage 1 implementation plan (tasks S1-17 and S1-18) builds `replayGame` and shows, in
 the four formats of `docs/STAGE1_SPEC.md` section 7 (test 5), that games are deterministic and that
 every record replays. This record says what the wave built, what it decided where spec section 6.9
 left the choice to the builder, what the samples measured, and what is still open.

@@ -4,7 +4,7 @@ Date: 2026-12-04. Status: accepted.
 
 ## Context
 
-The seventh wave of `docs/STAGE1_PLAN.md` (tasks S1-23 and S1-24) plays a match as pairs of games
+The seventh wave of the Stage 1 implementation plan (tasks S1-23 and S1-24) plays a match as pairs of games
 and scores an agent over the pairs. This record says what the wave built, what it decided where
 `docs/STAGE1_SPEC.md` section 6.10 left the choice to the builder, what the new checks refuse, what
 the interval does not show, and how the Nightly schedule stands. It also closes an item that has

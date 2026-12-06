@@ -5,7 +5,7 @@ Date: 2026-12-03. Status: accepted.
 ## Context
 
 `docs/STAGE1_SPEC.md` section 6.2 lists the changes Stage 1 makes to Stage 0 packages. The second
-wave of `docs/STAGE1_PLAN.md` (tasks S1-06 to S1-08) takes items 3, 4 and 5: `choose` in
+wave of the Stage 1 implementation plan (tasks S1-06 to S1-08) takes items 3, 4 and 5: `choose` in
 `sim-adapter`, the two moves into `core` (`LegalAction` and `mulberry32`), and the player-view
 interface types of section 6.3. No arena and no `agents` package exist yet; wave 3 builds them. This
 record says what the wave decided where the specification left the choice to the builder, and what it
