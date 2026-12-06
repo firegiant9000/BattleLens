@@ -317,15 +317,22 @@ function teamOf(side: Side, id: SideId, state: TrackerState): TrackedPokemon[] {
       const [base, other] = keepEarlier ? [earlier, entry] : [entry, earlier];
       const moves = [...earlier.moves, ...entry.moves.filter((move) => !earlier.moves.includes(move))];
       // What the winning entry has not seen is still on the other one: it was shown before the Pokémon left.
-      // A fainted Pokémon has no Tera type: the client clears it on the entry the faint line reached.
+      // A fainted Pokémon has no Tera type: the client clears it on the entry the faint line reached. Only the
+      // merged entry's own faint counts: a fainted disguise entry must not wipe the live Pokémon's Tera type.
+      // A faint is shown under the name, and an Illusion user shares its name with the Pokémon it imitates, so
+      // a faint on either entry of a name holds for the merged entry, unless that entry is the active Pokémon
+      // (alive, as it was shown after the faint).
+      const active = (keepEarlier ? owner[index] : pokemon) === activeObject;
+      const fainted = base.fainted || (other.fainted && !active);
       team[index] = {
         ...base,
+        ...(fainted && !base.fainted ? { fainted, hp: 0 } : {}),
         firstSpecies: earlier.firstSpecies,
         moves,
         moveUses: Object.fromEntries(moves.map((move) => [move, state.uses.get(key)?.get(move) ?? 0])),
         item: base.item.state === 'unseen' ? other.item : base.item,
         ability: base.ability ?? other.ability,
-        teraType: base.fainted || other.fainted ? null : (base.teraType ?? other.teraType),
+        teraType: fainted ? null : (base.teraType ?? other.teraType),
       };
       if (!keepEarlier) owner[index] = pokemon;
     }

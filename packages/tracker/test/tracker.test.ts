@@ -429,6 +429,63 @@ describe('tracker', () => {
       expect(side.activeIndex).toBeNull();
     });
 
+    it('takes the state of the earlier of two same-name entries when that one is the active Pokemon', () => {
+      // Details that differ give two client entries of one name; the switch back in finds the first (L80).
+      const tracker = started(
+        '|switch|p2a: Morpeko|Morpeko, L80, M|100/100',
+        '|switch|p2a: Caterpie|Caterpie, L1, M|100/100',
+        '|switch|p2a: Morpeko|Morpeko, L81, M|90/100',
+        '|switch|p2a: Caterpie|Caterpie, L1, M|100/100',
+        '|switch|p2a: Morpeko|Morpeko, L80, M|50/100',
+      );
+      const side = p2(tracker);
+      expect(side.team.map((member) => [member.name, member.hp, member.level])).toEqual([
+        ['Caterpie', 100, 1],
+        ['Morpeko', 50, 80],
+      ]);
+      expect(side.activeIndex).toBe(1);
+    });
+
+    it('holds a benched Pokemon fainted when another entry of its name fainted, and the active one alive', () => {
+      // A faint is shown under the name, which an Illusion user shares with the Pokemon it imitates.
+      const tracker = started(
+        '|switch|p2a: Morpeko|Morpeko, L81, M|90/100',
+        '|-damage|p2a: Morpeko|0 fnt',
+        '|faint|p2a: Morpeko',
+        '|switch|p2a: Morpeko|Morpeko, L80, M|100/100',
+        '|switch|p2a: Caterpie|Caterpie, L1, M|100/100',
+      );
+      const side = p2(tracker);
+      expect(side.team.map((member) => [member.name, member.fainted, member.hp])).toEqual([
+        ['Caterpie', false, 100],
+        ['Morpeko', true, 0],
+      ]);
+      expect(side.faintedCount).toBe(1);
+      const back = started(
+        '|switch|p2a: Morpeko|Morpeko, L81, M|90/100',
+        '|-damage|p2a: Morpeko|0 fnt',
+        '|faint|p2a: Morpeko',
+        '|switch|p2a: Morpeko|Morpeko, L80, M|100/100',
+      );
+      expect(p2(back).team.map((member) => [member.name, member.fainted])).toEqual([['Caterpie', false], ['Morpeko', false]]);
+    });
+
+    it('keeps the Tera type of the live Pokemon when a fainted entry of its name came before it', () => {
+      const tracker = started(
+        '|switch|p2a: Morpeko|Morpeko, L81, M|90/100',
+        '|-damage|p2a: Morpeko|0 fnt',
+        '|faint|p2a: Morpeko',
+        '|switch|p2a: Morpeko|Morpeko, L80, M|100/100',
+        '|-terastallize|p2a: Morpeko|Electric',
+      );
+      const side = p2(tracker);
+      expect(side.team.map((member) => [member.name, member.fainted, member.teraType])).toEqual([
+        ['Caterpie', false, null],
+        ['Morpeko', false, 'Electric'],
+      ]);
+      expect(side.faintedCount).toBe(0);
+    });
+
     it('keeps the moves a Terastallized Pokemon showed before it left', () => {
       const tracker = started(
         '|switch|p2a: Morpeko|Morpeko, L80, M|100/100',
