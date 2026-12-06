@@ -11,6 +11,17 @@ export interface TrackedBoosts {
   readonly evasion: number;
 }
 
+/** `original` is false once the stream has shown the item or ability came from elsewhere (Trick, Thief, Skill Swap, Mummy). */
+export type TrackedItem =
+  | { readonly state: 'unseen' }
+  | { readonly state: 'held'; readonly id: string; readonly original: boolean }
+  | { readonly state: 'gone'; readonly id: string | null; readonly original: boolean }; // id: what it was, when the stream named it
+
+export interface TrackedAbility {
+  readonly id: string;
+  readonly original: boolean;
+}
+
 /** What the protocol stream has shown about one Pokémon. */
 export interface TrackedPokemon {
   /** The name its protocol lines call it by; unique within its side. */
@@ -39,6 +50,17 @@ export interface TrackedPokemon {
    * the Pokémon that was imitated.
    */
   readonly moves: readonly string[];
+  /** The item: not shown yet, held, or lost (eaten, knocked off, tricked away and the like). */
+  readonly item: TrackedItem;
+  /** The ability the stream shows; `null` until it shows one. */
+  readonly ability: TrackedAbility | null;
+  /** The type name it Terastallized into, for example `Water`; `null` until it has. */
+  readonly teraType: string | null;
+  /**
+   * For each id in `moves`, how many times the stream showed it used. A move another move called
+   * (Sleep Talk, Metronome), a move continued by a lock (Outrage) and Struggle are not counted.
+   */
+  readonly moveUses: Readonly<Record<string, number>>;
 }
 
 export interface TrackedSide {

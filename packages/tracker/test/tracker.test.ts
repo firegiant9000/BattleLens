@@ -65,6 +65,10 @@ describe('tracker', () => {
       status: '',
       boosts: ZERO_BOOSTS,
       moves: [],
+      item: { state: 'unseen' },
+      ability: null,
+      teraType: null,
+      moveUses: {},
     });
     expect(p2(tracker).active).toEqual({
       name: 'Caterpie',
@@ -77,6 +81,10 @@ describe('tracker', () => {
       status: '',
       boosts: ZERO_BOOSTS,
       moves: [],
+      item: { state: 'unseen' },
+      ability: null,
+      teraType: null,
+      moveUses: {},
     });
   });
 
@@ -295,6 +303,10 @@ describe('tracker', () => {
       status: '',
       boosts: ZERO_BOOSTS,
       moves: [],
+      item: { state: 'unseen' },
+      ability: null,
+      teraType: null,
+      moveUses: {},
     });
   });
 
@@ -428,6 +440,105 @@ describe('tracker', () => {
       expect(side.team).toHaveLength(2);
       expect(side.active).toMatchObject({ name: 'Morpeko', hp: 50, moves: ['aurawheel'] });
       expect(side.activeIndex).toBe(1);
+    });
+  });
+
+  describe('what a Pokemon carries and has used', () => {
+    it('an item is unseen, then held, then gone', () => {
+      const tracker = started();
+      expect(p2(tracker).active!.item).toEqual({ state: 'unseen' });
+      feed(tracker, ['|-item|p2a: Caterpie|Leftovers|[from] ability: Frisk|[of] p1a: Blissey']);
+      expect(p2(tracker).active!.item).toEqual({ state: 'held', id: 'leftovers', original: true });
+      feed(tracker, ['|-enditem|p2a: Caterpie|Leftovers|[from] move: Knock Off|[of] p1a: Blissey']);
+      expect(p2(tracker).active!.item).toEqual({ state: 'gone', id: 'leftovers', original: true });
+    });
+
+    it('an item shown only as it is lost is gone with its id', () => {
+      const tracker = started('|-enditem|p2a: Caterpie|Sitrus Berry|[eat]');
+      expect(p2(tracker).active!.item).toEqual({ state: 'gone', id: 'sitrusberry', original: true });
+    });
+
+    it('an item that came by Trick is held and not original', () => {
+      const tracker = started(
+        '|-activate|p2a: Caterpie|move: Trick|[of] p1a: Blissey',
+        '|-item|p2a: Caterpie|Choice Scarf|[from] move: Trick',
+        '|-item|p1a: Blissey|Leftovers|[from] move: Trick',
+      );
+      expect(p2(tracker).active!.item).toEqual({ state: 'held', id: 'choicescarf', original: false });
+      expect(p1(tracker).active!.item).toEqual({ state: 'held', id: 'leftovers', original: false });
+    });
+
+    it('an item that came by Thief is not original for the thief, and is gone for the victim', () => {
+      const tracker = started('|-item|p2a: Caterpie|Leftovers|[from] move: Thief|[of] p1a: Blissey');
+      expect(p2(tracker).active!.item).toEqual({ state: 'held', id: 'leftovers', original: false });
+      expect(p1(tracker).active!.item).toEqual({ state: 'gone', id: 'leftovers', original: true });
+    });
+
+    it('an ability is null until shown, and not original after Skill Swap', () => {
+      const tracker = started();
+      expect(p2(tracker).active!.ability).toBeNull();
+      feed(tracker, ['|-ability|p2a: Caterpie|Shield Dust']);
+      expect(p2(tracker).active!.ability).toEqual({ id: 'shielddust', original: true });
+      feed(tracker, [
+        '|-activate|p2a: Caterpie|move: Skill Swap|p1a: Blissey|[ability] Natural Cure|[ability2] Shield Dust',
+      ]);
+      expect(p2(tracker).active!.ability).toEqual({ id: 'naturalcure', original: false });
+      expect(p1(tracker).active!.ability).toEqual({ id: 'shielddust', original: false });
+    });
+
+    it('an ability taken by Mummy is not original', () => {
+      const tracker = started('|-ability|p2a: Caterpie|Mummy|[from] ability: Mummy|[of] p1a: Blissey');
+      expect(p2(tracker).active!.ability).toEqual({ id: 'mummy', original: false });
+    });
+
+    it('a Tera type appears with |-terastallize|', () => {
+      const tracker = started();
+      expect(p2(tracker).active!.teraType).toBeNull();
+      feed(tracker, ['|-terastallize|p2a: Caterpie|Water']);
+      expect(p2(tracker).active!.teraType).toBe('Water');
+    });
+
+    it('counts each use of a move', () => {
+      const tracker = started(
+        '|move|p2a: Caterpie|Earthquake|p1a: Blissey',
+        '|move|p2a: Caterpie|Protect|p2a: Caterpie',
+        '|move|p2a: Caterpie|Earthquake|p1a: Blissey',
+      );
+      expect(p2(tracker).active!.moveUses).toEqual({ earthquake: 2, protect: 1 });
+    });
+
+    it('a move called by another move is not counted as a use of its own', () => {
+      const tracker = started(
+        '|move|p2a: Caterpie|Sleep Talk|p2a: Caterpie',
+        '|move|p2a: Caterpie|Earthquake|p1a: Blissey|[from] move: Sleep Talk',
+        '|move|p2a: Caterpie|Outrage|p1a: Blissey|[from]lockedmove',
+        '|move|p2a: Caterpie|Struggle|p1a: Blissey',
+      );
+      const uses = p2(tracker).active!.moveUses;
+      expect(uses.sleeptalk).toBe(1);
+      expect(uses.earthquake ?? 0).toBe(0);
+      expect(uses.outrage ?? 0).toBe(0);
+      expect(uses.struggle).toBeUndefined();
+    });
+
+    it('keeps the item, ability and Tera type of a Terastallized Pokemon that left and came back', () => {
+      const tracker = started(
+        '|switch|p2a: Morpeko|Morpeko, L80, M|100/100',
+        '|-item|p2a: Morpeko|Leftovers|[from] ability: Frisk|[of] p1a: Blissey',
+        '|-ability|p2a: Morpeko|Hunger Switch',
+        '|-terastallize|p2a: Morpeko|Electric',
+        '|switch|p2a: Caterpie|Caterpie, L1, M|100/100',
+        '|switch|p2a: Morpeko|Morpeko, L80, M|100/100',
+        '|-enditem|p2a: Morpeko|Leftovers|[from] move: Knock Off|[of] p1a: Blissey',
+      );
+      const side = p2(tracker);
+      expect(side.team).toHaveLength(2);
+      expect(side.active).toMatchObject({
+        name: 'Morpeko',
+        teraType: 'Electric',
+        ability: { id: 'hungerswitch', original: true },
+        item: { state: 'gone', id: 'leftovers', original: true },
+      });
     });
   });
 

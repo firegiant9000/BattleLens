@@ -45,6 +45,10 @@ function viewMon(hp: number, maxHp: number, moves: string[]): TrackedPokemon {
     status: '',
     boosts: ZERO,
     moves,
+    item: { state: 'unseen' },
+    ability: null,
+    teraType: null,
+    moveUses: Object.fromEntries(moves.map((move) => [move, 0])),
   };
 }
 
