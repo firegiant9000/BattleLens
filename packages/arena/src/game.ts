@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { AdapterError,IllegalChoiceError, SIDE_IDS, actionToChoice } from '@battlelens/core';
+import { AdapterError, IllegalChoiceError, SIDE_IDS, actionToChoice } from '@battlelens/core';
 import type {
   Action,
   AdapterErrorReason,
@@ -37,9 +37,11 @@ function recordAgentOf(agent: Agent, kind: AgentKind, seed: number, side: SideId
   if (!Number.isInteger(seed) || seed < 0 || seed > 4294967295) {
     throw new Error(`the ${side} agent seed must be an integer from 0 to 4294967295, not ${String(seed)}`);
   }
+  // -0 is the seed 0; JSON writes it as 0, so record it as 0 rather than fail the round-trip check.
+  const value = seed === 0 ? 0 : seed;
   try {
     const { id, version, settings, datasets } = agent.info;
-    return { kind, id, version, settings, datasets, seed };
+    return { kind, id, version, settings, datasets, seed: value };
   } catch (error) {
     throw new Error(`the ${side} agent's info cannot be read: ${messageOf(error)}`);
   }

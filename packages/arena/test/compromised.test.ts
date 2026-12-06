@@ -198,6 +198,12 @@ describe('configuration errors before the battle is created', () => {
     expect(starts.count).toBe(0);
   });
 
+  it('an agent seed of -0 is recorded as 0', { timeout: 20_000 }, () => {
+    const options = gameOptions(RANDOM, 0, { p1: random, p2: random });
+    const record = playGame({ ...options, agentSeeds: { p1: -0, p2: 1 } });
+    expect(Object.is(record.agents.p1.seed, 0)).toBe(true);
+  });
+
   it('an agent that changes its settings during the game is recorded with the starting settings', () => {
     const settings: Record<string, unknown> = { level: 1 };
     const agent: PlayerAgent = {
