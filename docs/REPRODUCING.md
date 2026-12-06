@@ -235,7 +235,8 @@ The CI runs behind this table:
   0025 has its lines. Its results are not committed.
 - Stage 1 follow-ups (branch `stage1/followups`, decision 0026, task S1-27): 965 tests in 51 files
   at `5ac2a3c`, 108 files passing the boundary check.
-- Stage 1 review fixes (branch `stage1/review-fixes`, decision 0027, task S1-28): COUNTS-TBD
+- Stage 1 review fixes (branch `stage1/review-fixes`, decision 0027, task S1-28): 998 tests in 51 files,
+  88 preserved files matching, 108 files passing the boundary check.
 
 The three verifications the specification asks for on both systems are in that CI run: `npm ci`
 from the committed lockfile leaves `package-lock.json` unchanged; `npm run repro` and

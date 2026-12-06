@@ -43,7 +43,8 @@ one, what it does not close, and the other fixes. It amends spec 6.10 and 6.11 o
    - (f) `replayGame` has two new structural rules, and a limit that a removed refusal is not seen
      (decision 0022, point 7).
    - (g) The `license` fields of the root and workspace manifests say MIT.
-   - (h) A comment in `bench/suites/baseline/run.ts` about `INIT_CWD` is corrected.
+   - (h) The comments in `bench/suites/baseline/run.ts` and `bench/suites/throughput/run.ts` about
+     `INIT_CWD` are corrected.
 
 ## Consequences
 

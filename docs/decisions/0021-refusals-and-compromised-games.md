@@ -63,12 +63,11 @@ tested only by replacing adapter functions, and what is still open.
      side, because lines already handed to that side have changed or gone.
 5. **A compromised record.** The `result` is `{ ended: false, winner: null, turns }`, `logHash` is
    that of the log as the battle stands, no event follows the fault, and no agent is called after
-   it. `playGame` throws before the battle exists: the format lookup, `create` and an agent's
-   `start` (configuration errors, spec 6.5 step 1). Once the battle exists, no simulator, adapter or
-   agent fault leaves it, with one exception: an agent's `start` runs after `create`, and a throw
-   from `start` propagates with no record. Building the record is not guarded: a caller-supplied seed, teams,
-   provenance or agent info that is not JSON data (`jsonCopy`, `recordAgent` reading `agent.info`)
-   still throws then, as a configuration error.
+   it. `playGame` throws, with no record, for configuration errors (spec 6.5 step 1): the format
+   lookup, `create`, and an agent's `start`, which runs after `create`. Once every agent has
+   started, no simulator, adapter or agent fault leaves `playGame`. Since decision 0027 the seed,
+   teams, pair, provenance, agent seeds and agent info are copied and checked before `create`, so a
+   value that is not JSON data throws then, as a configuration error, and never after a game.
 6. **Fallbacks when the final reads fail.** The record's `result` and `logHash` need a last
    `statusOf` and `logOf`. If `statusOf` throws there, the turn is that of the last status read in
    the loop, or 0 if none was ever read. If `logOf` throws, `logHash` is the hash of an empty log.
