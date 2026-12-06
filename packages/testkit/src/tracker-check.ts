@@ -132,7 +132,7 @@ export function trackerMismatches(
   // With an Illusion user on the opposing team the stream does not say which Pokémon used a move, so
   // the moves are then held against the whole team (the owner's ruling of 2026-12-02, decision 0009).
   if (!viewOpp) fail('movesSubset', missing(opp));
-  else if (!trueOpp.transformed && !Object.hasOwn(trueOpp.volatiles, 'mimic')) {
+  else if (!slotsRewritten(trueOpp)) {
     const teamLevel = hasIllusionUser(truth, opp);
     const holders = teamLevel ? truth.sides[opp].team : [trueOpp];
     const known = new Set(holders.flatMap((pokemon) => pokemon.moves.map((move) => move.id)));
@@ -256,12 +256,15 @@ export function trackerMismatches(
       : `teraType tracker ${tracked.teraType ?? 'none'} truth ${actual.terastallized ?? 'none'}`,
   );
 
-  // 15. Move uses: no move was shown used more often than the PP it spent. A transformed Pokémon, or one
-  // with Mimic, holds moves that are not its own slots, so it is left out, as in `movesSubset`.
+  // 15. Move uses: no move was shown used more often than the PP it spent. Named exceptions (cause: the
+  // simulator rewrites a move slot for Mimic, which adds no volatile, and restores it on switch-out): a
+  // Pokémon whose slots are not its set's (Transform, Mimic) is left out, as in `movesSubset`, and so is
+  // a move that is in neither its slots nor its set, which Mimic copied earlier and truth no longer holds.
   eachTracked('moveUses', (_side, tracked, _actual, holders) => {
-    if (holders.some((h) => h.transformed || Object.hasOwn(h.volatiles, 'mimic'))) return null;
+    if (holders.some(slotsRewritten)) return null;
     const over: string[] = [];
     for (const [id, count] of Object.entries(tracked.moveUses)) {
+      if (!holders.some((h) => h.created.moves.includes(id) || h.moves.some((move) => move.id === id))) continue;
       const spent = holders.reduce((total, h) => {
         const slot = h.moves.find((move) => move.id === id);
         return total + (slot ? slot.maxPp - slot.pp : 0);
@@ -272,6 +275,16 @@ export function trackerMismatches(
   });
 
   return out;
+}
+
+/**
+ * Whether the Pokémon's current move slots are not the moves of its set: Transform, or Mimic, which
+ * overwrites the slot with the copied move and adds no volatile (read from the simulator's `onHit`).
+ */
+function slotsRewritten(pokemon: PokemonTruth): boolean {
+  if (pokemon.transformed) return true;
+  const current = pokemon.moves.map((move) => move.id).sort().join(',');
+  return current !== [...pokemon.created.moves].sort().join(',');
 }
 
 interface TeamMatch {
@@ -309,7 +322,9 @@ function matchTeam(
     }
   }
   for (const pokemon of tracked) {
-    if (out.has(pokemon)) continue;
+    // The client names an entry only a `|poke|` line showed by its species, so `name` is its `firstSpecies`
+    // (`Zamazenta-*` too). Any other entry with no name match is a defect, not a preview entry.
+    if (out.has(pokemon) || pokemon.name !== pokemon.firstSpecies) continue;
     const actual = trueTeam.find(
       (candidate) =>
         !claimed.has(candidate) && speciesMatches(pokemon.firstSpecies, startSpecies?.[candidate.name] ?? candidate.species),
