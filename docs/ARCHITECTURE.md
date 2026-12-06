@@ -77,7 +77,8 @@ and exposes plain functions. It exports (from `packages/sim-adapter/src/index.ts
   side, action)` submits one side's choice and runs the turn once every side that has to act has chosen;
   it was added in Stage 1 so a refused side can be asked again (decision 0019). `step` is unchanged.
 - Reading a battle: `logOf` (the omniscient log), `playerLogOf` (the lines addressed to one side),
-  `requestOf` (a side's own request), `truthOf` (ground truth: both teams, exact HP, effects).
+  `requestOf` (a side's own request), `truthOf` (ground truth: both teams, exact HP, effects, each
+  Pokémon's name, fainted flag and the set it was created with, and the field's effects; decision 0030).
 - Actions: `legalActions(battle, side, view)`, type `LegalAction` (defined in `core`,
   re-exported). Each move is listed plain and then with the `mega`, `ultra` and `terastallize` variants
   the request offers, then Z-Moves, then switches. Dynamax and the X and Y Mega choices still throw
@@ -85,7 +86,7 @@ and exposes plain functions. It exports (from `packages/sim-adapter/src/index.ts
 - Teams and data: `generateTeam`, `importTeam`, `leadWith`, `teamSize`, `validateTeam`,
   `fieldableSpecies`, `moveInfo`, `speciesInfo`.
 - Types: `CreateOptions`, `StepActions`, `BattleStatus`, `BattleTruth`, `SideTruth`, `PokemonTruth`,
-  `MoveTruth`, `EffectTruth`, `EffectsTruth`, `BoostTable`, `StatTable`, `BattleStats`, `BaseStats`,
+  `MoveTruth`, `CreatedSet`, `EffectTruth`, `EffectsTruth`, `BoostTable`, `StatTable`, `BattleStats`, `BaseStats`,
   `MoveInfo`, `SpeciesInfo`.
 
 `fieldableSpecies` mirrors only `gen9randombattle`; Generation 7 teams come from `generateTeam`, which
@@ -112,7 +113,10 @@ Third-party imports: `@smogon/calc`, and only here. Generation 9 only.
 
 A wrapper of the Showdown protocol client. It is fed protocol lines as strings and returns a plain-data
 view of what those lines have shown. It exports `createTracker`, `feed`, `viewOf` and the types
-`Tracker`, `TrackedBattle`, `TrackedSide`, `TrackedPokemon` and `TrackedBoosts`. No `@pkmn/*` object
+`Tracker`, `TrackedBattle`, `TrackedSide`, `TrackedPokemon`, `TrackedBoosts`, `TrackedItem` and
+`TrackedAbility`. A side's view lists its whole team (`team`, `activeIndex`, `size`, `faintedCount`),
+and a Pokémon's lists its level, fainted flag, first forme, item, ability, Tera type and the uses of each
+move (decision 0030). No `@pkmn/*` object
 leaves the package. It has no side parameter: whose HP is exact is a property of the stream it was
 fed. `feed` throws `AdapterError('protocol-exception')` when the client throws, and for three inputs the
 client would drop silently: text that is not a protocol line, a line type the protocol library does
@@ -135,7 +139,8 @@ may hold ground truth. It exports:
   (random play with a tracker fed one side's stream and compared with truth).
 - The calculator differential: `runDifferential`, `differentialProblems`, `parseKnownMismatches`,
   `totalCounters`.
-- The tracker's seven checks: `trackerMismatches`, `TRACKER_CHECKS`, `HAZARD_IDS`.
+- The tracker's fifteen checks (seven of decision 0009, eight of decision 0030): `trackerMismatches`,
+  `TRACKER_CHECKS`, `HAZARD_IDS`, and the type `TruthHistory` for its optional fourth parameter.
 - The record and option types of those drivers and checks.
 
 Third-party imports: none. Its dependencies are the other four `@battlelens/*` packages named above.

@@ -237,6 +237,11 @@ The CI runs behind this table:
   at `5ac2a3c`, 108 files passing the boundary check.
 - Stage 1 review fixes (branch `stage1/review-fixes`, decision 0027, task S1-28): 998 tests in 51 files,
   88 preserved files matching, 108 files passing the boundary check.
+- Stage 2 wave 1 (branch `stage2/tracked-team`, decision 0030, tasks S2-03 to S2-06): measured with
+  `npm run repro` on the development machine (Windows) at `4ab863a`, the last code commit: `repro: OK, 4
+  steps passed`, 52 test files and 1091 tests (51 and 998 at `f49a3e1`, the start of the wave), 88
+  preserved files matching, 109 files passing the boundary check (108 before). The new test file is `packages/sim-adapter/test/truth.test.ts`. The wave adds no command: its eight checks run in
+  `npm test` through `packages/testkit/test/tracker.test.ts`.
 
 The three verifications the specification asks for on both systems are in that CI run: `npm ci`
 from the committed lockfile leaves `package-lock.json` unchanged; `npm run repro` and

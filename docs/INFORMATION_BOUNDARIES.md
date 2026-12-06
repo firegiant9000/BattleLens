@@ -44,8 +44,9 @@ What a spectator stream would contain in the pinned simulator version has not be
 
 Ground truth means the full opposing team, the seed, exact opposing HP, and anything else a player
 could not see. It is allowed only in `testkit`, in tests and in `bench/` (specification, section 7).
-The functions that expose it are `truthOf`, `logOf` and `snapshot` (a snapshot string holds the whole
-battle, both teams included); `legalActions` with `view: 'omniscient'` reads real state too. The doc
+The functions that expose it are `truthOf` (which since decision 0030 also reports each Pokémon's
+protocol name, its fainted flag, the set it was created with, and the field's effects), `logOf` and
+`snapshot` (a snapshot string holds the whole battle, both teams included); `legalActions` with `view: 'omniscient'` reads real state too. The doc
 comment of `truthOf` says it is "for tests and benchmarks, never for analysis code".
 
 Since wave 6 (decision 0023) ground truth may also go to an **oracle agent**, through
@@ -187,14 +188,17 @@ The check is a test design, not a feature of the tracker. `runTrackerGame` in `t
 2. at each decision point feeds the tracker the new lines of `playerLogOf(battle, own)` only. It
    also checks that the lines already fed have not changed, and records a change as an error;
 3. reads `viewOf(tracker)` and `truthOf(battle)` and passes both to `trackerMismatches(view, truth,
-   own)`, a pure function that compares two plain values and returns the failed checks, or `null`
+   own, history)`, a pure function that compares two plain values (and, from the first decision point
+   on, the species truth gave each Pokémon, which the driver records) and returns the failed checks, or `null`
    for a position that is not compared (a side has no active Pokémon, or an active Pokémon has 0 HP).
 
 The tracker only ever receives the stream. The truth goes into the comparison function and nowhere
-else, so the tracker cannot see what it is being compared with. The seven checks are own HP, opposing
-HP, status, stat stages, weather, hazards, and that the opposing Pokémon's revealed moves are a subset
-of its real moves (checked against the whole opposing team when it has an unexposed Illusion user;
-decision 0009). Opposing HP is compared as a fraction, within one point. The driver returns
+else, so the tracker cannot see what it is being compared with. The first seven checks are own HP,
+opposing HP, status, stat stages, weather, hazards, and that the opposing Pokémon's revealed moves are a
+subset of its real moves (checked against the whole opposing team when it has an unexposed Illusion
+user; decision 0009). Eight more (decision 0030) hold the whole tracked team of both sides: the team,
+the counts, the level, the fainted flags, the item, the ability, the Tera type and the uses of each
+move. Truth reaches them only as the argument of the comparison, as for the first seven. Opposing HP is compared as a fraction, within one point. The driver returns
 `{ record, errors }`, and the tests assert `errors` is empty and that each check was exercised at
 least once.
 
@@ -213,7 +217,8 @@ exists only to test that a wrong feed is caught.
 | Nothing under `packages/`, `bench/` or `scripts/` has a relative import into `research/` or `experiments/` | the boundary check | rule `PRESERVED`. `research/` itself is not scanned, and a read by path is not an import (review) |
 | Snapshots cross as strings | the adapter's interface and types; a cast is left to review | `snapshot` returns a string, `restore` throws a `TypeError` for anything else, `SimBattle` is opaque in its type. At run time the handle is the simulator's object, and `testkit` and `bench/` hold one, so a cast there would reach `fromJSON` |
 | `tracker` receives a player-view stream only | test design and review | `feed` takes any strings and has no side parameter; the driver feeds `playerLogOf` only. See the row on `logOf` below |
-| The tracker never sees the truth it is compared with | test design | `trackerMismatches` is a pure function over two values, and the tracker's API cannot take a truth |
+| The tracker never sees the truth it is compared with | test design | `trackerMismatches` is a pure function over two values (and the history the driver took from truth), and the tracker's API cannot take a truth. The tracker gets the first forme of a Pokémon from the lines, not from truth (decision 0030) |
+| The tracker's checks hold what the stream shows, with named exceptions | tests | the fifteen checks in `packages/testkit/src/tracker-check.ts`; each exception (team preview, Illusion, Transform and Mimic, As One, a first-line forme, Leppa Berry) has its cause in a comment and a test, and decision 0030 lists them. A case in its list of latent cases is held by review until a sample shows it |
 | Ground truth only in `testkit`, tests and `bench` | the boundary check for `packages/` | no package `src/` other than `testkit`, `arena` and `oracle-agents` may import `sim-adapter`. `bench/` and `scripts/` are not restricted by the table. Since wave 6 the arena also hands truth to an oracle agent (section 2) |
 | `oracle-agents` imports `core`, `sim-adapter`, `calc-adapter` and `arena` | the boundary check | the same table, row added in wave 6 (decision 0023); `src/` only: its `src/` may not import `testkit`, `tracker`, `formats` or `agents`. Its tests may import any package |
 | Only the arena builds an `OracleObservation` | review | `oracleObservation` is exported from the `arena` index, so any package may import it; the check does not see which function is called |
