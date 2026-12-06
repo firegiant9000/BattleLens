@@ -95,7 +95,7 @@ has not changed.
 | Command | What it does | Notes |
 | --- | --- | --- |
 | `npm run bench:throughput` | Measures snapshot and restore time, one-turn evaluations per second, random playouts per second, and one against two worker processes. Writes `bench/results/<UTC timestamp>-throughput/` with `manifest.json`, `raw.json` and `output.txt` | Refuses to write into a folder that exists. Never part of a test. The numbers describe one machine at one commit and prove nothing about correctness (decision 0010). No result folder is committed |
-| `npm run bench:baseline -- [--pairs <n>] [--results-dir <dir>] [--stamp <UTC stamp>]` | Plays three matches of paired games in `gen9randombattle` (`moves-first` vs `random`, `oracle-max-damage` vs `moves-first`, `oracle-max-damage` vs `random`), 200 pairs each by default. Writes `bench/results/player/<stamp>-baseline/` and `bench/results/oracle/<stamp>-baseline/`, each with `manifest.json`, `games.jsonl` and `summary.json`, and prints one line per match | Refuses to write into a folder that exists, before it plays anything. Exit 0 means it ran (compromised games are counted, not failures), 1 means it could not run, 2 means bad arguments. Never part of a test at the default size. The oracle rows use ground truth and are not a player-view result. No result folder is committed (decision 0025) |
+| `npm run bench:baseline -- [--pairs <n>] [--salt <32 hex>] [--results-dir <dir>] [--stamp <UTC stamp>]` | Plays three matches of paired games in `gen9randombattle` (`moves-first` vs `random`, `oracle-max-damage` vs `moves-first`, `oracle-max-damage` vs `random`), 200 pairs each by default. Writes `bench/results/player/<stamp>-baseline/` and `bench/results/oracle/<stamp>-baseline/`, each with `manifest.json`, `games.jsonl` and `summary.json`, and prints one line per match. `--salt` is the 32-lowercase-hex salt of the agent seeds; without it a random salt is drawn and written to each `manifest.json` as `salt`. To reproduce a run, pass the salt from its `manifest.json` (decision 0027) | Refuses to write into a folder that exists, before it plays anything. Exit 0 means it ran (compromised games are counted, not failures), 1 means it could not run, 2 means bad arguments. Never part of a test at the default size. The oracle rows use ground truth and are not a player-view result. No result folder is committed (decision 0025) |
 | `npm run docs:formats` | Writes `docs/FORMAT_SUPPORT.md` from the format registry | Run it after changing `packages/formats/src/registry.ts`; a test fails when the file and the registry differ. Never edit the file by hand |
 
 ### Python: the research replication (Linux only)
@@ -209,8 +209,9 @@ The CI runs behind this table:
   entry changes documents only): `repro: OK, 4 steps passed`, 45 test files and 891 tests (43 and
   859 at the start of the wave), 88 preserved files matching, 95 files passing the boundary check
   (92 before). The four pinned log hashes in `determinism.test.ts` were produced on Windows; a
-  Linux run has not confirmed them yet. No CI or Nightly run exists yet for this branch; the pull
-  request names them once it is pushed.
+  Linux run had not confirmed them yet. CI run 47256852892 at commit `b9b068d` (ubuntu) later
+  confirmed them. No CI or Nightly run existed for this branch; the pull request names them once it
+  is pushed.
 - Stage 1 wave 6 (branch `stage1/oracle`, decision 0023): measured with `npm run repro` on the
   development machine (Windows) at `8d35e07`, the last code commit (the commit that added this
   entry changes documents only): `repro: OK, 4 steps passed`, 48 test files and 918 tests (45 and
@@ -232,6 +233,9 @@ The CI runs behind this table:
   here, since a document cannot name a run of its own commit; the pull request names them.
   `npm run bench:baseline` was run once at the default size on a clean tree at `f6af151`; decision
   0025 has its lines. Its results are not committed.
+- Stage 1 follow-ups (branch `stage1/followups`, decision 0026, task S1-27): 965 tests in 51 files
+  at `5ac2a3c`, 108 files passing the boundary check.
+- Stage 1 review fixes (branch `stage1/review-fixes`, decision 0027, task S1-28): COUNTS-TBD
 
 The three verifications the specification asks for on both systems are in that CI run: `npm ci`
 from the committed lockfile leaves `package-lock.json` unchanged; `npm run repro` and

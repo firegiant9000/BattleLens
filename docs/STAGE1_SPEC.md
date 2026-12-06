@@ -357,7 +357,10 @@ such event. The log hash and turn count are compared at that point, and the winn
 - `playMatch` is given the format, the two agents and a list of pairs (each with its seed, teams
   and team sources) and returns the records of both games of every pair. The caller chooses the
   seeds. Each agent's game seed is derived by the arena from the battle seed, the side and the game's
-  place in the pair, by a rule the builder decides and records, and is stored in the record.
+  place in the pair, by a rule the builder decides and records, and is stored in the record. The
+  rule is salted: the first 4 bytes (big-endian) of SHA-256 over
+  `${salt}:${battleSeed.join(',')}:${side}:${game}`, with a required 32-hex-character salt
+  (amended by decision 0027).
 - **Pair score** of agent A: the mean of its two game scores, where a win is 1, a tie 0.5 and a
   loss 0.
 - **A pair is complete** when neither of its games is compromised. Incomplete pairs are left out of
@@ -378,7 +381,8 @@ such event. The log hash and turn count are compared at that point, and the winn
 - A suite under `bench/suites/` (run with `npm run bench:baseline`) plays three paired matches in
   `gen9randombattle`: `moves-first` against `random`, `oracle-max-damage` against `moves-first`, and
   `oracle-max-damage` against `random`. The number of pairs is an argument with a default the
-  builder chooses; seeds are fixed and written to the manifest.
+  builder chooses; seeds are fixed and written to the manifest. The agent-seed salt is drawn per run
+  unless given, and is written to the manifest as `salt` (amended by decision 0027).
 - Each run writes new dated folders that are never overwritten, as the throughput benchmark does:
   one under `bench/results/player/` for the player-view match and one under `bench/results/oracle/`
   for the oracle matches. A folder holds `manifest.json`, `games.jsonl` (one record per line) and

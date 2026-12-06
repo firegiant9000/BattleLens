@@ -432,12 +432,14 @@ partial, none unmet. The six partials were 7.1 (the boundary rows), 7.2 (the pla
 7.3 (the Imprison re-ask), 7.3 (the Imprison replay), and two clauses of 7.5. Three were closed in
 this wave: the 7.2 compare (observations are now compared with `toStrictEqual` to their JSON copy),
 the Imprison re-ask (the refusal test inspects it) and the Imprison replay (the record replays).
-Three remain partial:
+Three remained partial at that check, and decision 0026 (task S1-27) added tests for them:
 
-- Spec 7.1: the boundary tests cover the `agents` row as the spec words it. The `arena` and
-  `oracle-agents` rows are exercised only by "the real repository passes".
+- Spec 7.1: the boundary tests covered the `agents` row as the spec words it. The `arena` and
+  `oracle-agents` rows were exercised only by "the real repository passes". Decision 0026 adds tests
+  that show the rows flag what they forbid and pass what they allow.
 - Spec 7.5, two clauses: that each game has its own generated teams, and that games differ by battle
-  seed, hold by construction in `packages/arena/test/helpers.ts:44-52`. No test asserts them.
+  seed, held by construction in `packages/arena/test/helpers.ts:44-52` with no test. Decision 0026
+  adds assertions over the determinism sample.
 
 Also noted, and not counted as partial:
 

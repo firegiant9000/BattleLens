@@ -23,8 +23,11 @@ been open since decision 0017.
    configuration error of `playGame` propagates and no record is returned.
 3. **Two agents with the same id are refused.** `playMatch` throws a plain `Error` before any game
    when `a.info.id === b.info.id`, because `pairStatistics` tells the two agents apart by id.
-4. **The agent-seed rule** (`agentSeed(seed, side, game)`). The arena gives each side of each game
-   its own seed, and the record stores it as `agents.<side>.seed`. The code is exact:
+4. **The agent-seed rule** (`agentSeed(seed, side, game)`). **Superseded by decision 0027.** The
+   new rule is the first 4 bytes (big-endian) of SHA-256 over
+   `${salt}:${battleSeed.join(',')}:${side}:${game}`, with a required 128-bit salt. What follows
+   is the rule as first built. The arena gives each side of each game
+   its own seed, and the record stores it as `agents.<side>.seed`. The code was exact:
 
    ```ts
    let h = 0;
@@ -55,7 +58,8 @@ been open since decision 0017.
    - With no complete pair, `meanPairScore` and `interval` are `null`. They are never 0 or 0.5.
 6. **The bootstrap rule.** With `n` complete pairs and `random = mulberry32(bootstrapSeed)`, each
    of 10,000 resamples draws `n` pair scores at index `Math.floor(random() * n)` and takes their
-   mean. The means are sorted numerically, ascending. `low` is the value at index 249 and `high`
+   mean. The complete pairs are resampled in ascending pair index, so the interval does not depend
+   on the order of the records (decision 0027). The means are sorted numerically, ascending. `low` is the value at index 249 and `high`
    the value at index 9749. The interval is `{ level: 0.95, low, high, resamples: 10000, seed }`
    and `seed` is the `bootstrapSeed` that was given. `pairScores` counts the complete pairs at
    0, 0.25, 0.5, 0.75 and 1. A test pins the two indexes by an independent recomputation, with the
@@ -127,7 +131,8 @@ been open since decision 0017.
   the function `start` returns, so an agent must keep no state across `start` calls. The leak this
   closes: in game 1 of a pair the opponent's team is the agent's own team from game 0, with the
   same battle seed, and later pairs could use what earlier pairs showed. Today's agents keep none.
-  Nothing in the code enforces it.
+  Nothing in the code enforces it. The salt of decision 0027 closes seed inversion (an agent
+  finding its pair from its own seed); it does not close this route.
 - **Not detected.** The unseen mix of two matches in point 8. The uniqueness of agent seeds across
   pairs in point 4. Records pooled from runs at different commits (point 8).
 
@@ -172,6 +177,7 @@ This closes the item left open in decision 0017 point 4 and restated in 0021, 00
 - The seed and teams comparison is by JSON text, so a hand-built record with another key order is
   refused.
 - Hashes of decision 0022 are still not confirmed on Linux, and no CI run of this commit exists.
+  Later: CI run 47256852892 at commit `b9b068d` (ubuntu) confirmed them.
 - No game result of any agent against another is recorded here. `pairStatistics` is tested on
   hand-made records, and `playMatch` on one real pairing, `movesFirst` against `random`.
 
