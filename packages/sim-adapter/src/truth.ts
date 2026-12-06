@@ -53,7 +53,30 @@ export interface MoveTruth {
   readonly maxPp: number;
 }
 
+/** The set a Pokémon was created with, whatever has happened to it since. */
+export interface CreatedSet {
+  /** Ids, in slot order. */
+  readonly moves: readonly string[];
+  /** The id of the item; empty when it was given none. */
+  readonly item: string;
+  /** The id of the ability. */
+  readonly ability: string;
+  /** `null` when the set names none. */
+  readonly teraType: string | null;
+  readonly level: number;
+  readonly evs: StatTable;
+  readonly ivs: StatTable;
+  /** Empty when the set names none. */
+  readonly nature: string;
+}
+
 export interface PokemonTruth {
+  /** The name its protocol lines call it by: the nickname when it has one, without the side and slot. */
+  readonly name: string;
+  /** The simulator's own fainted state; it agrees with `hp === 0`. */
+  readonly fainted: boolean;
+  /** Read from the stored set, never from the current moves, item or ability. */
+  readonly created: CreatedSet;
   /** The name of its current forme, for example `Charizard-Mega-Y`. */
   readonly species: string;
   /** The id of the held item; empty when it holds nothing. */
@@ -118,6 +141,8 @@ export interface SideTruth {
 }
 
 export interface BattleTruth {
+  /** Effects on the whole field other than weather and terrain, by id (`trickroom`, `gravity`); format rules are left out. */
+  readonly field: EffectsTruth;
   readonly weather: ({ readonly id: string } & EffectTruth) | null;
   readonly terrain: ({ readonly id: string } & EffectTruth) | null;
   readonly sides: Readonly<Record<SideId, SideTruth>>;
@@ -155,8 +180,31 @@ function effectsTruth(states: Readonly<Record<string, SimEffect>> | undefined): 
   return effects;
 }
 
+/** The simulator's own id for a name: lowercase letters and digits only. */
+function idOf(name: string): string {
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, '');
+}
+
+function createdSet(pokemon: Pokemon): CreatedSet {
+  const set = pokemon.set;
+  return {
+    moves: set.moves.map(idOf),
+    item: idOf(set.item),
+    ability: idOf(set.ability),
+    teraType: set.teraType ?? null,
+    level: set.level,
+    evs: statTable(set.evs, 'EVs'),
+    ivs: statTable(set.ivs, 'IVs'),
+    nature: set.nature ?? '',
+  };
+}
+
 function pokemonTruth(pokemon: Pokemon): PokemonTruth {
   return {
+    // `pokemon.name` is the nickname or the species name; `fullname` carries the side prefix.
+    name: pokemon.name,
+    fainted: pokemon.fainted,
+    created: createdSet(pokemon),
     species: pokemon.species.name,
     item: pokemon.item,
     terastallized: pokemon.terastallized ?? null,
@@ -210,7 +258,19 @@ export function truthOf(battle: SimBattle): BattleTruth {
       slotConditions: effectsTruth(side.slotConditions[0]),
     };
   };
+  // Pseudo-weather also holds the format's rules that have event handlers (`sleepclausemod`), which the
+  // protocol never announces. They are told apart by the simulator's own effect type: a field effect of
+  // a move is a plain `Condition`, a rule is a `Rule` (or another format effect type).
+  const fieldEffects = (): EffectsTruth => {
+    const effects: Record<string, EffectTruth> = {};
+    for (const [id, state] of Object.entries(sim.field.pseudoWeather)) {
+      const effectType: string = sim.dex.conditions.get(id).effectType;
+      if (effectType === 'Condition') effects[id] = effectTruth(state);
+    }
+    return effects;
+  };
   return simulate('reading ground truth', () => ({
+    field: fieldEffects(),
     weather: sim.field.weather ? { id: sim.field.weather, ...effectTruth(sim.field.weatherState) } : null,
     terrain: sim.field.terrain ? { id: sim.field.terrain, ...effectTruth(sim.field.terrainState) } : null,
     sides: { p1: sideTruth('p1'), p2: sideTruth('p2') },

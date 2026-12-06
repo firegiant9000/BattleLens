@@ -9,6 +9,9 @@ const STATS = { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
 
 function truthMon(hp: number, maxHp: number, moves: string[]): PokemonTruth {
   return {
+    name: 'Pikachu',
+    fainted: hp === 0,
+    created: { moves, item: '', ability: 'static', teraType: null, level: 80, evs: STATS, ivs: STATS, nature: '' },
     species: 'Pikachu',
     item: '',
     terastallized: null,
@@ -73,6 +76,7 @@ function pair(o: Overrides = {}): { view: TrackedBattle; truth: BattleTruth } {
     slotConditions: {},
   });
   const truth: BattleTruth = {
+    field: {},
     weather: o.truthWeather == null ? null : { id: o.truthWeather },
     terrain: null,
     sides: {

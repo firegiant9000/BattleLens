@@ -465,7 +465,7 @@ describe('truthOf', () => {
     const battle = create({ format: AG, seed: SEED, teams: { p1: STRONG, p2: WEAK_THREE } });
     const empty = { active: null, team: expect.any(Array), conditions: {}, slotConditions: {} };
     const truth = truthOf(battle);
-    expect(truth).toEqual({ weather: null, terrain: null, sides: { p1: empty, p2: empty } });
+    expect(truth).toEqual({ field: {}, weather: null, terrain: null, sides: { p1: empty, p2: empty } });
     expect(truth.sides.p1.team.map((p) => p.species)).toEqual(['Pikachu', 'Blissey']);
     expect(truth.sides.p2.team.map((p) => p.species)).toEqual(['Magikarp', 'Feebas', 'Caterpie']);
   });
