@@ -799,3 +799,58 @@ describe('tracker turns and effects', () => {
     expect(p2(tracker).team[0]?.effects).toEqual([]);
   });
 });
+
+describe('tracker turns and effects: removals and Illusion', () => {
+  const effectsOf = (tracker: Tracker) => p1(tracker).active?.effects.map((e) => e.id);
+
+  it('a Substitute is exactly id, turn and move', () => {
+    const tracker = started('|turn|1', '|-start|p1a: Blissey|Substitute');
+    expect(p1(tracker).active?.effects).toStrictEqual([{ id: 'substitute', began: 1, move: null }]);
+  });
+
+  it('a status ends Yawn', () => {
+    const tracker = started('|turn|1', '|-start|p1a: Blissey|move: Yawn', '|-start|p1a: Blissey|move: Taunt');
+    expect(effectsOf(tracker)).toEqual(['taunt', 'yawn']);
+    feed(tracker, ['|-status|p1a: Blissey|slp']);
+    expect(effectsOf(tracker)).toEqual(['taunt']);
+  });
+
+  it('a forme change or a details change ends a type change', () => {
+    const tracker = started('|turn|1', '|-start|p1a: Blissey|typechange|Water', '|-start|p1a: Blissey|move: Taunt');
+    expect(effectsOf(tracker)).toEqual(['taunt', 'typechange']);
+    feed(tracker, ['|-formechange|p1a: Blissey|Chansey']);
+    expect(effectsOf(tracker)).toEqual(['taunt']);
+    feed(tracker, ['|-start|p1a: Blissey|typechange|Fire', '|detailschange|p1a: Blissey|Chansey, F|651/651']);
+    expect(effectsOf(tracker)).toEqual(['taunt']);
+  });
+
+  it('Gravity ends Magnet Rise', () => {
+    const tracker = started('|turn|1', '|-start|p1a: Blissey|Magnet Rise');
+    expect(effectsOf(tracker)).toEqual(['magnetrise']);
+    feed(tracker, ['|-activate|p1a: Blissey|move: Gravity']);
+    expect(effectsOf(tracker)).toEqual([]);
+  });
+
+  it('an Illusion reveal keeps the turns of the disguising switch for the real Pokémon, and gives the disguise name back its own', () => {
+    const tracker = createTracker();
+    feed(tracker, [...HEADER.map((l) => l.replace('|teamsize|p2|2', '|teamsize|p2|3')), P1_IN, P2_IN, '|turn|1', '|turn|2']);
+    feed(tracker, [
+      '|turn|3',
+      '|switch|p2a: Chansey|Chansey, F|100/100',
+      '|-status|p2a: Chansey|slp',
+      '|turn|4',
+      '|-start|p2a: Chansey|move: Taunt',
+      '|turn|5',
+      '|replace|p2a: Zoroark|Zoroark, L50|100/100',
+    ]);
+    const { team, active } = p2(tracker);
+    expect(active?.name).toBe('Zoroark');
+    expect(active?.enteredTurn).toBe(3);
+    expect(active?.statusBegan).toBe(3);
+    expect(active?.effects).toEqual([{ id: 'taunt', began: 4, move: null }]);
+    const disguise = team.find((p) => p.name === 'Chansey');
+    expect(disguise?.enteredTurn).toBeNull();
+    expect(disguise?.statusBegan).toBeNull();
+    expect(disguise?.effects).toEqual([]);
+  });
+});

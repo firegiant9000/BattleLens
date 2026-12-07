@@ -40,6 +40,9 @@ interface TrackerState {
   readonly uses: Map<string, Map<string, number>>;
   /** The turn each Pokémon (keyed `p1|Name`) last came in. */
   readonly entered: Map<string, number>;
+  /** What `entered` and `statusBegan` held for a name just before its last arrival; an Illusion reveal restores the disguise's. */
+  readonly priorEntered: Map<string, number | null>;
+  readonly priorStatusBegan: Map<string, number | null>;
   /** The turn each Pokémon's `slp` or `tox` began. */
   readonly statusBegan: Map<string, number>;
   /** The effects on each active Pokémon, by effect id. */
@@ -159,6 +162,7 @@ const NOT_PASSED: ReadonlySet<string> = new Set([
   'nightmare',
   'saltcure',
   'smackdown',
+  'gmaxchistrike',
   'stockpile1',
   'stockpile2',
   'stockpile3',
@@ -214,9 +218,12 @@ function noteTurns(
     const out = before.activeKey !== null ? effects.get(before.activeKey) : undefined;
     if (before.activeKey !== null) effects.delete(before.activeKey);
     effects.delete(key);
+    // What the name had before this arrival, in case the line turns out to be an Illusion disguise.
+    state.priorEntered.set(key, state.entered.get(key) ?? null);
+    state.priorStatusBegan.set(key, state.statusBegan.get(key) ?? null);
     state.entered.set(key, turn);
     const from = effectId(kwArgs.from);
-    if (type === 'switch' && from === 'batonpass' && out) {
+    if (type === 'switch' && (from === 'batonpass' || from === 'zbatonpass') && out) {
       const kept = new Map([...out].filter(([id]) => !NOT_PASSED.has(id)));
       if (kept.size > 0) effects.set(key, kept);
     } else if (type === 'switch' && from === 'shedtail') {
@@ -226,8 +233,19 @@ function noteTurns(
     // The Illusion user is the Pokémon that was in, under another name: it takes over what the disguise had.
     const old = before.activeKey;
     if (old === null || old === key) return;
+    // The reveal is not an arrival: the real Pokémon came in with the disguise, and the disguise's name
+    // goes back to what it was before that switch.
     const entered = state.entered.get(old);
     if (entered !== undefined) state.entered.set(key, entered);
+    const priorEntered = state.priorEntered.get(old) ?? null;
+    if (priorEntered === null) state.entered.delete(old);
+    else state.entered.set(old, priorEntered);
+    const began = state.statusBegan.get(old);
+    if (began !== undefined) state.statusBegan.set(key, began);
+    else state.statusBegan.delete(key);
+    const priorBegan = state.priorStatusBegan.get(old) ?? null;
+    if (priorBegan === null) state.statusBegan.delete(old);
+    else state.statusBegan.set(old, priorBegan);
     const mine = effects.get(old);
     effects.delete(old);
     if (mine) effects.set(key, mine);
@@ -263,6 +281,20 @@ function noteTurns(
     mine.set(id, { id, began: turn, move });
   } else if (type === '-end') {
     effects.get(key)?.delete(effectId(args[2]));
+  }
+}
+
+/**
+ * The client removes a volatile on more lines than `-end` (a status that ends Yawn, a forme change that
+ * ends a type change, Gravity grounding a Pokémon). Whatever the client no longer holds on an active
+ * Pokémon is dropped here too, so every removal path is covered without mirroring each.
+ */
+function dropRemoved(state: TrackerState): void {
+  for (const [id, side] of [['p1', state.battle.p1], ['p2', state.battle.p2]] as const) {
+    const active = side.active[0];
+    const mine = active ? state.effects.get(`${id}|${active.name}`) : undefined;
+    if (!active || !mine) continue;
+    for (const effect of [...mine.keys()]) if (!(effect in active.volatiles)) mine.delete(effect);
   }
 }
 
@@ -306,6 +338,8 @@ export function createTracker(): Tracker {
     transformGuess: new Set(),
     uses: new Map(),
     entered: new Map(),
+    priorEntered: new Map(),
+    priorStatusBegan: new Map(),
     statusBegan: new Map(),
     effects: new Map(),
     failure: null,
@@ -346,6 +380,7 @@ export function feed(tracker: Tracker, lines: readonly string[]): void {
       const before = snapshot(state, args);
       state.battle.add(args, kwArgs);
       noteTurns(state, args, kwArgs as Record<string, unknown>, before);
+      dropRemoved(state);
       noteFirstSpecies(state, args);
       noteCarried(state, args, kwArgs as Record<string, unknown>);
     } catch (error) {
