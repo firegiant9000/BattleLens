@@ -91,6 +91,9 @@ const TURN_STATUSES: ReadonlySet<string> = new Set(['slp', 'tox']);
  * different number is a restart; where either point has no number (weather, terrain and field effects are
  * not numbered) a `duration` that grew is the fallback, which cannot see a restart that leaves it no longer.
  */
+// Known gaps: a Baton Pass re-numbers the volatiles it passes and leaves no marker, so they are dated to the
+// switch turn (not in the random battle sets); weather, terrain and field effects are never numbered, so a
+// restart within one gap that does not grow the duration is not seen.
 const restarted = (was: EffectTruth, now: EffectTruth): boolean => {
   if (was.order !== undefined && now.order !== undefined) return was.order !== now.order;
   return was.duration !== undefined && now.duration !== undefined && now.duration > was.duration;
@@ -147,10 +150,11 @@ export function extendTurnHistory(before: TurnHistory, previous: HistoryPoint | 
       const wasCondition = was ? ownKey(was.conditions, id) : undefined;
       const fresh = previous === null || wasCondition === undefined || restarted(wasCondition, truth.conditions[id]!);
       // Court Change moves the states to the other side with their numbers, so a condition new on this side
-      // whose number the other side held at the point before keeps that side's date.
+      // whose number the other side held at the point before keeps that side's date (also when both sides held the
+      // condition and swapped).
       const other: SideId = side === 'p1' ? 'p2' : 'p1';
       const wasOther = previous ? ownKey(previous.truth.sides[other].conditions, id) : undefined;
-      const moved = wasCondition === undefined && wasOther?.order !== undefined && wasOther.order === truth.conditions[id]?.order;
+      const moved = wasOther?.order !== undefined && wasOther.order === truth.conditions[id]?.order;
       out.conditionsBegan[id] = moved
         ? (ownKey(before.conditionsBegan[other], id) ?? since)
         : fresh

@@ -1024,4 +1024,25 @@ describe('extendTurnHistory', () => {
     const fresh = extendTurnHistory(kept, two, withP2(4, { stealthrock: { order: 8 } }, {}));
     expect(fresh.conditionsBegan.p1).toEqual({ stealthrock: 3 });
   });
+  it('keeps the dates when Court Change swaps a condition both sides hold, with Spikes layers too', () => {
+    const at = (turn: number, p1: EffectsTruth, p2: EffectsTruth): HistoryPoint => ({
+      turn,
+      truth: pair({ truthConditions: { p1, p2 } }).truth,
+    });
+    const a = at(1, { stealthrock: { order: 4 }, spikes: { layers: 2, order: 5 } }, {});
+    const h0 = extendTurnHistory(NONE, null, a);
+    const b = at(3, { stealthrock: { order: 4 }, spikes: { layers: 2, order: 5 } }, { stealthrock: { order: 9 } });
+    const h1 = extendTurnHistory(h0, a, b);
+    expect(h1.conditionsBegan.p2).toEqual({ stealthrock: 1 });
+    const c = at(4, { stealthrock: { order: 9 } }, { stealthrock: { order: 4 }, spikes: { layers: 2, order: 5 } });
+    const h2 = extendTurnHistory(h1, b, c);
+    expect(h2.conditionsBegan.p1).toEqual({ stealthrock: 1 });
+    expect(h2.conditionsBegan.p2).toEqual({ stealthrock: 0, spikes: 0 });
+  });
+  it('dates an effect passed by Baton Pass to the switch turn (a known limitation: the pass leaves no marker)', () => {
+    const a = point(2, { volatiles: { substitute: { order: 5 } } });
+    const h0 = extendTurnHistory(NONE, null, a);
+    const passed = point(3, { name: 'Raichu', volatiles: { substitute: { order: 8 } } });
+    expect(extendTurnHistory(h0, a, passed).effectsBegan.p1).toEqual({ substitute: 2 });
+  });
 });
