@@ -64,6 +64,14 @@ function effectsOf(states: readonly { readonly id: string; readonly layers: numb
 export function decideByDamage(view: PlayerView, defenders: readonly DefenderGuess[]): Explained<DamageExplanation> {
   const first = view.legalActions[0];
   if (first === undefined) throw new Error('decideByDamage was offered no legal actions');
+  // The guesses are checked on every request, so a bad guess cannot hide behind a request that never scores.
+  for (const guess of defenders) {
+    if (!Number.isFinite(guess.weight) || guess.weight < 0) {
+      throw new Error(`decideByDamage: a defender guess weight must be finite and not negative, not ${String(guess.weight)}`);
+    }
+  }
+  const totalWeight = defenders.reduce((sum, guess) => sum + guess.weight, 0);
+  if (!(totalWeight > 0)) throw new Error('decideByDamage: the defender guesses carry no weight');
   const moves = view.legalActions.filter((a): a is MoveAction => a.kind === 'move' && a.modifier === undefined);
   const firstMove = moves[0];
   if (view.requestKind !== 'move' || firstMove === undefined) {
@@ -119,13 +127,8 @@ export function decideByDamage(view: PlayerView, defenders: readonly DefenderGue
       scored.push({ slot: action.slot, id, category, mean: null });
       continue;
     }
-    if (defenders.length === 0) throw new Error('decideByDamage: no defender guess to score a damaging move against');
     let weighted = 0;
-    let total = 0;
     for (const guess of defenders) {
-      if (!Number.isFinite(guess.weight) || guess.weight < 0) {
-        throw new Error(`decideByDamage: a defender guess weight must be finite and not negative, not ${String(guess.weight)}`);
-      }
       const defender: CalcPokemon = {
         species: target.species,
         level: target.level,
@@ -152,10 +155,8 @@ export function decideByDamage(view: PlayerView, defenders: readonly DefenderGue
         move: id,
       });
       weighted += guess.weight * score(rolls);
-      total += guess.weight;
     }
-    if (!(total > 0)) throw new Error('decideByDamage: the defender guesses carry no weight');
-    const value = weighted / total;
+    const value = weighted / totalWeight;
     scored.push({ slot: action.slot, id, category, mean: value });
     if (best === undefined || value > bestMean || (value === bestMean && action.slot < best.slot)) {
       best = action;

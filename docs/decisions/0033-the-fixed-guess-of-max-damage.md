@@ -21,9 +21,10 @@ fraction, and what the agent does when its own active Pokémon is transformed.
      moves against some defenders and none against others, a choice the agent has no evidence for.
    - No item, for the same reason: an item changes damage only when it is a particular one.
    - No nature (the neutral one): the nature is unseen and a neutral nature does not favour either side.
-   - 84 EVs and 31 IVs in each stat is the spread of the format, which gives every random-battle Pokémon
-     the same EVs and 31 IVs. The guess is not a function of the defender, and nothing was tuned: it was
-     fixed from the plan's starting point before any game of the measurement was looked at.
+   - The format's sets carry 85 EVs and 31 IVs in each stat. The guess uses 84 EVs, which gives the same
+     stats: the simulator counts floor(EV / 4) of a stat, and floor(84 / 4) = floor(85 / 4) = 21. The guess is
+     not a function of the defender, and nothing was tuned: it was fixed from the plan's starting point
+     before any game of the measurement was looked at.
    - The attacker is not guessed: it is the agent's own Pokémon, described by the stats of its request.
 
 2. **`hpFromFraction`** (`packages/reasoning-agents/src/damage-rule.ts`). The view shows the opposing
@@ -37,8 +38,8 @@ fraction, and what the agent does when its own active Pokémon is transformed.
    `decideByDamage(view, [{ weight: 1, ...FIXED_GUESS }])`. It keeps nothing outside that function. Its rule
    is that of `oracle-max-damage`: the plain damaging move with the highest mean damage, the lowest slot on
    a tie, never a gimmick; one plain move or a request that is not a move request is taken without a query.
-   The weights of a guess list must each be finite and not negative (a negative weight with a positive
-   total used to pass); a bad weight throws.
+   The weights of a guess list must each be finite and not negative and their total positive; this is
+   checked at every request, whether or not it scores a move, and a bad list throws.
 
 4. **Its own Pokémon, when transformed.** The attacker is built from the request: its stats and maximum HP
    are the request's, its level, item, ability, status, HP, Tera state and gender are the request's, its
@@ -46,8 +47,10 @@ fraction, and what the agent does when its own active Pokémon is transformed.
    target's, and the request's moves are the copied moves. The stats of the request are those the simulator
    reports for the Pokémon before it transformed, so the damage is computed for the target's species with
    the transformer's own stats. This is what the code does; it is not corrected. The test plays a game
-   in which a Ditto in the agent's team transforms and checks that the game is not compromised and
-   that the agent's decisions equal those of `decideByDamage`. A maximum HP that is null (a fainted
+   in which a Ditto in the agent's team transforms and checks that the game is not compromised, that
+   at every observation the agent's decision equals that of `decideByDamage` on a second view the test builds,
+   that the own tracked species is then the opposing one, and that at least one decision taken while
+   transformed is by the rule. A maximum HP that is null (a fainted
    Pokémon) is never replaced by a default: an active Pokémon without a maximum HP throws.
 
 ## Consequences

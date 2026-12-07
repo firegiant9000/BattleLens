@@ -88,29 +88,33 @@ describe('max-damage', () => {
     const TEAM_WITH_DITTO = 22;
     expect(generateTeam(RANDOM, seed4(TEAM_WITH_DITTO))).toMatch(/ditto/i);
     let transformedDecisions = 0;
-    let species = '';
+    let transformedByRule = 0;
     const watching: PlayerAgent = {
       kind: 'player',
       info: maxDamage.info,
       start(game: GameStart) {
-        const decide = maxDamage.start(game);
-        const view = createPlayerView(game);
+        const decide = maxDamageExplained.start(game);
+        const ownView = createPlayerView(game);
         return (observation): Action => {
-          const now = view(observation);
+          const answer = decide(observation);
+          const now = ownView(observation);
+          expect(answer).toEqual(decideByDamage(now, [{ weight: 1, ...FIXED_GUESS }]));
           const own = now.team.find((p) => p.active);
           const tracked = now.tracked.sides[now.side].active;
-          // The request still names Ditto; the tracker follows the species it has become.
+          const other = now.tracked.sides[now.side === 'p1' ? 'p2' : 'p1'].active;
+          // The request still names Ditto; the tracker follows the species it has become: the opposing one.
           if (own !== undefined && tracked !== null && own.species === 'Ditto' && tracked.species !== 'Ditto') {
             transformedDecisions += 1;
-            species = tracked.species;
+            expect(tracked.species).toBe(other?.species);
+            if (answer.explanation.took === 'rule') transformedByRule += 1;
           }
-          return decide(observation);
+          return answer.action;
         };
       },
     };
     const record = play(0, { p1: TEAM_WITH_DITTO, p2: 1022 }, { p1: watching, p2: movesFirst });
     expect(transformedDecisions).toBeGreaterThan(0);
-    expect(species).not.toBe('');
+    expect(transformedByRule).toBeGreaterThan(0);
     expect(record.compromised).toBeNull();
   });
 });
