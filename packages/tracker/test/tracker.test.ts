@@ -854,3 +854,28 @@ describe('tracker turns and effects: removals and Illusion', () => {
     expect(disguise?.effects).toEqual([]);
   });
 });
+
+describe('tracker Illusion reveal and an earlier sleep', () => {
+  it('keeps the real Pokémon\'s own sleep turn when it comes back asleep under a disguise', () => {
+    const tracker = createTracker();
+    feed(tracker, [
+      ...HEADER.map((l) => l.replace('|teamsize|p2|2', '|teamsize|p2|3')),
+      P1_IN,
+      '|switch|p2a: Zoroark|Zoroark, L50|100/100',
+      '|turn|1',
+      '|turn|2',
+      '|-status|p2a: Zoroark|slp',
+      '|turn|3',
+      P2_IN,
+      '|turn|4',
+      '|turn|5',
+      '|turn|6',
+      '|switch|p2a: Chansey|Chansey, F|100/100 slp',
+      '|replace|p2a: Zoroark|Zoroark, L50|100/100 slp',
+    ]);
+    const active = p2(tracker).active;
+    expect(active?.name).toBe('Zoroark');
+    expect(active?.statusBegan).toBe(2);
+    expect(p2(tracker).team.find((p) => p.name === 'Chansey')?.statusBegan).toBeNull();
+  });
+});

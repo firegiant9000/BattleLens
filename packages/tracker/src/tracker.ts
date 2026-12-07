@@ -241,8 +241,8 @@ function noteTurns(
     if (priorEntered === null) state.entered.delete(old);
     else state.entered.set(old, priorEntered);
     const began = state.statusBegan.get(old);
+    // Only a status that began while disguised replaces the real Pokémon's own turn.
     if (began !== undefined) state.statusBegan.set(key, began);
-    else state.statusBegan.delete(key);
     const priorBegan = state.priorStatusBegan.get(old) ?? null;
     if (priorBegan === null) state.statusBegan.delete(old);
     else state.statusBegan.set(old, priorBegan);
