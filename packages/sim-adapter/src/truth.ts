@@ -29,6 +29,8 @@ export interface EffectTruth {
   readonly order?: number;
   /** Protosynthesis and Quark Drive: the stat id the simulator stored as boosted, such as `atk`. */
   readonly bestStat?: string;
+  /** Partial trapping: the id of the move that set it (`wrap`, `firespin`), which the shared volatile keeps as its source effect. */
+  readonly source?: string;
 }
 
 export interface StatTable {
@@ -114,11 +116,11 @@ export interface PokemonTruth {
   /** The `order` of its major status (see `EffectTruth`); absent when it has none. */
   readonly statusOrder?: number;
   /**
-   * The turns it has been active at the end of (the simulator's `activeTurns`): 0 from the moment it
-   * switches in, up by one at each end of turn. A smaller number than at an earlier point means it left
-   * and came in again.
+   * How many times it has switched in this battle (the simulator's `previouslySwitchedIn`, up by one for
+   * every switch, drag or replacement and never reset), so a larger number than at an earlier point means
+   * it came in again.
    */
-  readonly activeTurns: number;
+  readonly switchIns: number;
   /** Its current HP. */
   readonly hp: number;
   /** Its maximum HP. */
@@ -194,7 +196,13 @@ function statTable(table: Readonly<Record<string, number>> | undefined, kind: 'E
 
 function effectsTruth(states: Readonly<Record<string, SimEffect>> | undefined): EffectsTruth {
   const effects: Record<string, EffectTruth> = {};
-  for (const [id, state] of Object.entries(states ?? {})) effects[id] = effectTruth(state);
+  for (const [id, state] of Object.entries(states ?? {})) {
+    const truth = effectTruth(state);
+    // The ten partial-trap moves share one volatile; the simulator keeps which move set it as its source effect.
+    const sourceEffect: unknown = id === 'partiallytrapped' ? state['sourceEffect'] : undefined;
+    const sourceId: unknown = typeof sourceEffect === 'object' && sourceEffect !== null ? (sourceEffect as { id?: unknown }).id : undefined;
+    effects[id] = typeof sourceId === 'string' ? { ...truth, source: sourceId } : truth;
+  }
   return effects;
 }
 
@@ -250,7 +258,7 @@ function pokemonTruth(pokemon: Pokemon): PokemonTruth {
     },
     status: pokemon.status,
     ...(pokemon.status ? statusOrderOf(pokemon) : {}),
-    activeTurns: pokemon.activeTurns,
+    switchIns: pokemon.previouslySwitchedIn,
     hp: pokemon.hp,
     maxHp: pokemon.maxhp,
     gender: pokemon.gender,

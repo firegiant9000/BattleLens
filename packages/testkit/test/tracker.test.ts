@@ -119,11 +119,17 @@ describe('S0-10: the tracker against the simulator, seeded random play', () => {
     for (const check of TRACKER_CHECKS) expect(totals[check].passed, check).toBe(compared);
   });
 
-  it('every check had something to get wrong somewhere in the sample', { timeout: 600_000 }, () => {
-    const all = SAMPLES.flatMap((sample) => gamesOf(sample));
-    for (const [check, { exercised }] of Object.entries(checkTotals(all))) {
+  it('every check had something to get wrong somewhere in the random battle samples', { timeout: 600_000 }, () => {
+    const randomGames = SAMPLES.filter((sample) => sample.format === RANDOM).flatMap((sample) => gamesOf(sample));
+    for (const [check, { exercised }] of Object.entries(checkTotals(randomGames))) {
       expect(exercised, check).toBeGreaterThan(0);
     }
+  });
+
+  it('the seeded games exercise the field effects and effects checks, so a reseed cannot drop them', { timeout: 600_000 }, () => {
+    const seeded = checkTotals(gamesOf(SAMPLES[1]!));
+    expect(seeded.fieldEffects.exercised).toBeGreaterThan(0);
+    expect(seeded.effects.exercised).toBeGreaterThan(0);
   });
 
   it('is reproducible: Random Battle game 0 gives these numbers', { timeout: 120_000 }, () => {

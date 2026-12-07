@@ -125,9 +125,8 @@ export function extendTurnHistory(before: TurnHistory, previous: HistoryPoint | 
     const active = truth.active;
     const wasActive = was?.active ?? null;
     // A Pokémon that left and came in again inside one gap (a switch and then a drag, say) is the same active
-    // at both points; its `activeTurns`, up by one at each end of turn, is then lower than it should be.
-    const elapsed = previous === null ? 0 : now.turn - previous.turn;
-    const cameAgain = wasActive !== null && active !== null && active.activeTurns < wasActive.activeTurns + elapsed;
+    // at both points; the simulator's count of its switch-ins (never reset) is then larger.
+    const cameAgain = wasActive !== null && active !== null && active.switchIns > wasActive.switchIns;
     if (active && (previous === null || wasActive?.name !== active.name || cameAgain)) out.entered[active.name] = since;
 
     for (const pokemon of truth.team) {
@@ -607,6 +606,9 @@ export function trackerMismatches(
       }
       if (volatile.move !== undefined && volatile.move !== effect.move) {
         problems.push(`${effect.id} move tracker ${effect.move ?? 'none'} truth ${volatile.move}`);
+      }
+      if (volatile.source !== undefined && effect.id !== simId && volatile.source !== effect.id) {
+        problems.push(`${effect.id} source tracker ${effect.id} truth ${volatile.source}`);
       }
       const expected = effectDates ? ownKey(effectDates[side], simId) : undefined;
       if (effectDates && expected !== effect.began) {

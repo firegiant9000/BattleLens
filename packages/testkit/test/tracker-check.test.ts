@@ -26,7 +26,7 @@ function truthMon(hp: number, maxHp: number, moves: string[]): PokemonTruth {
     ivs: STATS,
     boosts: ZERO,
     status: '',
-    activeTurns: 1,
+    switchIns: 1,
     hp,
     maxHp,
     gender: 'N',
@@ -932,7 +932,8 @@ describe('the turn checks', () => {
 describe('extendTurnHistory', () => {
   const point = (turn: number, p1: Partial<PokemonTruth>, extra: Partial<BattleTruth> = {}, p1Conditions: EffectsTruth = {}): HistoryPoint => {
     // A Pokémon that stays in is one end of turn older at each point.
-    const { truth } = pair({ truthP1: { activeTurns: turn, ...p1 }, truthP2: { activeTurns: turn }, truthConditions: { p1: p1Conditions } });
+    const { truth } = pair({ truthP1: { switchIns: 1, ...p1 }, truthP2: { switchIns: 1 }, truthConditions: { p1: p1Conditions } });
+    void turn;
     return { turn, truth: { ...truth, ...extra } };
   };
   it('dates a Pokémon that left and came in again inside one gap to the turn of the point before', () => {
@@ -941,9 +942,24 @@ describe('extendTurnHistory', () => {
     const kept = extendTurnHistory(first, a, point(5, {}));
     expect(kept.entered.p1).toEqual({ Pikachu: 0 });
     // Same Pokémon at both points, but it came in during turn 5 and has been through one end of turn.
-    const h = extendTurnHistory(kept, point(5, {}), point(6, { activeTurns: 1 }));
+    const h = extendTurnHistory(kept, point(5, {}), point(6, { switchIns: 2 }));
     expect(h.entered.p1).toEqual({ Pikachu: 5 });
     expect(h.entered.p2).toEqual({ Pikachu: 0 });
+  });
+  it('dates a re-entry from a first switch-in (a lead switched out and dragged back in during turn 1)', () => {
+    const a = point(1, { switchIns: 1 });
+    const first = extendTurnHistory(NONE, null, a);
+    const h = extendTurnHistory(first, a, point(2, { switchIns: 3 }));
+    expect(h.entered.p1).toEqual({ Pikachu: 1 });
+    expect(h.entered.p2).toEqual({ Pikachu: 0 });
+  });
+  it('dates a re-entry across a gap of more than one turn to the turn of the point before', () => {
+    const a = point(2, {});
+    const first = extendTurnHistory(NONE, null, a);
+    const h = extendTurnHistory(first, a, point(5, { switchIns: 2 }));
+    expect(h.entered.p1).toEqual({ Pikachu: 2 });
+    const same = extendTurnHistory(first, a, point(5, {}));
+    expect(same.entered.p1).toEqual({ Pikachu: 0 });
   });
   it('gives 0 to everything present at the first point', () => {
     const now = point(1, { volatiles: { taunt: { duration: 3 } }, status: 'slp' }, { weather: { id: 'sunnyday' }, field: { trickroom: {} } }, { reflect: {} });
