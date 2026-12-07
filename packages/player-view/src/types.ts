@@ -1,3 +1,6 @@
+import type { FormatId, LegalAction, SideId } from '@battlelens/core';
+import type { TrackedBattle } from '@battlelens/tracker';
+
 export interface OwnMove {
   readonly id: string;
   readonly pp: number | null;
@@ -54,4 +57,19 @@ export interface OwnRequest {
   readonly kind: RequestKind;
   readonly team: readonly OwnPokemon[];
   readonly activeRequest: ActiveRequest | null;
+}
+
+/** What a player knows after an observation: its own team from its request, the opposing side as its stream has shown it. */
+export interface PlayerView {
+  readonly format: FormatId;
+  readonly side: SideId;
+  /** The tracked turn. */
+  readonly turn: number;
+  readonly requestKind: RequestKind;
+  /** In the request's order. */
+  readonly team: readonly OwnPokemon[];
+  readonly activeRequest: ActiveRequest | null;
+  /** As the observation lists them. */
+  readonly legalActions: readonly LegalAction[];
+  readonly tracked: TrackedBattle;
 }

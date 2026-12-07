@@ -87,7 +87,11 @@ function activeRequest(value: unknown): ActiveRequest {
   };
 }
 
-/** Reads a side's own request. Text that is not a request, or lacks a field named here, throws an Error that names it. */
+/**
+ * Reads a side's own request. It reads generation 9 requests only: earlier generations omit `teraType` and
+ * `terastallized`, and it throws for them. Text that is not a request, or lacks a field named here, throws an
+ * Error that names it.
+ */
 export function readRequest(requestText: string): OwnRequest {
   let parsed: unknown;
   try {
@@ -121,7 +125,8 @@ export function readRequest(requestText: string): OwnRequest {
       const listed = active ? own?.moves.find((m) => m.id === moveId) : undefined;
       return { id: moveId, pp: listed?.pp ?? null, maxPp: listed?.maxPp ?? null };
     });
-    // The simulator always sends both, with an empty string where there is none; an absent one is a truncated request.
+    // Generation 9 requests send both, with an empty string where there is none. Earlier generations omit them, so
+    // this reads gen 9 requests only and throws for an earlier one (or a truncated request).
     const teraType = string(p.teraType, `${path}.teraType`);
     const terastallized = string(p.terastallized, `${path}.terastallized`);
     return {
