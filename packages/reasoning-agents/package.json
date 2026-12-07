@@ -1,0 +1,14 @@
+{
+  "name": "@battlelens/reasoning-agents",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Agents that decide from a player's view: the deciding code of the max-damage rule, and the explained-agent wrapper.",
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@battlelens/calc-adapter": "0.0.0",
+    "@battlelens/core": "0.0.0",
+    "@battlelens/player-view": "0.0.0"
+  }
+}
