@@ -70,8 +70,6 @@ export function decideByDamage(view: PlayerView, defenders: readonly DefenderGue
       throw new Error(`decideByDamage: a defender guess weight must be finite and not negative, not ${String(guess.weight)}`);
     }
   }
-  const totalWeight = defenders.reduce((sum, guess) => sum + guess.weight, 0);
-  if (!(totalWeight > 0)) throw new Error('decideByDamage: the defender guesses carry no weight');
   const moves = view.legalActions.filter((a): a is MoveAction => a.kind === 'move' && a.modifier === undefined);
   const firstMove = moves[0];
   if (view.requestKind !== 'move' || firstMove === undefined) {
@@ -116,6 +114,8 @@ export function decideByDamage(view: PlayerView, defenders: readonly DefenderGue
     terrain: view.tracked.terrain === null ? null : { id: view.tracked.terrain.id },
   };
 
+  // Only a damaging move to score needs a defender guess with weight; the early returns above need none.
+  const totalWeight = defenders.reduce((sum, guess) => sum + guess.weight, 0);
   const scored: MoveDamage[] = [];
   let best: MoveAction | undefined;
   let bestMean = -Infinity;
@@ -156,6 +156,7 @@ export function decideByDamage(view: PlayerView, defenders: readonly DefenderGue
       });
       weighted += guess.weight * score(rolls);
     }
+    if (!(totalWeight > 0)) throw new Error('decideByDamage: the defender guesses carry no weight');
     const value = weighted / totalWeight;
     scored.push({ slot: action.slot, id, category, mean: value });
     if (best === undefined || value > bestMean || (value === bestMean && action.slot < best.slot)) {

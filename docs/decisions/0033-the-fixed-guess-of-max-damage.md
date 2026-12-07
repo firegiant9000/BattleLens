@@ -38,8 +38,9 @@ fraction, and what the agent does when its own active Pokémon is transformed.
    `decideByDamage(view, [{ weight: 1, ...FIXED_GUESS }])`. It keeps nothing outside that function. Its rule
    is that of `oracle-max-damage`: the plain damaging move with the highest mean damage, the lowest slot on
    a tie, never a gimmick; one plain move or a request that is not a move request is taken without a query.
-   The weights of a guess list must each be finite and not negative and their total positive; this is
-   checked at every request, whether or not it scores a move, and a bad list throws.
+   The weights of a guess list must each be finite and not negative, checked at every request whether or not it
+   scores a move; a damaging move to score also needs a total weight above zero (an empty list is accepted
+   where no query is made).
 
 4. **Its own Pokémon, when transformed.** The attacker is built from the request: its stats and maximum HP
    are the request's, its level, item, ability, status, HP, Tera state and gender are the request's, its

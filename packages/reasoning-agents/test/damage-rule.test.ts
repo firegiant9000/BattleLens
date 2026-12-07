@@ -80,7 +80,7 @@ describe('decideByDamage', () => {
 
   it('one plain move is taken without asking the calculator', () => {
     const lockedView = viewAfterPreview(team(MAGIKARP), team(BLISSEY));
-    const { action, explanation } = decideByDamage(lockedView, [GUESS]);
+    const { action, explanation } = decideByDamage(lockedView, []);
     expect(explanation.took).toBe('only-move');
     expect(action).toEqual({ kind: 'move', slot: 1 });
   });
@@ -120,12 +120,11 @@ describe('decideByDamage', () => {
     expect(() => decideByDamage(view, [{ ...GUESS, weight: Infinity }])).toThrow(/weight/);
   });
 
-  it('a bad guess list is an error on a request that scores nothing too', () => {
+  it('a bad guess weight is an error on a request that scores nothing too', () => {
     const view = viewAfterPreview(team(MAGIKARP), team(PIKACHU));
     expect(decideByDamage(view, [GUESS]).explanation.took).toBe('only-move');
     expect(() => decideByDamage(view, [{ ...GUESS, weight: -1 }, { ...GUESS, weight: 3 }])).toThrow(/weight/);
-    expect(() => decideByDamage(view, [])).toThrow(/no weight/);
-    expect(() => decideByDamage(view, [{ ...GUESS, weight: 0 }])).toThrow(/no weight/);
+    expect(decideByDamage(view, []).explanation.took).toBe('only-move');
   });
 
   it('a move request with no opposing active Pokemon is an error', () => {
