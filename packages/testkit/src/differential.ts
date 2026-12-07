@@ -3,7 +3,7 @@
 // hit is checked against the calculator's roll set. Nothing here turns a calculator failure into a number.
 import { AdapterError, toSeed } from '@battlelens/core';
 import type { FormatId, SideId } from '@battlelens/core';
-import { damageRolls } from '@battlelens/calc-adapter';
+import { damageRolls, moveCategory } from '@battlelens/calc-adapter';
 import type { DamageRolls } from '@battlelens/calc-adapter';
 import { create, legalActions, logOf, moveInfo, requestOf, reseed, restore, snapshot, step, truthOf } from '@battlelens/sim-adapter';
 import type { BattleTruth, PokemonTruth, SimBattle } from '@battlelens/sim-adapter';
@@ -33,6 +33,12 @@ export interface FormatCounters {
   crits: number;
   critsInside: number;
   naiveCritsInside: number;
+  /** Queries asked a second time with both Pokémon described by their stats. */
+  statsCompared: number;
+  /** Of those, the ones whose roll set differs from the spread-described query's. */
+  statsDifferent: number;
+  /** Moves of an attacker whose category in the calculator differs from the simulator's. */
+  categoryDifferent: number;
 }
 
 export type MismatchKind = 'hit' | 'crit';
@@ -96,6 +102,9 @@ function emptyCounters(): FormatCounters {
     crits: 0,
     critsInside: 0,
     naiveCritsInside: 0,
+    statsCompared: 0,
+    statsDifferent: 0,
+    categoryDifferent: 0,
   };
 }
 
@@ -187,6 +196,7 @@ export function runDifferential(matchups: readonly Matchup[]): DifferentialResul
 
     attacker.moves.forEach((slotMove, k) => {
       const info = moveInfo(format, slotMove.id);
+      if (moveCategory(info.id) !== info.category) counters.categoryDifferent++;
       if (info.category === 'Status') return;
       counters.cases++;
       const action = { kind: 'move', slot: k + 1 } as const;
@@ -234,6 +244,26 @@ export function runDifferential(matchups: readonly Matchup[]): DifferentialResul
       if (!set || !critSet || !naiveSet || !naiveCritSet) {
         errors.push(`${where}: the calculator returned a multi-hit result for a single-hit move`);
         return;
+      }
+
+      let described: DamageRolls;
+      try {
+        described = damageRolls({
+          attacker: { active: { ...attacker, statsGiven: true }, conditions: truth.sides.p1.conditions },
+          defender: { active: { ...defender, statsGiven: true }, conditions: truth.sides.p2.conditions },
+          field,
+          move: info.id,
+          critical: false,
+          mode: 'corrected',
+        });
+      } catch (error) {
+        errors.push(`${where}: the query with both Pokemon described by their stats threw: ${messageOf(error)}`);
+        return;
+      }
+      counters.statsCompared++;
+      const describedSet = rollSet(described);
+      if (!describedSet || describedSet.length !== set.length || describedSet.some((roll, i) => roll !== set[i])) {
+        counters.statsDifferent++;
       }
 
       for (let s = 0; s < SEEDS_PER_MOVE; s++) {
@@ -384,6 +414,11 @@ export function differentialProblems(record: DifferentialRecord, known: readonly
         `not on the known list: ${describeIdentity(mismatch)} (simulator ${mismatch.observed.join(',')}, calculator ${mismatch.calculator})`,
       );
     }
+  }
+
+  for (const [format, c] of Object.entries(record.formats)) {
+    if (c.statsDifferent > 0) problems.push(`${format}: ${c.statsDifferent} of ${c.statsCompared} queries described by stats give other rolls than the spread-described query`);
+    if (c.categoryDifferent > 0) problems.push(`${format}: ${c.categoryDifferent} moves have a category in the calculator that differs from the simulator's`);
   }
 
   const total = totalCounters(record);
