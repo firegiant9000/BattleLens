@@ -96,6 +96,12 @@ describe('the set table', () => {
     species: { Garchomp: [tableSet(50, { item: 'lifeorb' }), tableSet(50, { item: 'leftovers' })].sort((a, b) => (setKey(a) < setKey(b) ? 1 : -1)) },
   });
   refusedContent('the same set twice', { ...base, species: { Garchomp: [tableSet(30), tableSet(30)] } });
+  refusedContent('the same set twice, not next to each other', {
+    ...base,
+    species: {
+      Garchomp: [...[tableSet(5), tableSet(5, { item: 'lifeorb' })].sort((a, b) => (setKey(a) < setKey(b) ? -1 : 1)), tableSet(3)],
+    },
+  });
   refusedContent('no teams', { ...base, teams: 0 });
   refusedContent('a negative first seed', { ...base, firstSeed: -1 });
   refusedContent('more Pokémon than six per team', { ...base, teams: 10, species: { Pikachu: [tableSet(61)] } });
@@ -112,7 +118,7 @@ describe('the set table', () => {
     expect(() => parseSetTable({ ...table, species: { ...table.species, Pikachu: [{ ...s, extra: 1 }] } })).toThrow(TypeError);
   });
 
-  it('refuses a tampered hash with the content unchanged, and a hash with its id kept', () => {
+  it('refuses a tampered hash with the content unchanged, and one whose id matches the tampered hash', () => {
     const hash = `${table.hash.slice(0, 63)}${table.hash.endsWith('0') ? '1' : '0'}`;
     expect(() => parseSetTable({ ...table, hash })).toThrow(TypeError);
     expect(() => parseSetTable({ ...table, hash, id: `sets-gen9randombattle-${hash.slice(0, 16)}` })).toThrow(TypeError);

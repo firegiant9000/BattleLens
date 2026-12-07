@@ -189,10 +189,14 @@ export function parseSetTable(value: unknown): SetTable {
     if (!Array.isArray(sets)) fail(where, 'not an array');
     const parsed = sets.map((s, i) => parseTableSet(s, `${where}[${i}]`));
     const keys = parsed.map(setKey);
+    const seen = new Set<string>();
+    for (const key of keys) {
+      if (seen.has(key)) fail(where, 'the same set twice');
+      seen.add(key);
+    }
     for (let i = 1; i < parsed.length; i++) {
       const prev = parsed[i - 1]!;
       const cur = parsed[i]!;
-      if (keys[i - 1] === keys[i]) fail(where, `the same set twice (at ${i})`);
       if (prev.count < cur.count || (prev.count === cur.count && !(keys[i - 1]! < keys[i]!))) {
         fail(where, `sets not sorted by count descending, then setKey (at ${i})`);
       }
