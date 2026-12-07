@@ -101,9 +101,9 @@ supported on Linux only.
 
 | Path | What it holds |
 | --- | --- |
-| `packages/` | `core`, `formats`, `sim-adapter`, `calc-adapter`, `tracker`, `testkit`; from Stage 1 `agents`, `arena`, `oracle-agents`; from Stage 2 `player-view` |
+| `packages/` | `core`, `formats`, `sim-adapter`, `calc-adapter`, `tracker`, `testkit`; from Stage 1 `agents`, `arena`, `oracle-agents`; from Stage 2 `player-view`, `reasoning-agents` |
 | `fixtures/` | Fixture teams and golden files used by the tests |
-| `bench/` | The throughput benchmark, the baseline suite (`npm run bench:baseline`) and their tests |
+| `bench/` | The throughput benchmark, the baseline suite (`npm run bench:baseline`), the ladder suite (`npm run bench:ladder`) and their tests |
 | `scripts/` | The reproduction runner, the preserved-file check, the boundary check, the historical re-run |
 | `experiments/` | The three preserved rounds of experiments. Read-only |
 | `research/` | The research sandbox. Isolated from the packages. Linux only |

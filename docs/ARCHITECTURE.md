@@ -24,9 +24,9 @@ Stage 1. This document notes those changes where they apply.
 
 | Folder | What it holds |
 | --- | --- |
-| `packages/` | The ten workspace packages: six from Stage 0, `agents`, `arena` and `oracle-agents` from Stage 1, `player-view` from Stage 2 (npm workspaces, source only; decision 0003). |
+| `packages/` | The eleven workspace packages: six from Stage 0, `agents`, `arena` and `oracle-agents` from Stage 1, `player-view` and `reasoning-agents` from Stage 2 (npm workspaces, source only; decision 0003). |
 | `fixtures/` | `teams/` (four handwritten fixture teams) and `golden/` (recorded expected values). |
-| `bench/` | The throughput benchmark (`bench/suites/throughput/`), the baseline suite (`bench/suites/baseline/`) and their tests (`bench/test/`). Each run writes new dated folders, under `bench/results/` unless another results folder is named on the command line. |
+| `bench/` | The throughput benchmark (`bench/suites/throughput/`), the baseline suite (`bench/suites/baseline/`), the ladder suite (`bench/suites/ladder/`), the seed ranges they share (`bench/suites/shared/seeds.ts`) and their tests (`bench/test/`). Each run writes new dated folders, under `bench/results/` unless another results folder is named on the command line. |
 | `scripts/` | Node programs: `repro.mjs`, `repro-historical.mjs` with `historical-normalize.mjs`, `check-boundaries.mjs`, `verify-preserved.mjs`, `write-format-support.mjs`. Tests of the first four are in `scripts/test/`. |
 | `research/` | The research track. `research/ml/` holds one Python replication of a round-2 result. Isolated from everything else. |
 | `models/` | `registry.json`, an empty list. |
@@ -153,6 +153,22 @@ cannot read throws its `AdapterError` unchanged; no error reason was added (sect
 
 Third-party imports: none. It imports `core` and `tracker` (section 2).
 
+### `packages/reasoning-agents`
+
+Agents that decide from a player's view (decisions 0033 and 0034). `explained.ts` holds `playerAgentOf`,
+which turns an agent that also returns its explanation into a `PlayerAgent`, and `requireRandomBattle`
+(a `start` for another format throws an `Error` naming `gen9randombattle`). `damage-rule.ts` holds
+`decideByDamage(view, defenders)`, the rule of `oracle-max-damage` from a view: the plain damaging move
+with the highest mean damage over a weighted list of guesses at the opposing Pokémon, the lowest slot on a
+tie, never a gimmick; and `hpFromFraction`. `max-damage.ts` holds `maxDamage`, which makes one
+`player-view` per game, feeds its own tracker through it and answers with `decideByDamage` on the single
+guess `FIXED_GUESS`. It keeps nothing between games. It exports `FIXED_GUESS`, `maxDamage`,
+`maxDamageExplained` and the helpers above. A tracker line it cannot read, or a query the calculator
+refuses, throws, and the arena compromises the game (section 3).
+
+Third-party imports: none. It imports `core`, `calc-adapter` and `player-view` (section 2), and the
+row also lists `beliefs` and `payoff`, two packages that later waves add; the check accepts the row.
+
 ### `packages/testkit`
 
 Test and benchmark support. It is the one package that may import the three adapters, which is why it
@@ -234,6 +250,18 @@ generated teams. It writes `player/` and `oracle/` folders under the results fol
 `bench/suites/baseline/suite.ts` has the code and `run.ts` the command line. The command is in
 `docs/REPRODUCING.md`.
 
+### The ladder suite (`bench/suites/ladder/`)
+
+Stage 2 wave 4, decision 0034. Also in `bench/`, so the import table does not cover it. `npm run
+bench:ladder` plays the matches of the ladder of the specification (6.12) that exist so far: `max-damage`
+against `moves-first` and against `oracle-max-damage`, 1,000 pairs each by default. The pairs come from a
+seed range of `bench/suites/shared/seeds.ts` (`--seeds tuning`, the default, or `reporting`; the reporting
+seeds are for the final report only). A match with more than 5% of its pairs incomplete has no statistics:
+its line gives the pair counts and no figure of strength. Compromised games are counted by reason and by
+detail. It writes `player/` and `oracle/` folders as the baseline suite does, each with `manifest.json`,
+`games.jsonl` and `summary.json`. `suite.ts` has the code and `run.ts` the command line (options `--seeds`,
+`--pairs`, `--matches`, `--results-dir`, `--stamp`, `--salt`). The command is in `docs/REPRODUCING.md`.
+
 ## 2. Import rules
 
 `scripts/check-boundaries.mjs` (`npm run check:boundaries`) reads every `.ts`, `.mts`, `.cts`, `.js`,
@@ -266,6 +294,7 @@ packages it may import are:
 | `agents` | `core` |
 | `arena` | `core`, `formats`, `sim-adapter` |
 | `oracle-agents` | `core`, `sim-adapter`, `calc-adapter`, `arena` |
+| `reasoning-agents` | `core`, `calc-adapter`, `player-view`, `beliefs`, `payoff` |
 
 The last three rows were added in Stage 1 (decisions 0020 and 0023); the boundary check covered 88
 files at the end of wave 3 (74 before), 92 at the end of wave 4, 95 at the end of wave 5 and 101 at
@@ -274,6 +303,8 @@ test add three files). The suite's imports of `agents`, `arena` and `oracle-agen
 which the table does not cover. A package's own tests may import any of them.
 The `player-view` row came in Stage 2 wave 3 (decision 0032), after which the check covered 116 files
 (`docs/REPRODUCING.md`).
+The `reasoning-agents` row came in Stage 2 wave 4 (decision 0034), after which the check covered 128
+files. `beliefs` and `payoff` do not exist yet; a row may name a package that is not there.
 A package folder that has no row in the table is a finding (`UNKNOWN-PACKAGE`), so a new package
 needs a row in the same change. The table keeps ground truth out of `tracker` and keeps `testkit` out of everything else.
 
@@ -386,7 +417,7 @@ supported on Linux only.
 - **Golden files**, `fixtures/golden/`: recorded expected values that tests compare against
   (`calc-unsupported.json`, `clone-fidelity.json`, `known-mismatches.json`).
 - **Benchmark**, `bench/`: the throughput benchmark, run with `npm run bench:throughput`, and the
-  baseline suite, run with `npm run bench:baseline`. Each run writes new dated folders under
+  baseline suite, run with `npm run bench:baseline`, and the ladder suite, run with `npm run bench:ladder`. Each run writes new dated folders under
   `bench/results/` and refuses to write into an existing one (decisions 0010 and 0025).
 - **Reproduction**: `npm run repro` runs the type-check, the smoke tests, `verify:preserved` and
   `check:boundaries`, and exits non-zero if any step failed. `npm run repro:historical` re-runs five

@@ -96,6 +96,7 @@ has not changed.
 | --- | --- | --- |
 | `npm run bench:throughput` | Measures snapshot and restore time, one-turn evaluations per second, random playouts per second, and one against two worker processes. Writes `bench/results/<UTC timestamp>-throughput/` with `manifest.json`, `raw.json` and `output.txt` | Refuses to write into a folder that exists. Never part of a test. The numbers describe one machine at one commit and prove nothing about correctness (decision 0010). No result folder is committed |
 | `npm run bench:baseline -- [--pairs <n>] [--salt <32 hex>] [--results-dir <dir>] [--stamp <UTC stamp>]` | Plays three matches of paired games in `gen9randombattle` (`moves-first` vs `random`, `oracle-max-damage` vs `moves-first`, `oracle-max-damage` vs `random`), 200 pairs each by default. Writes `bench/results/player/<stamp>-baseline/` and `bench/results/oracle/<stamp>-baseline/`, each with `manifest.json`, `games.jsonl` and `summary.json`, and prints one line per match. `--salt` is the 32-lowercase-hex salt of the agent seeds; without it a random salt is drawn and written to each `manifest.json` as `salt`. To reproduce a run, pass the salt from its `manifest.json` (decision 0027) | Refuses to write into a folder that exists, before it plays anything. Exit 0 means it ran (compromised games are counted, not failures), 1 means it could not run, 2 means bad arguments. Never part of a test at the default size. The oracle rows use ground truth and are not a player-view result. No result folder is committed (decision 0025) |
+| `npm run bench:ladder -- [--seeds tuning\|reporting] [--pairs <n>] [--matches <agent:opponent>[,...]] [--salt <32 hex>] [--results-dir <dir>] [--stamp <UTC stamp>]` | Plays the matches of the ladder that exist (`max-damage` vs `moves-first`, `max-damage` vs `oracle-max-damage`), 1,000 pairs each by default, over the pairs of the tuning seeds (default) or the reporting seeds. Writes `bench/results/player/<stamp>-ladder-<seeds>/` and `bench/results/oracle/<stamp>-ladder-<seeds>/`, each with `manifest.json`, `games.jsonl` and `summary.json`, and prints one line per match. A match with more than 5% of its pairs incomplete is printed with its pair counts and no mean. `--matches` names a subset; an unknown name is a bad argument. `--salt` as for the baseline | Refuses to write into a folder that exists, and refuses a pair count out of range, before it plays anything. Exit 0 ran, 1 could not run, 2 bad arguments. Never part of a test at the default size. Start a long run from a clean tree with `--results-dir` outside the repository. The reporting seeds are for the final report only. No result folder is committed (decision 0034) |
 | `npm run docs:formats` | Writes `docs/FORMAT_SUPPORT.md` from the format registry | Run it after changing `packages/formats/src/registry.ts`; a test fails when the file and the registry differ. Never edit the file by hand |
 
 ### Python: the research replication (Linux only)
@@ -162,6 +163,7 @@ commit that changes only documents does not change it. The rows for `npm run tes
 | `npm run verify:preserved` after the historical re-run | Verified in CI: 88 files unchanged | Verified in CI: 88 files unchanged |
 | `npm run bench:throughput` | Not run in CI. Its code is tested at small sizes by `npm test` | Not run in CI. Its code is tested at small sizes by `npm test` |
 | `npm run bench:baseline` | Not run in CI. Its code is tested at a very small size by `npm test`. Run once at the default size on the development machine (decision 0025) | Not run in CI. Its code is tested at a very small size by `npm test` |
+| `npm run bench:ladder` | Not run in CI. Its code is tested at a very small size by `npm test`. Run once on the tuning seeds, 1,000 pairs a match, on the development machine at `7356de7` (decision 0034) | Not run in CI. Its code is tested at a very small size by `npm test` |
 | `npm run docs:formats` | Run on the development machine only | Untested. A test in `npm test` compares its output function with the committed file on both systems |
 | Python replication | Unsupported and untested | Verified in CI |
 
@@ -253,6 +255,14 @@ The CI runs behind this table:
   preserved files matching, 116 files passing the boundary check (109 before). The new test files are
   `packages/testkit/test/calc-stats.test.ts`, `packages/player-view/test/request.test.ts` and
   `packages/player-view/test/view.test.ts`. The wave adds no command: they run in `npm test`.
+- Stage 2 wave 4 (branch `stage2/max-damage`, decision 0034, tasks S2-15 to S2-19): measured with
+  `npm run repro` from a clean tree on the development machine (Windows) at `4e5bc2e`, the last code
+  commit: `repro: OK, 4 steps passed`, 60 test files and 1225 tests (55 and 1185 at `38ecc47`, the end of
+  wave 3), 88 preserved files matching, 128 files passing the boundary check (116 before). The new test
+  files are `packages/reasoning-agents/test/damage-rule.test.ts`, `packages/reasoning-agents/test/max-damage.test.ts`,
+  `packages/reasoning-agents/test/agents.test.ts`, `bench/test/seeds.test.ts` and `bench/test/ladder.test.ts`.
+  The wave adds one command, `npm run bench:ladder`, run once on the tuning seeds at `7356de7` (clean
+  tree; two matches of 1,000 pairs; decision 0034 has the lines, which are not a reported result).
 
 The three verifications the specification asks for on both systems are in that CI run: `npm ci`
 from the committed lockfile leaves `package-lock.json` unchanged; `npm run repro` and
