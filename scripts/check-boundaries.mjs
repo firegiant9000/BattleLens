@@ -50,6 +50,7 @@ const ALLOWED_PACKAGE_IMPORTS = {
   'sim-adapter': ['core'],
   'calc-adapter': ['core'],
   tracker: ['core'],
+  'player-view': ['core', 'tracker'],
   agents: ['core'],
   arena: ['core', 'formats', 'sim-adapter'],
   'oracle-agents': ['core', 'sim-adapter', 'calc-adapter', 'arena'],

@@ -122,9 +122,19 @@ describe('PACKAGE-IMPORT', () => {
     expectFlag({ 'packages/core/src/x.ts': "import { f } from '@battlelens/formats';\n" }, 'PACKAGE-IMPORT', 'packages/core/src/x.ts:1');
   });
   it('flags any src importing testkit', () => {
-    for (const name of ['core', 'formats', 'sim-adapter', 'calc-adapter', 'tracker', 'agents', 'arena', 'oracle-agents']) {
+    for (const name of ['core', 'formats', 'sim-adapter', 'calc-adapter', 'tracker', 'agents', 'arena', 'oracle-agents', 'player-view']) {
       expectFlag({ [`packages/${name}/src/x.ts`]: "import { t } from '@battlelens/testkit';\n" }, 'PACKAGE-IMPORT', `packages/${name}/src/x.ts:1`);
     }
+  });
+  it('flags player-view src importing an adapter of the simulator or the calculator', () => {
+    for (const name of ['sim-adapter', 'calc-adapter', 'arena', 'formats', 'agents', 'oracle-agents']) {
+      expectFlag({ 'packages/player-view/src/x.ts': `import { a } from '@battlelens/${name}';\n` }, 'PACKAGE-IMPORT', 'packages/player-view/src/x.ts:1');
+    }
+  });
+  it('allows player-view src to import core and tracker', () => {
+    expectPass({
+      'packages/player-view/src/x.ts': lines("import { e } from '@battlelens/core';", "import { t } from '@battlelens/tracker';"),
+    });
   });
   it('flags agents src importing anything but core', () => {
     for (const name of ['sim-adapter', 'calc-adapter', 'tracker', 'formats', 'arena', 'oracle-agents']) {

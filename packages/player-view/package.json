@@ -1,0 +1,13 @@
+{
+  "name": "@battlelens/player-view",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "description": "What a player knows: its own team from its request, and the opposing side as the observation stream has shown it.",
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@battlelens/core": "0.0.0",
+    "@battlelens/tracker": "0.0.0"
+  }
+}
