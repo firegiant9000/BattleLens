@@ -45,7 +45,7 @@ What a spectator stream would contain in the pinned simulator version has not be
 Ground truth means the full opposing team, the seed, exact opposing HP, and anything else a player
 could not see. It is allowed only in `testkit`, in tests and in `bench/` (specification, section 7).
 The functions that expose it are `truthOf` (which since decision 0030 also reports each Pokémon's
-protocol name, its fainted flag, the set it was created with, and the field's effects), `logOf` and
+protocol name, its fainted flag, the set it was created with, and the field's effects, and since decision 0031 the simulator's numbering of each effect and status, its count of switch-ins and the move that set a partial trap), `logOf` and
 `snapshot` (a snapshot string holds the whole battle, both teams included); `legalActions` with `view: 'omniscient'` reads real state too. The doc
 comment of `truthOf` says it is "for tests and benchmarks, never for analysis code".
 
@@ -198,7 +198,15 @@ opposing HP, status, stat stages, weather, hazards, and that the opposing Pokém
 subset of its real moves (checked against the whole opposing team when it has an unexposed Illusion
 user; decision 0009). Eight more (decision 0030) hold the whole tracked team of both sides: the team,
 the counts, the level, the fainted flags, the item, the ability, the Tera type and the uses of each
-move. Truth reaches them only as the argument of the comparison, as for the first seven. Opposing HP is compared as a fraction, within one point. The driver returns
+move. Seven more (decision 0031) hold when things began and what is in play: the turn each active
+Pokémon came in, the turn a sleep or bad poison began, the effects on the active Pokémon, the side
+conditions with their layers, the terrain, the field effects and the turn the weather began: 22 checks in
+all. The dates are held against a history the driver builds from the truths of successive decision points
+(`TurnHistory`, `extendTurnHistory`): what is present now and was absent at the point before began at the
+turn of that point, with the simulator's own numbering of each effect (`order`, `statusOrder`) and count of
+switch-ins (`switchIns`) deciding whether something started again. Truth reaches all of these only as the
+argument of the comparison, as for the first seven, and the history is built from it by the driver, never
+by the tracker. Opposing HP is compared as a fraction, within one point. The driver returns
 `{ record, errors }`, and the tests assert `errors` is empty and that each check was exercised at
 least once.
 
@@ -218,7 +226,7 @@ exists only to test that a wrong feed is caught.
 | Snapshots cross as strings | the adapter's interface and types; a cast is left to review | `snapshot` returns a string, `restore` throws a `TypeError` for anything else, `SimBattle` is opaque in its type. At run time the handle is the simulator's object, and `testkit` and `bench/` hold one, so a cast there would reach `fromJSON` |
 | `tracker` receives a player-view stream only | test design and review | `feed` takes any strings and has no side parameter; the driver feeds `playerLogOf` only. See the row on `logOf` below |
 | The tracker never sees the truth it is compared with | test design | `trackerMismatches` is a pure function over two values (and the history the driver took from truth), and the tracker's API cannot take a truth. The tracker gets the first forme of a Pokémon from the lines, not from truth (decision 0030) |
-| The tracker's checks hold what the stream shows, with named exceptions | tests | the fifteen checks in `packages/testkit/src/tracker-check.ts`; each exception (team preview, Illusion, Transform and Mimic, As One, a first-line forme, Leppa Berry) has its cause in a comment and a test, and decision 0030 lists them. A case in its list of latent cases is held by review until a sample shows it |
+| The tracker's checks hold what the stream shows, with named exceptions | tests | the 22 checks in `packages/testkit/src/tracker-check.ts`; each exception (team preview, Illusion, Transform and Mimic, As One, a first-line forme, Leppa Berry) has its cause in a comment and a test, and decision 0030 lists them; decision 0031 names no new exception and lists the cases its checks cannot see (Baton Pass, a restart of weather, terrain or a field effect that does not lengthen it). A case in a list of latent cases is held by review until a sample shows it |
 | Ground truth only in `testkit`, tests and `bench` | the boundary check for `packages/` | no package `src/` other than `testkit`, `arena` and `oracle-agents` may import `sim-adapter`. `bench/` and `scripts/` are not restricted by the table. Since wave 6 the arena also hands truth to an oracle agent (section 2) |
 | `oracle-agents` imports `core`, `sim-adapter`, `calc-adapter` and `arena` | the boundary check | the same table, row added in wave 6 (decision 0023); `src/` only: its `src/` may not import `testkit`, `tracker`, `formats` or `agents`. Its tests may import any package |
 | Only the arena builds an `OracleObservation` | review | `oracleObservation` is exported from the `arena` index, so any package may import it; the check does not see which function is called |
