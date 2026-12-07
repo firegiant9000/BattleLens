@@ -69,6 +69,7 @@ describe.each(AGENTS)('$name', ({ make }) => {
       const asP2 = play(g, { p1: movesFirst, p2: make() });
       for (const record of [asP1, asP2]) {
         expect(record.compromised).toBeNull();
+        expect(record.result.ended).toBe(true);
         expect(replayGame(record)).toEqual([]);
       }
     }
@@ -76,7 +77,8 @@ describe.each(AGENTS)('$name', ({ make }) => {
 
   it('an instance that has played game A plays game B as a fresh instance does', { timeout: 60_000 }, () => {
     const used = make();
-    play(1, { p1: used, p2: movesFirst });
+    const gameA = play(1, { p1: used, p2: movesFirst });
+    expect(gameA.events.length).toBeGreaterThan(0);
     const afterA = play(2, { p1: used, p2: movesFirst });
     const fresh = play(2, { p1: make(), p2: movesFirst });
     expect(afterA).toEqual(fresh);
