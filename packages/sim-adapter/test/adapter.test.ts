@@ -506,6 +506,20 @@ describe('truthOf', () => {
     });
   });
 
+  it('reports the move that set a partial trap as the volatile\'s source, and no other volatile has one', () => {
+    const spinner = set('Blissey', ['Ability: Natural Cure'], ['Fire Spin']);
+    const battle = started(team(spinner), team(BLISSEY));
+    // Fire Spin can miss; the seed is fixed, so the number of turns needed is too.
+    for (let turn = 0; turn < 6 && !truthOf(battle).sides.p2.active?.volatiles['partiallytrapped']; turn++) {
+      step(battle, { p1: MOVE_1, p2: MOVE_2 });
+    }
+    const { volatiles } = truthOf(battle).sides.p2.active!;
+    expect(volatiles['partiallytrapped']).toMatchObject({ source: 'firespin' });
+    for (const [id, volatile] of Object.entries(volatiles)) {
+      if (id !== 'partiallytrapped') expect(volatile).not.toHaveProperty('source');
+    }
+  });
+
   it('reports the weather and a screen, each with the turns it has left', () => {
     const ninetales = set('Ninetales-Alola @ Light Clay', ['Ability: Snow Warning'], ['Aurora Veil']);
     const battle = started(team(ninetales), team(BLISSEY));

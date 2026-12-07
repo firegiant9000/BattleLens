@@ -867,6 +867,22 @@ describe('the turn checks', () => {
       expect(turnRun((p) => withP1(p, { effects: [{ id: 'typechange', began: 0, move: null }] }, {}))).toEqual([]);
       expect(turnRun((p) => withP1(p, { effects: [{ id: 'constructor', began: 0, move: null }] }, {}))).toEqual(['effects']);
     });
+    it('compares a partial trap with the move the simulator keeps as its source', () => {
+      const trapped = { volatiles: { partiallytrapped: { duration: 4, source: 'wrap' } } };
+      const hTrap = hist({ effectsBegan: { p1: { partiallytrapped: 2 }, p2: {} } });
+      const tracked = { id: 'wrap', began: 2, move: null };
+      expect(turnRun((p) => withP1(p, { effects: [tracked] }, trapped), hTrap)).toEqual([]);
+      const wrong = turnRun((p) => withP1(p, { effects: [{ ...tracked, id: 'firespin' }] }, trapped), hTrap);
+      expect(wrong).toEqual(['effects']);
+      const { view, truth } = withP1(pair({ viewP1: { enteredTurn: 0 }, viewP2: { enteredTurn: 0 } }), { effects: [{ ...tracked, id: 'firespin' }] }, trapped);
+      const detail = trackerMismatches(view, truth, 'p1', hTrap)?.[0]?.detail;
+      expect(detail).toContain('firespin source tracker firespin truth wrap');
+    });
+    it('does not compare the source when the tracked id is the shared volatile itself', () => {
+      const trapped = { volatiles: { partiallytrapped: { duration: 4, source: 'wrap' } } };
+      const hTrap = hist({ effectsBegan: { p1: { partiallytrapped: 2 }, p2: {} } });
+      expect(turnRun((p) => withP1(p, { effects: [{ id: 'partiallytrapped', began: 2, move: null }] }, trapped), hTrap)).toEqual([]);
+    });
     it('maps the ids the survey measured as identical to themselves', () => {
       for (const id of ['taunt', 'substitute', 'leechseed', 'encore', 'disable', 'confusion', 'healblock', 'yawn', 'magnetrise', 'charge', 'throatchop', 'flashfire', 'protosynthesis', 'quarkdrive', 'noretreat', 'glaiverush', 'mustrecharge']) {
         expect(EFFECT_IDS[id]).toBe(id);
@@ -931,9 +947,8 @@ describe('the turn checks', () => {
 
 describe('extendTurnHistory', () => {
   const point = (turn: number, p1: Partial<PokemonTruth>, extra: Partial<BattleTruth> = {}, p1Conditions: EffectsTruth = {}): HistoryPoint => {
-    // A Pokémon that stays in is one end of turn older at each point.
+    // Both actives have switched in once unless `p1` says otherwise.
     const { truth } = pair({ truthP1: { switchIns: 1, ...p1 }, truthP2: { switchIns: 1 }, truthConditions: { p1: p1Conditions } });
-    void turn;
     return { turn, truth: { ...truth, ...extra } };
   };
   it('dates a Pokémon that left and came in again inside one gap to the turn of the point before', () => {
