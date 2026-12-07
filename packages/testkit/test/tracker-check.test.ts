@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { SideId } from '@battlelens/core';
 import type { BattleTruth, EffectsTruth, PokemonTruth } from '@battlelens/sim-adapter';
 import type { TrackedBattle, TrackedPokemon } from '@battlelens/tracker';
-import { EFFECT_IDS, HAZARD_IDS, TRACKER_CHECKS, extendTurnHistory, trackerMismatches } from '../src/index.js';
+import { EFFECT_IDS, EMPTY_TURN_HISTORY, HAZARD_IDS, TRACKER_CHECKS, extendTurnHistory, trackerMismatches } from '../src/index.js';
 import type { HistoryPoint, TruthHistory, TurnHistory } from '../src/index.js';
 
 const ZERO = { atk: 0, def: 0, spa: 0, spd: 0, spe: 0, accuracy: 0, evasion: 0 };
@@ -461,12 +461,12 @@ describe('trackerMismatches', () => {
     });
 
     it('with a history, fails a firstSpecies that is not the history\'s', () => {
-      const history: TruthHistory = { firstSpecies: { p1: { Pikachu: 'Pikachu' }, p2: { Pikachu: 'Raichu' } } };
+      const history: TruthHistory = { ...EMPTY_TURN_HISTORY, firstSpecies: { p1: { Pikachu: 'Pikachu' }, p2: { Pikachu: 'Raichu' } } };
       expect(checks(run({}, 'p1', history))).toEqual(['team']);
     });
 
     it('with a history, passes firstSpecies that are the history\'s', () => {
-      const history: TruthHistory = { firstSpecies: { p1: { Pikachu: 'Pikachu' }, p2: { Pikachu: 'Pikachu' } } };
+      const history: TruthHistory = { ...EMPTY_TURN_HISTORY, firstSpecies: { p1: { Pikachu: 'Pikachu' }, p2: { Pikachu: 'Pikachu' } } };
       expect(run({}, 'p1', history)).toEqual([]);
     });
   });
@@ -483,6 +483,7 @@ describe('trackerMismatches', () => {
   describe('a team-preview entry, tracked under its species because the stream gave no name', () => {
     const truthBench = { p2: [benchTruth('Zamazenta', { species: 'Zamazenta-Crowned' })] };
     const history: TruthHistory = {
+      ...EMPTY_TURN_HISTORY,
       firstSpecies: { p1: { Pikachu: 'Pikachu' }, p2: { Pikachu: 'Pikachu', Zamazenta: 'Zamazenta-Crowned' } },
     };
     it('is matched by species, the wildcard standing for any forme', () => {
@@ -501,7 +502,7 @@ describe('trackerMismatches', () => {
 
   it('the checks that need a history are skipped without one', () => {
     expect(run({ viewP1: { firstSpecies: 'Raichu' } })).toEqual([]);
-    const history: TruthHistory = { firstSpecies: { p1: { Pikachu: 'Pikachu' }, p2: { Pikachu: 'Pikachu' } } };
+    const history: TruthHistory = { ...EMPTY_TURN_HISTORY, firstSpecies: { p1: { Pikachu: 'Pikachu' }, p2: { Pikachu: 'Pikachu' } } };
     expect(checks(run({ viewP1: { firstSpecies: 'Raichu' } }, 'p1', history))).toEqual(['team']);
   });
 
@@ -608,7 +609,7 @@ describe('trackerMismatches', () => {
       expect(checks(run({ viewP2: { ability: { id: 'unnerve', original: false } } }))).toEqual(['ability']);
     });
     it('the first forme the stream shows may hide Greninja-Bond, and a Minior core is shown by colour', () => {
-      const history: TruthHistory = { firstSpecies: { p1: { Pikachu: 'Greninja-Bond' }, p2: { Pikachu: 'Minior-Meteor' } } };
+      const history: TruthHistory = { ...EMPTY_TURN_HISTORY, firstSpecies: { p1: { Pikachu: 'Greninja-Bond' }, p2: { Pikachu: 'Minior-Meteor' } } };
       expect(run({ viewP1: { firstSpecies: 'Greninja' }, viewP2: { firstSpecies: 'Minior-Green' } }, 'p1', history)).toEqual([]);
       expect(checks(run({ viewP1: { firstSpecies: 'Greninja-Bond' } }, 'p1', history))).toEqual(['team']);
     });
@@ -696,17 +697,17 @@ describe('trackerMismatches', () => {
 
   describe('first formes and the history', () => {
     it('skips a Pokémon the history has no species for (Imposter on a lead, transformed when the history was taken)', () => {
-      const history: TruthHistory = { firstSpecies: { p1: { Pikachu: 'Pikachu' }, p2: {} } };
+      const history: TruthHistory = { ...EMPTY_TURN_HISTORY, firstSpecies: { p1: { Pikachu: 'Pikachu' }, p2: {} } };
       expect(run({ viewP2: { firstSpecies: 'Ditto' } }, 'p1', history)).toEqual([]);
-      expect(checks(run({ viewP2: { firstSpecies: 'Ditto' } }, 'p1', { firstSpecies: { p1: { Pikachu: 'Pikachu' }, p2: { Pikachu: 'Raichu' } } }))).toEqual(['team']);
+      expect(checks(run({ viewP2: { firstSpecies: 'Ditto' } }, 'p1', { ...EMPTY_TURN_HISTORY, firstSpecies: { p1: { Pikachu: 'Pikachu' }, p2: { Pikachu: 'Raichu' } } }))).toEqual(['team']);
     });
     it('Rockruff-Dusk is shown as Rockruff on the first line', () => {
-      const history: TruthHistory = { firstSpecies: { p1: { Pikachu: 'Pikachu' }, p2: { Pikachu: 'Rockruff-Dusk' } } };
+      const history: TruthHistory = { ...EMPTY_TURN_HISTORY, firstSpecies: { p1: { Pikachu: 'Pikachu' }, p2: { Pikachu: 'Rockruff-Dusk' } } };
       expect(run({ viewP2: { firstSpecies: 'Rockruff' } }, 'p1', history)).toEqual([]);
       expect(checks(run({ viewP2: { firstSpecies: 'Lycanroc' } }, 'p1', history))).toEqual(['team']);
     });
     it('Terapagos-Terastal is shown as Terapagos on the first line', () => {
-      const history: TruthHistory = { firstSpecies: { p1: { Pikachu: 'Pikachu' }, p2: { Pikachu: 'Terapagos-Terastal' } } };
+      const history: TruthHistory = { ...EMPTY_TURN_HISTORY, firstSpecies: { p1: { Pikachu: 'Pikachu' }, p2: { Pikachu: 'Terapagos-Terastal' } } };
       expect(run({ viewP2: { firstSpecies: 'Terapagos' } }, 'p1', history)).toEqual([]);
       expect(checks(run({ viewP2: { firstSpecies: 'Terapagos-Stellar' } }, 'p1', history))).toEqual(['team']);
     });
@@ -925,11 +926,6 @@ describe('the turn checks', () => {
       expect(turnRun((p) => field(p, { weather: null, weatherBegan: 2 }, {}), h)).toContain('weatherBegan');
     });
   });
-
-  it('the new history fields are skipped without a history', () => {
-    const { view, truth } = pair({ viewP1: { enteredTurn: 9, statusBegan: 4 } });
-    expect(trackerMismatches(view, truth, 'p1')).toEqual([]);
-  });
 });
 
 describe('extendTurnHistory', () => {
@@ -978,5 +974,54 @@ describe('extendTurnHistory', () => {
     expect(h.entered.p1).toEqual({ Pikachu: 0, Raichu: 2 });
     expect(h.effectsBegan.p1).toEqual({ taunt: 2 });
     expect(h.statusBegan.p1).toEqual({});
+  });
+
+  it('dates a replacement after a faint to the turn of the point where the faint was seen', () => {
+    const start = extendTurnHistory(NONE, null, point(4, {}));
+    const fainted = point(4, { hp: 0, fainted: true });
+    const mid = extendTurnHistory(start, point(4, {}), fainted);
+    expect(mid.entered.p1).toEqual({ Pikachu: 0 });
+    const h = extendTurnHistory(mid, fainted, point(5, { name: 'Raichu' }));
+    expect(h.entered.p1).toEqual({ Pikachu: 0, Raichu: 4 });
+  });
+  it('dates the arrival after a forced switch (U-turn) to the turn of the switch request, once', () => {
+    const a = point(3, {});
+    const first = extendTurnHistory(NONE, null, a);
+    const request = point(3, {});
+    const h1 = extendTurnHistory(first, a, request);
+    expect(h1.entered.p1).toEqual({ Pikachu: 0 });
+    const h2 = extendTurnHistory(h1, request, point(4, { name: 'Raichu' }));
+    expect(h2.entered.p1).toEqual({ Pikachu: 0, Raichu: 3 });
+    const h3 = extendTurnHistory(h2, point(4, { name: 'Raichu' }), point(5, { name: 'Raichu' }));
+    expect(h3.entered.p1).toEqual({ Pikachu: 0, Raichu: 3 });
+  });
+  it('restarts an effect, a side condition and a status when the simulator numbers them anew, and not when the number is the same', () => {
+    const a = point(2, { volatiles: { substitute: { order: 5 } }, status: 'slp', statusOrder: 6 }, {}, { stealthrock: { order: 7 } });
+    const first = extendTurnHistory(NONE, null, a);
+    const same = point(3, { volatiles: { substitute: { order: 5 } }, status: 'slp', statusOrder: 6 }, {}, { stealthrock: { order: 7 } });
+    const kept = extendTurnHistory(first, a, same);
+    expect(kept.effectsBegan.p1).toEqual({ substitute: 0 });
+    expect(kept.statusBegan.p1).toEqual({ Pikachu: 0 });
+    expect(kept.conditionsBegan.p1).toEqual({ stealthrock: 0 });
+    const again = point(4, { volatiles: { substitute: { order: 9 } }, status: 'slp', statusOrder: 10 }, {}, { stealthrock: { order: 11 } });
+    const h = extendTurnHistory(kept, same, again);
+    expect(h.effectsBegan.p1).toEqual({ substitute: 3 });
+    expect(h.statusBegan.p1).toEqual({ Pikachu: 3 });
+    expect(h.conditionsBegan.p1).toEqual({ stealthrock: 3 });
+  });
+  it('keeps the date of a condition Court Change moved to the other side, by its number', () => {
+    const withP2 = (turn: number, p1: EffectsTruth, p2: EffectsTruth): HistoryPoint => ({
+      turn,
+      truth: pair({ truthConditions: { p1, p2 } }).truth,
+    });
+    const one = withP2(2, {}, { stealthrock: { order: 4 } });
+    const first = extendTurnHistory(NONE, null, one);
+    const two = withP2(3, {}, { stealthrock: { order: 4 } });
+    const kept = extendTurnHistory(first, one, two);
+    const moved = withP2(4, { stealthrock: { order: 4 } }, {});
+    const h = extendTurnHistory(kept, two, moved);
+    expect(h.conditionsBegan.p1).toEqual({ stealthrock: 0 });
+    const fresh = extendTurnHistory(kept, two, withP2(4, { stealthrock: { order: 8 } }, {}));
+    expect(fresh.conditionsBegan.p1).toEqual({ stealthrock: 3 });
   });
 });

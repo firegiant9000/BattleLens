@@ -1,5 +1,5 @@
 import type { SideId } from '@battlelens/core';
-import type { BattleTruth, PokemonTruth } from '@battlelens/sim-adapter';
+import type { BattleTruth, EffectTruth, PokemonTruth } from '@battlelens/sim-adapter';
 import type { TrackedBattle, TrackedPokemon } from '@battlelens/tracker';
 
 export const TRACKER_CHECKS = [
@@ -60,10 +60,11 @@ export interface TurnHistory {
 }
 
 /**
- * What the driver has seen of the truth since the battle began. A check that needs it is skipped without it;
- * the turn fields are optional so that a caller with only `firstSpecies` skips just the turn checks.
+ * What the driver has seen of the truth since the battle began. A check that needs it is skipped without it.
+ * The turn fields are all required: a partial history must not silently skip a check (hand-built ones
+ * spread `EMPTY_TURN_HISTORY`).
  */
-export interface TruthHistory extends Partial<TurnHistory> {
+export interface TruthHistory extends TurnHistory {
   /** By side, then by a Pokémon's name: the species truth gave it at the first decision point. */
   readonly firstSpecies: Readonly<Record<SideId, Readonly<Record<string, string>>>>;
 }
@@ -85,10 +86,15 @@ export const EMPTY_TURN_HISTORY: TurnHistory = {
 
 const TURN_STATUSES: ReadonlySet<string> = new Set(['slp', 'tox']);
 
-/** Whether an effect's duration grew between two points, which only a restart can do. */
-const restarted = (was: number | undefined, now: number | undefined): boolean =>
-  was !== undefined && now !== undefined && now > was;
-
+/**
+ * Whether an effect started again between two points. The simulator numbers each start (`order`), so a
+ * different number is a restart; where either point has no number (weather, terrain and field effects are
+ * not numbered) a `duration` that grew is the fallback, which cannot see a restart that leaves it no longer.
+ */
+const restarted = (was: EffectTruth, now: EffectTruth): boolean => {
+  if (was.order !== undefined && now.order !== undefined) return was.order !== now.order;
+  return was.duration !== undefined && now.duration !== undefined && now.duration > was.duration;
+};
 const ownKey = <T>(record: Readonly<Record<string, T>>, key: string): T | undefined =>
   Object.hasOwn(record, key) ? record[key] : undefined;
 
@@ -119,43 +125,57 @@ export function extendTurnHistory(before: TurnHistory, previous: HistoryPoint | 
 
     for (const pokemon of truth.team) {
       if (!TURN_STATUSES.has(pokemon.status)) continue;
-      const wasStatus = was?.team.find((candidate) => candidate.name === pokemon.name)?.status;
+      const wasMon = was?.team.find((candidate) => candidate.name === pokemon.name);
+      const fresh =
+        previous === null ||
+        wasMon?.status !== pokemon.status ||
+        (wasMon.statusOrder !== undefined && pokemon.statusOrder !== undefined && wasMon.statusOrder !== pokemon.statusOrder);
       out.statusBegan[pokemon.name] =
-        previous === null || wasStatus !== pokemon.status ? since : (ownKey(before.statusBegan[side], pokemon.name) ?? since);
+        fresh ? since : (ownKey(before.statusBegan[side], pokemon.name) ?? since);
     }
 
     if (active) {
       const same = wasActive?.name === active.name;
       for (const [id, volatile] of Object.entries(active.volatiles)) {
         const wasVolatile = same && wasActive ? ownKey(wasActive.volatiles, id) : undefined;
-        const fresh = previous === null || wasVolatile === undefined || restarted(wasVolatile.duration, volatile.duration);
+        const fresh = previous === null || wasVolatile === undefined || restarted(wasVolatile, volatile);
         out.effectsBegan[id] = fresh ? since : (ownKey(before.effectsBegan[side], id) ?? since);
       }
     }
 
     for (const id of Object.keys(truth.conditions)) {
-      const fresh = previous === null || !Object.hasOwn(was?.conditions ?? {}, id);
-      out.conditionsBegan[id] = fresh ? since : (ownKey(before.conditionsBegan[side], id) ?? since);
+      const wasCondition = was ? ownKey(was.conditions, id) : undefined;
+      const fresh = previous === null || wasCondition === undefined || restarted(wasCondition, truth.conditions[id]!);
+      // Court Change moves the states to the other side with their numbers, so a condition new on this side
+      // whose number the other side held at the point before keeps that side's date.
+      const other: SideId = side === 'p1' ? 'p2' : 'p1';
+      const wasOther = previous ? ownKey(previous.truth.sides[other].conditions, id) : undefined;
+      const moved = wasCondition === undefined && wasOther?.order !== undefined && wasOther.order === truth.conditions[id]?.order;
+      out.conditionsBegan[id] = moved
+        ? (ownKey(before.conditionsBegan[other], id) ?? since)
+        : fresh
+          ? since
+          : (ownKey(before.conditionsBegan[side], id) ?? since);
     }
   }
 
   const fieldBegan: Record<string, number> = {};
-  const wasField = (id: string): { duration?: number } | undefined => {
+  const wasField = (id: string): EffectTruth | undefined => {
     const truth = previous?.truth;
     if (!truth) return undefined;
     if (truth.weather?.id === id) return truth.weather;
     if (truth.terrain?.id === id) return truth.terrain;
     return ownKey(truth.field, id);
   };
-  const nowField: [string, { duration?: number }][] = [
-    ...(now.truth.weather ? [[now.truth.weather.id, now.truth.weather] as [string, { duration?: number }]] : []),
-    ...(now.truth.terrain ? [[now.truth.terrain.id, now.truth.terrain] as [string, { duration?: number }]] : []),
+  const nowField: [string, EffectTruth][] = [
+    ...(now.truth.weather ? [[now.truth.weather.id, now.truth.weather] as [string, EffectTruth]] : []),
+    ...(now.truth.terrain ? [[now.truth.terrain.id, now.truth.terrain] as [string, EffectTruth]] : []),
     ...Object.entries(now.truth.field),
   ];
   for (const [id, effect] of nowField) {
     const was = wasField(id);
     fieldBegan[id] =
-      previous === null || was === undefined || restarted(was.duration, effect.duration)
+      previous === null || was === undefined || restarted(was, effect)
         ? since
         : (ownKey(before.fieldBegan, id) ?? since);
   }

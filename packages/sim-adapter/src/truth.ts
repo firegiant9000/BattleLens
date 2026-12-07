@@ -21,6 +21,12 @@ export interface EffectTruth {
   readonly endingTurn?: number;
   /** Spikes and Toxic Spikes: the layers set. */
   readonly layers?: number;
+  /**
+   * The simulator's running number of the moment the effect started (`effectOrder`), larger for a later
+   * start, so an effect that ended and started again has a different one. Kept for volatiles, side
+   * conditions and statuses; the simulator does not number weather, terrain or field effects.
+   */
+  readonly order?: number;
   /** Protosynthesis and Quark Drive: the stat id the simulator stored as boosted, such as `atk`. */
   readonly bestStat?: string;
 }
@@ -105,6 +111,8 @@ export interface PokemonTruth {
   readonly boosts: BoostTable;
   /** The id of its major status; empty when it has none. */
   readonly status: string;
+  /** The `order` of its major status (see `EffectTruth`); absent when it has none. */
+  readonly statusOrder?: number;
   /** Its current HP. */
   readonly hp: number;
   /** Its maximum HP. */
@@ -151,11 +159,15 @@ export interface BattleTruth {
 type SimEffect = Pokemon['volatiles'][string];
 
 function effectTruth(state: SimEffect): EffectTruth {
-  const numbers: { duration?: number; counter?: number; hp?: number; endingTurn?: number; layers?: number } = {};
+  const numbers: { duration?: number; counter?: number; hp?: number; endingTurn?: number; layers?: number; order?: number } = {};
   for (const key of ['duration', 'counter', 'hp', 'endingTurn', 'layers'] as const) {
     const value: unknown = state[key];
     if (typeof value === 'number') numbers[key] = value;
   }
+  // The simulator numbers each effect it starts on a side or an active Pokémon (`effectOrder`, 0 when it
+  // does not number it, which is also what a cleared state holds), so a restart gives a larger number.
+  const order: unknown = state['effectOrder'];
+  if (typeof order === 'number' && order > 0) numbers.order = order;
   const move: unknown = state['move'];
   const bestStat: unknown = state['bestStat'];
   return {
@@ -199,6 +211,11 @@ function createdSet(pokemon: Pokemon): CreatedSet {
   };
 }
 
+function statusOrderOf(pokemon: Pokemon): { statusOrder?: number } {
+  const order = effectTruth(pokemon.statusState).order;
+  return order === undefined ? {} : { statusOrder: order };
+}
+
 function pokemonTruth(pokemon: Pokemon): PokemonTruth {
   return {
     // `pokemon.name` is the nickname or the species name; `fullname` carries the side prefix.
@@ -226,6 +243,7 @@ function pokemonTruth(pokemon: Pokemon): PokemonTruth {
       evasion: pokemon.boosts.evasion,
     },
     status: pokemon.status,
+    ...(pokemon.status ? statusOrderOf(pokemon) : {}),
     hp: pokemon.hp,
     maxHp: pokemon.maxhp,
     gender: pokemon.gender,
