@@ -78,7 +78,10 @@ and exposes plain functions. It exports (from `packages/sim-adapter/src/index.ts
   it was added in Stage 1 so a refused side can be asked again (decision 0019). `step` is unchanged.
 - Reading a battle: `logOf` (the omniscient log), `playerLogOf` (the lines addressed to one side),
   `requestOf` (a side's own request), `truthOf` (ground truth: both teams, exact HP, effects, each
-  Pokémon's name, fainted flag and the set it was created with, and the field's effects; decision 0030).
+  Pokémon's name, fainted flag and the set it was created with, and the field's effects; decision 0030;
+  and the simulator's start order of each effect and major status (`order`, `statusOrder`), the times a
+  Pokémon has been switched in (`switchIns`) and the move that set a partial trap (`source`); decision
+  0031).
 - Actions: `legalActions(battle, side, view)`, type `LegalAction` (defined in `core`,
   re-exported). Each move is listed plain and then with the `mega`, `ultra` and `terastallize` variants
   the request offers, then Z-Moves, then switches. Dynamax and the X and Y Mega choices still throw
@@ -114,13 +117,16 @@ Third-party imports: `@smogon/calc`, and only here. Generation 9 only.
 A wrapper of the Showdown protocol client. It is fed protocol lines as strings and returns a plain-data
 view of what those lines have shown. It exports `createTracker`, `feed`, `viewOf` and the types
 `Tracker`, `TrackedBattle`, `TrackedSide`, `TrackedPokemon`, `TrackedBoosts`, `TrackedItem` and
-`TrackedAbility`. A side's view lists its whole team (`team`, `activeIndex`, `size`, `faintedCount`),
-and a Pokémon's lists its level, fainted flag, first forme, item, ability, Tera type and the uses of each
-move (decision 0030). No `@pkmn/*` object
+`TrackedAbility`, `TrackedEffect`, `TrackedCondition` and `TrackedFieldEffect`. A side's view lists its
+whole team (`team`, `activeIndex`, `size`, `faintedCount`), and a Pokémon's lists its level, fainted flag,
+first forme, item, ability, Tera type and the uses of each move (decision 0030). It also gives the turn
+each thing began (decision 0031): a Pokémon's `enteredTurn`, `statusBegan` (sleep and bad poison) and
+`effects`, a side's `conditionStates` (each condition with its layers), and the battle's `weatherBegan`,
+`terrain` and `fieldEffects`. No `@pkmn/*` object
 leaves the package. It has no side parameter: whose HP is exact is a property of the stream it was
-fed. `feed` throws `AdapterError('protocol-exception')` when the client throws, and for three inputs the
+fed. `feed` throws `AdapterError('protocol-exception')` when the client throws, and for four inputs the
 client would drop silently: text that is not a protocol line, a line type the protocol library does
-not know, and a weather it has no name for. What the client does with a line of a known type is its
+not know, a weather it has no name for, and a terrain or field effect it has no name for. What the client does with a line of a known type is its
 own: a line naming a Pokémon the stream never showed is applied to the active one, and an HP text it
 cannot read changes nothing (`packages/tracker/src/tracker.ts`, decision 0009).
 
@@ -139,8 +145,9 @@ may hold ground truth. It exports:
   (random play with a tracker fed one side's stream and compared with truth).
 - The calculator differential: `runDifferential`, `differentialProblems`, `parseKnownMismatches`,
   `totalCounters`.
-- The tracker's fifteen checks (seven of decision 0009, eight of decision 0030): `trackerMismatches`,
-  `TRACKER_CHECKS`, `HAZARD_IDS`, and the type `TruthHistory` for its optional fourth parameter.
+- The tracker's 22 checks (seven of decision 0009, eight of decision 0030, seven of decision 0031):
+  `trackerMismatches`, `TRACKER_CHECKS`, `HAZARD_IDS`, `EFFECT_IDS`, and the types `TruthHistory` and
+  `TurnHistory` for its optional fourth parameter, with `EMPTY_TURN_HISTORY` and `extendTurnHistory`.
 - The record and option types of those drivers and checks.
 
 Third-party imports: none. Its dependencies are the other four `@battlelens/*` packages named above.
