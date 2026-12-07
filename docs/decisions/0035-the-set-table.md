@@ -30,8 +30,13 @@ its hash and id, and a strict parser) and, here, the program that builds the tab
    tracked Pokémon's first shown species holds. For four formes it is not (decision 0030, point 5f): Greninja-Bond
    and Rockruff-Dusk are shown first as their base species, Terapagos-Terastal as Terapagos, and Minior-Meteor as
    the colour of its core. The key is not changed for them; the beliefs map a tracked Pokémon's first species to
-   the table's key for these four (a later task of the wave). The table has no key starting with Rockruff: no
-   Rockruff is on a set in this sample.
+   the table's keys for these four (a later task of the wave). The table has no key starting with Rockruff: no
+   Rockruff is on a set in this sample. Greninja (1,286 Pokémon), Terapagos (2,251) and Minior (296) and the
+   Minior colours (Blue 264, Green 267, Indigo 341, Orange 303, Violet 303, Yellow 300) are keys in their own
+   right and hold the ordinary sets, next to Greninja-Bond (1,338), Terapagos-Terastal (472) and Minior-Meteor
+   (474). A Pokémon first shown as Greninja may therefore be a Greninja or a Greninja-Bond (likewise Terapagos
+   and Terapagos-Terastal, a Minior colour and Minior-Meteor). The map from a first-shown forme to table keys is
+   one-to-many, and the beliefs (a later task) take the sets of every key the first-shown forme can stand for.
 5. **Every species `fieldableSpecies` lists is in the table**, so the test's list of names that can never be on a
    set is empty.
 

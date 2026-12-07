@@ -164,7 +164,7 @@ commit that changes only documents does not change it. The rows for `npm run tes
 | `npm run bench:throughput` | Not run in CI. Its code is tested at small sizes by `npm test` | Not run in CI. Its code is tested at small sizes by `npm test` |
 | `npm run bench:baseline` | Not run in CI. Its code is tested at a very small size by `npm test`. Run once at the default size on the development machine (decision 0025) | Not run in CI. Its code is tested at a very small size by `npm test` |
 | `npm run bench:ladder` | Not run in CI. Its code is tested at a very small size by `npm test`. Run once on the tuning seeds, 1,000 pairs a match, on the development machine at `7356de7` (decision 0034) | Not run in CI. Its code is tested at a very small size by `npm test` |
-| `npm run bench:sets` | Not run in CI. Builds the set table (200,000 teams, about five minutes) into `fixtures/sets/gen9randombattle.json`, which is committed; `npm test` checks it at a small size, and the full tier rebuilds it exactly (decision 0035) | Not run in CI. The same tests run at their small size |
+| `npm run bench:sets` | The command itself is not run in CI. It builds the set table (200,000 teams, about five minutes) into `fixtures/sets/gen9randombattle.json`, which is committed (decision 0035). `bench/test/sets.test.ts` runs in the CI smoke tier (`npm test`) at a small size, and its exact-rebuild test runs only in the nightly full tier (`.github/workflows/nightly.yml`, `npm run repro:full`, 30-minute job limit) | The same tests, at the same tiers |
 | `npm run docs:formats` | Run on the development machine only | Untested. A test in `npm test` compares its output function with the committed file on both systems |
 | Python replication | Unsupported and untested | Verified in CI |
 
