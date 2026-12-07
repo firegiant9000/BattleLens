@@ -520,6 +520,15 @@ describe('truthOf', () => {
     }
   });
 
+  it('gives no source to a volatile that is not a partial trap, though the simulator keeps its source effect', () => {
+    const taunter = set('Blissey', ['Ability: Natural Cure'], ['Taunt']);
+    const battle = started(team(taunter), team(BLISSEY));
+    step(battle, { p1: MOVE_1, p2: MOVE_2 });
+    const taunt = truthOf(battle).sides.p2.active?.volatiles['taunt'];
+    expect(taunt).toBeDefined();
+    expect(taunt).not.toHaveProperty('source');
+  });
+
   it('reports the weather and a screen, each with the turns it has left', () => {
     const ninetales = set('Ninetales-Alola @ Light Clay', ['Ability: Snow Warning'], ['Aurora Veil']);
     const battle = started(team(ninetales), team(BLISSEY));
