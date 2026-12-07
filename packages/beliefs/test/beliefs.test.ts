@@ -132,11 +132,15 @@ describe('beliefsOf', () => {
     expect(both.sets.map((w) => w.set.ability)).toEqual(['asoneglastrier', 'asonespectrier']);
   });
 
-  it('moves are not evidence while the view shows the Pokémon transformed, with Mimic, or listing Mimic', () => {
+  it('moves are not evidence while the view shows another species with an ability that is not original, or lists transform or mimic', () => {
     const start = one({ firstSpecies: 'Garchomp' });
-    expect(one({ firstSpecies: 'Garchomp', moves: ['flamethrower'], effects: ['transform'] })).toEqual(start);
-    expect(one({ firstSpecies: 'Garchomp', moves: ['flamethrower'], effects: ['mimic'] })).toEqual(start);
+    const copied = { firstSpecies: 'Garchomp', species: 'Politoed', moves: ['flamethrower'] };
+    expect(one({ ...copied, ability: { id: 'drizzle', original: false } })).toEqual(start);
+    expect(one({ ...copied, ability: null })).toEqual(start);
+    expect(one({ firstSpecies: 'Garchomp', moves: ['transform', 'flamethrower'] })).toEqual(start);
     expect(one({ firstSpecies: 'Garchomp', moves: ['mimic', 'flamethrower'] })).toEqual(start);
+    // A forme change with its original ability is no copying: the moves still count.
+    expect(one({ ...copied, ability: { id: 'sandforce', original: true } }).fits).toBe(false);
   });
 
   it('evidence that removes every set gives the start again, marked as not fitting', () => {
@@ -260,6 +264,11 @@ describe('sampleSets', () => {
       sets: [G1, G2, G3].map((s) => ({ set: plainOf(s), weight: third })),
     };
     expect(sampleSets([belief], () => 1 - 2 ** -53)).toEqual([plainOf(G3)]);
+  });
+
+  it.each([[1], [-0.1], [1.5], [Number.NaN], [Number.POSITIVE_INFINITY]])('a draw of %s is a RangeError', (draw) => {
+    const [garchomp] = beliefs();
+    expect(() => sampleSets([garchomp!], () => draw)).toThrow(RangeError);
   });
 });
 

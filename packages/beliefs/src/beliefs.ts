@@ -63,11 +63,17 @@ function startSets(species: string, table: SetTable): TableSet[] {
 
 const COPYING = ['transform', 'mimic'];
 
-/** Whether the view lists moves for this Pokémon that need not be moves of its set. */
+/**
+ * Whether the view lists moves for this Pokémon that need not be moves of its set. The tracker never gives a
+ * transformed Pokémon an effect; the view shows it as another species whose ability is not its original (or
+ * unknown). An Imposter Ditto never uses Transform, so a list holding transform or mimic is no sign of
+ * copying on its own, but after its first transformation the copied moves stay listed with transform among
+ * them (decision 0036 point 4).
+ */
 function movesMayBeCopied(pokemon: TrackedPokemon): boolean {
-  return (
-    pokemon.effects.some((effect) => COPYING.includes(effect.id)) || pokemon.moves.some((move) => COPYING.includes(move))
-  );
+  const transformed =
+    pokemon.species !== pokemon.firstSpecies && (pokemon.ability === null || !pokemon.ability.original);
+  return transformed || pokemon.moves.some((move) => COPYING.includes(move));
 }
 
 /** Whether a set agrees with everything the view states of the Pokémon (decision 0036). */
@@ -125,6 +131,9 @@ export function beliefsOf(view: PlayerView, table: SetTable): Belief[] {
 export function sampleSets(beliefs: readonly Belief[], random: () => number): PokemonSet[] {
   return beliefs.map((belief) => {
     const draw = random();
+    if (!Number.isFinite(draw) || draw < 0 || draw >= 1) {
+      throw new RangeError(`sampleSets: random() gave ${draw}, which is not a number in [0, 1)`);
+    }
     let cumulative = 0;
     for (const { set, weight } of belief.sets) {
       cumulative += weight;

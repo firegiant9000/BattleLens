@@ -45,10 +45,15 @@ evidence". This record does, and records the map from a first-shown forme to the
      Terastallized Terapagos or Ogerpon) can give the forme's ability without it coming from elsewhere, and the
      tracker marks it `original`. Left unused, at the price of throwing away the ability evidence for such a
      Pokémon;
-   - the moves of a Pokémon while the view shows it transformed or with Mimic (the effects `transform` and
-     `mimic`), and also while the view lists `transform` or `mimic` among its moves: Mimic adds no effect the
-     tracker sees, and a bench Pokémon has no effects, yet its copied move is among its listed moves. A Ditto and a
-     Mimic user therefore keep all their sets by their moves;
+   - the moves of a Pokémon while the view shows it transformed, and while it lists `transform` or `mimic`
+     among its moves. The tracker puts no `transform` or `mimic` in `effects` (they come from `|-start|` lines
+     only), so transformation is read from what the view shows: another species than the first shown, with an
+     ability that is not original or not known (`-transform` marks the ability taken). An Imposter Ditto never
+     uses Transform, so its first transformation lists the copied moves without `transform`. Played games show
+     that when it leaves the field the species reverts to Ditto and the moves are reset to `transform` alone
+     (the ability stays not original); a later transformation then lists `transform` first and the copied
+     moves after it, which the second part of the rule covers. A Ditto's set is therefore never rejected for
+     copied moves, and a Mimic user keeps all its sets by its moves;
    - a Tera type shown for a Pokémon under an Illusion that is not exposed is the Illusion user's, and fits no set
      of the imitated species; it is not special-cased: the belief is marked as not fitting (point 5).
 5. **No set fits.** When the evidence removes every set, the belief is the start again with `fits: false`. This
@@ -65,7 +70,9 @@ evidence". This record does, and records the map from a first-shown forme to the
 ## Consequences
 
 - The four formes are the only ones where a first-shown forme is not the table's key; a new one in a later
-  simulator would be found by the full-tier table test and a thrown `unlisted-species`, not silently.
+  simulator is not caught by a test of its own: the belief measurement of the next task counts a Pokémon
+  whose species the table does not list (a thrown `unlisted-species`) as compromised or unlisted, so it shows
+  there and not silently.
 - Beliefs for a Pokémon first shown as a base species that may be the other forme are broader than they need to
   be (Greninja holds the sets of Greninja-Bond too); later evidence narrows them.
 - The new error reason is `unlisted-species` (`ARCHITECTURE.md`, section 3).
