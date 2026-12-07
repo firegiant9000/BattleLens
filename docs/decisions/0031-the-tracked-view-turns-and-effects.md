@@ -22,7 +22,7 @@ Decision 0030 is the record of wave 1; this one follows its form.
 
    | Field | Holds |
    | --- | --- |
-   | `TrackedPokemon.enteredTurn` | The turn at the switch or drag line that last brought the Pokémon in; `null` for one shown without a switch. A lead has 0. An Illusion reveal, a Baton Pass and a Shed Tail are not new arrivals |
+   | `TrackedPokemon.enteredTurn` | The turn at the switch or drag line that last brought the Pokémon in; `null` for one shown without a switch. A lead has 0. An Illusion reveal is not a new arrival; a Baton Pass or Shed Tail switch is, and `enteredTurn` is that turn (the effects passed keep their own `began`) |
    | `TrackedPokemon.statusBegan` | For `slp` and `tox` only, the turn of the line that gave the status; `null` otherwise. Another status, a cure and a faint remove it |
    | `TrackedPokemon.effects` | `TrackedEffect` entries (`id`, `began`, `move`) for the active Pokémon only, sorted by id; empty for a bench entry. `move` is named for Disable (the line names it) and Encore (the encored Pokémon's last move before the line) and is `null` for the rest |
    | `TrackedSide.conditionStates` | `TrackedCondition` entries (`id`, `layers`, `began`), sorted; its ids are exactly `conditions`. Layers are the client's level (Spikes and Toxic Spikes count up, every other condition has 1). `began` is the turn the first layer was set |
@@ -43,8 +43,9 @@ Decision 0030 is the record of wave 1; this one follows its form.
    decision point k-1 and decision point k is fed while the battle's turn is the turn truth had at point
    k-1: the end-of-turn effects and the replacements for fainted Pokémon, which are decision points of
    their own, come after the residual and before the `|turn|` line that advances the turn. An earlier
-   rule that counted a line after `|upkeep|` as the next turn existed only to predict the simulator's
-   duration counters (decision 0030, point 10) and is not used.
+   rule that counted a line after `|upkeep|` as the next turn came from an earlier find-out (task S2-02)
+   and existed only to predict the simulator's duration counters (the discrepancy is in decision 0030,
+   point 10); it is not used.
 
 2. **The fields `truthOf` gained** (all in `packages/sim-adapter/src/truth.ts`; nothing was removed or
    renamed). Each is additive, as decision 0029, point 5, allows.
@@ -123,9 +124,14 @@ Decision 0030 is the record of wave 1; this one follows its form.
    `conditionStates` fails wherever `hazards` fails by id, since it holds the same ids; the two report
    together, and a reading of the results counts them as one finding.
 
-5. **Exceptions and latent cases.** There is no exception in this wave: nothing a check compares was
-   loosened. These are the cases the checks cannot see or the tracker does not follow, each true of the code
-   today.
+5. **Exceptions and latent cases.** Two named exceptions, each in `packages/testkit/src/tracker-check.ts`:
+   - *The eleven `null` rows of `EFFECT_IDS`* are not compared (`typechange`, `typeadd`, `formechange`,
+     `itemremoved`, `airballoon`, `slowstart`, `fallen1` to `fallen5`), for the causes given in point 3: the
+     simulator holds none of them as a volatile.
+   - *`statusBegan` on an Illusion side* passes when any holder's expected date (the entry's own Pokémon or
+     one of the side's Illusion users) equals the tracked one (point 4).
+
+   These are the cases the checks cannot see or the tracker does not follow, each true of the code today.
    - *Baton Pass.* The simulator numbers the states it passes again and leaves no marker that a pass
      happened, so the history dates a passed effect to the switch turn while the tracker (like the client)
      keeps the original turn. A test pins this limitation. Baton Pass is not in the random battle sets, and
@@ -140,9 +146,9 @@ Decision 0030 is the record of wave 1; this one follows its form.
      it, and the fix (copy only when the disguise's date differs from the one it held before the disguise)
      waits for a check that does. `priorEntered` and `priorStatusBegan` are recorded only at a switch or
      drag, so a second reveal after an earlier one uses stale values.
-   - *The tracker's fallbacks.* A condition or field effect with no recorded start takes the current turn,
-     and a few paths use the current turn or 1 where no date was recorded (only legitimate for the Quick
-     Guard family of `-block` lines, which have no start line). Whether any point of any sample used a
+   - *The tracker's fallbacks.* Where no start was recorded, a side condition (`conditionStates`), the
+     weather (`weatherBegan`), the terrain and a field effect take the current turn (only legitimate for the
+     Quick Guard family of `-block` lines, which have no start line). Whether any point of any sample used a
      fallback was not measured; no mismatch of any scan was traced to one.
    - *`entered` is counted as exercised from `enteredTurn` of 1,* which is every arrival after the leads,
      including one in turn 1 itself.
@@ -156,7 +162,8 @@ Decision 0030 is the record of wave 1; this one follows its form.
      stage must not derive a duration from a start turn without resolving it.
    - *Unknown terrain or field effect.* `feed` refuses a `-fieldstart` or `-fieldend` of a terrain or field
      effect the data has no name for, with the same `AdapterError('protocol-exception')`, as for a weather
-     it has no name for. The test is the dex (any condition it knows passes), plus the four terrains.
+     it has no name for. A name passes if the dex knows it, except that a name ending in "terrain" must be
+     one of the four terrains.
    - *Not covered by a test:* a Z-Baton Pass or G-Max Chi Strike not passed. The tracker's check for removed
      effects reads the one active Pokémon of a side, which is right for singles, the only battles in scope.
 
@@ -252,8 +259,8 @@ Decision 0030 is the record of wave 1; this one follows its form.
 10. **Pinned tests that changed.** `packages/sim-adapter/test/adapter.test.ts`: the cases that pin the shape
     of `truthOf` gained `order: expect.any(Number)` where the simulator numbers the effect: the weather
     and Aurora Veil case (the screen), the Tera type, Substitute and Protect case (the substitute and the
-    stall entry), the delayed-move case (the future move on the slot) and the two Spikes layer cases. The
-    weather itself carries no `order`. Two cases were added: a side condition is renumbered after Defog and
+    stall entry), the delayed-move case (the future move on the slot) and the Spikes layer case (two expectations in one test). The
+    weather itself carries no `order`. Four cases were added: a side condition is renumbered after Defog and
     not by a new layer, and a major status and a volatile are numbered while an unstatused Pokémon has no
     `statusOrder`; and the partial-trap source cases (a real Fire Spin has `source: 'firespin'`, and a
     Taunt has none). `fixtures/golden/clone-fidelity.json` (read by `packages/testkit/test/experiment-b.test.ts`):
