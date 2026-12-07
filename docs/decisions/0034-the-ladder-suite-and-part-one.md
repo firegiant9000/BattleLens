@@ -67,7 +67,7 @@ Decision 0025 is the record of the baseline suite, whose form the ladder follows
 
 3. **What the lines do not show.** They are on the tuning seeds. They are not a reported result, and no
    figure of the final report may be taken from them. The tuning seeds exist so that a rule can be looked
-   at while it is built; the reporting seeds have not been used for anything.
+   at while it is built; no result on the reporting seeds has been looked at and no choice has been made from one. The one use of that range is the test "--seeds selects the range" in `bench/test/ladder.test.ts`, which plays a single pair on it only to check that the manifest carries the range's seeds.
 
 4. **What the lines show.** On these 1,000 pairs of games, with the salt of the run, `max-damage` scores
    well above one half against `moves-first`, and its interval does not reach 0.5. Against
@@ -90,9 +90,11 @@ Decision 0025 is the record of the baseline suite, whose form the ladder follows
    has played one game plays the next as a fresh one does, two plays give equal records, the pinned hash),
    and that a failure compromises the game: a line the tracker cannot read gives `calculator-error` with the
    detail `protocol-exception`, and a query the calculator refuses gives the detail `calculator-exception`;
-   in both the game has no winner and its record replays. The test of "what review alone held" is the
-   forget test: the instance that played game A and a fresh instance produce equal records for game B,
-   and game A is checked to have had decisions. The other new test files are
+   in both the game has no winner and its record replays. The forget test shows that what one `start` call
+   builds does not carry into the next game: the instance that played game A and a "fresh" one (the same
+   module-level agent object, so all per-game state lives inside `start`) produce equal records for game B,
+   and game A is checked to have had decisions. It cannot detect state kept at module level, which remains
+   held by review. The other new test files are
    `packages/reasoning-agents/test/damage-rule.test.ts`, `packages/reasoning-agents/test/max-damage.test.ts`,
    `bench/test/seeds.test.ts` and `bench/test/ladder.test.ts`.
 

@@ -64,7 +64,7 @@ in `bench/`, so ground truth is allowed there (above). Its oracle rows are not a
 
 This is why `packages/tracker` is isolated. It receives a player-view stream and nothing else, and
 in `packages/*/src` only `testkit`, `arena` and `oracle-agents` import `sim-adapter`, and only
-`testkit` and `oracle-agents` import `calc-adapter`. `packages/player-view` (decision 0032) holds what
+`testkit`, `oracle-agents` and `reasoning-agents` import `calc-adapter`. `packages/player-view` (decision 0032) holds what
 a player knows and imports `core` and `tracker` only: it reads the player's own request and feeds the
 tracker the lines handed to that side, so it holds no ground truth. `packages/reasoning-agents`
 (decision 0034) builds on it: a `reasoning-agents` agent feeds its own tracker through `player-view`, one
@@ -223,11 +223,11 @@ exists only to test that a wrong feed is caught.
 | Rule | Enforced by | How |
 | --- | --- | --- |
 | `pokemon-showdown` only in `sim-adapter`, `@smogon/calc` only in `calc-adapter`, `@pkmn/*` only in `tracker` | the boundary check | `scripts/check-boundaries.mjs`, rule `THIRD-PARTY` |
-| `tracker` does not import `sim-adapter`; `testkit` and `oracle-agents` import the adapters, and `arena` imports `sim-adapter` | the boundary check | table of allowed `@battlelens/*` imports, rule `PACKAGE-IMPORT`; its `src/` only. Tests may import any package |
+| `tracker` does not import `sim-adapter`; `testkit` and `oracle-agents` import both adapters, `arena` imports `sim-adapter`, and `reasoning-agents` imports `calc-adapter` | the boundary check | table of allowed `@battlelens/*` imports, rule `PACKAGE-IMPORT`; its `src/` only. Tests may import any package |
 | `agents` imports `core` only; `arena` imports `core`, `formats` and `sim-adapter` | the boundary check | the same table, rows added in wave 3 (decision 0020); `src/` only |
 | `player-view` imports `core` and `tracker` | the boundary check | the same table, row added in Stage 2 wave 3 (decision 0032); `src/` only: its `src/` may not import `sim-adapter`, `calc-adapter` or `testkit`. Its tests may import any package |
 | `reasoning-agents` imports `core`, `calc-adapter`, `player-view`, `beliefs` and `payoff`; it reads no ground truth | the boundary check, and review | the same table, row added in Stage 2 wave 4 (decision 0034); `src/` only. The check keeps `sim-adapter`, `tracker` and `testkit` out of its `src/`; that it calls no `truthOf`, `logOf`, `snapshot` or `generateTeam` is by review. Its tests may import any package |
-| A `reasoning-agents` agent keeps nothing between games | test and review | the forget test of `packages/reasoning-agents/test/agents.test.ts` (test 14 of the specification): an instance that has played game A plays game B with a record equal to a fresh instance's, and game A is checked to have had decisions. It checks what review alone held before; a new agent is added to its `AGENTS` list |
+| A `reasoning-agents` agent keeps nothing between games | test and review | the forget test of `packages/reasoning-agents/test/agents.test.ts` (test 14 of the specification): an instance that has played game A plays game B with a record equal to a fresh instance's, and game A is checked to have had decisions. It shows that what one `start` call builds does not carry into the next game (the "fresh" instance is the same module-level agent object, so all per-game state lives inside `start`); it cannot detect state kept at module level, which remains held by review. A new agent is added to its `AGENTS` list |
 | A new package cannot skip the table | the boundary check | rule `UNKNOWN-PACKAGE` |
 | `packages/` opens no network connection | the boundary check, partly | rule `NETWORK`: network modules, `fetch`, `WebSocket`, `XMLHttpRequest`, `EventSource`. Not through a dependency or an alias |
 | Nothing under `packages/`, `bench/` or `scripts/` has a relative import into `research/` or `experiments/` | the boundary check | rule `PRESERVED`. `research/` itself is not scanned, and a read by path is not an import (review) |
