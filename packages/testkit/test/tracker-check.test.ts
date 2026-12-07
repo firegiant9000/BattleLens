@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { SideId } from '@battlelens/core';
 import type { BattleTruth, EffectsTruth, PokemonTruth } from '@battlelens/sim-adapter';
 import type { TrackedBattle, TrackedPokemon } from '@battlelens/tracker';
-import { HAZARD_IDS, TRACKER_CHECKS, trackerMismatches } from '../src/index.js';
-import type { TruthHistory } from '../src/index.js';
+import { EFFECT_IDS, HAZARD_IDS, TRACKER_CHECKS, extendTurnHistory, trackerMismatches } from '../src/index.js';
+import type { HistoryPoint, TruthHistory, TurnHistory } from '../src/index.js';
 
 const ZERO = { atk: 0, def: 0, spa: 0, spd: 0, spe: 0, accuracy: 0, evasion: 0 };
 const STATS = { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
@@ -158,14 +158,16 @@ const MIMICKED: Partial<PokemonTruth> = {
 
 const SEVEN = ['ownHp', 'oppHp', 'status', 'boosts', 'weather', 'hazards', 'movesSubset'];
 const EIGHT = ['team', 'counts', 'level', 'fainted', 'item', 'ability', 'teraType', 'moveUses'];
+const SEVEN_TURN = ['entered', 'statusBegan', 'effects', 'conditionStates', 'terrain', 'fieldEffects', 'weatherBegan'];
 
 describe('trackerMismatches', () => {
   it('lists the hazard ids', () => {
     expect(HAZARD_IDS).toEqual(['stealthrock', 'spikes', 'toxicspikes', 'stickyweb']);
   });
 
-  it('TRACKER_CHECKS lists the seven and then the eight new checks, in order', () => {
-    expect(TRACKER_CHECKS).toEqual([...SEVEN, ...EIGHT]);
+  it('TRACKER_CHECKS lists the seven, the eight and then the seven turn checks, in order', () => {
+    expect(TRACKER_CHECKS).toEqual([...SEVEN, ...EIGHT, ...SEVEN_TURN]);
+    expect(TRACKER_CHECKS).toHaveLength(22);
   });
 
   it('reports all seven first checks, in order, when every one fails', () => {
@@ -175,7 +177,8 @@ describe('trackerMismatches', () => {
       viewWeather: 'sunnyday',
       viewConditions: { p2: ['spikes'] },
     });
-    expect(checks(result)).toEqual(SEVEN);
+    // The invented p2 spikes fail conditionStates as well as hazards.
+    expect(checks(result)).toEqual([...SEVEN, 'conditionStates']);
   });
 
   describe('with own p2', () => {
@@ -316,11 +319,12 @@ describe('trackerMismatches', () => {
 
   describe('hazards', () => {
     it.each(['p1', 'p2'] as const)('fails when the tracker lacks a hazard on %s', (side) => {
-      expect(checks(run({ truthConditions: { [side]: { stealthrock: {} } } }))).toEqual(['hazards']);
+      // The condition ids differ too, so conditionStates fails with it.
+      expect(checks(run({ truthConditions: { [side]: { stealthrock: {} } } }))).toEqual(['hazards', 'conditionStates']);
     });
 
     it('fails when the tracker invented a hazard', () => {
-      expect(checks(run({ viewConditions: { p1: ['toxicspikes'] } }))).toEqual(['hazards']);
+      expect(checks(run({ viewConditions: { p1: ['toxicspikes'] } }))).toEqual(['hazards', 'conditionStates']);
     });
 
     it('gives one entry for both sides, with the detail in the round-2 manner', () => {
@@ -328,11 +332,12 @@ describe('trackerMismatches', () => {
         viewConditions: { p2: ['spikes'] },
         truthConditions: { p2: { spikes: {}, stealthrock: {} } },
       });
-      expect(result).toEqual([{ check: 'hazards', detail: 'p2 hazards tracker spikes truth stealthrock,spikes' }]);
+      expect(result?.[0]).toEqual({ check: 'hazards', detail: 'p2 hazards tracker spikes truth stealthrock,spikes' });
+      expect(checks(result)).toEqual(['hazards', 'conditionStates']);
     });
 
-    it('does not fail on a difference in reflect only', () => {
-      expect(run({ truthConditions: { p1: { reflect: {} } }, viewConditions: { p2: ['lightscreen'] } })).toEqual([]);
+    it('does not fail hazards on a difference in reflect only (conditionStates does)', () => {
+      expect(checks(run({ truthConditions: { p1: { reflect: {} } }, viewConditions: { p2: ['lightscreen'] } }))).toEqual(['conditionStates']);
     });
 
     it('is not fooled by a hazard on the truth conditions prototype', () => {
@@ -765,5 +770,213 @@ describe('trackerMismatches', () => {
 
   it('reports two unrelated differences in TRACKER_CHECKS order', () => {
     expect(checks(run({ viewP1: { hp: 1 }, truthWeather: 'hail' }))).toEqual(['ownHp', 'weather']);
+  });
+});
+
+/** A history in which both actives (named Pikachu) came in at turn 0 and nothing else began. */
+const hist = (change: Partial<TurnHistory> = {}): TruthHistory => ({
+  firstSpecies: { p1: { Pikachu: 'Pikachu' }, p2: { Pikachu: 'Pikachu' } },
+  entered: { p1: { Pikachu: 0 }, p2: { Pikachu: 0 } },
+  statusBegan: { p1: {}, p2: {} },
+  effectsBegan: { p1: {}, p2: {} },
+  conditionsBegan: { p1: {}, p2: {} },
+  fieldBegan: {},
+  ...change,
+});
+const NONE: TurnHistory = {
+  entered: { p1: {}, p2: {} },
+  statusBegan: { p1: {}, p2: {} },
+  effectsBegan: { p1: {}, p2: {} },
+  conditionsBegan: { p1: {}, p2: {} },
+  fieldBegan: {},
+};
+
+/** A matching pair with the turn values a game would give, changed by `edit`; returns the checks that fail. */
+function turnRun(
+  edit: (p: { view: TrackedBattle; truth: BattleTruth }) => { view: TrackedBattle; truth: BattleTruth },
+  history: TruthHistory = hist(),
+  base: Overrides = { viewP1: { enteredTurn: 0 }, viewP2: { enteredTurn: 0 } },
+): string[] | undefined {
+  const { view, truth } = edit(pair(base));
+  return checks(trackerMismatches(view, truth, 'p1', history));
+}
+const withP1 = (
+  { view, truth }: { view: TrackedBattle; truth: BattleTruth },
+  tracked: Partial<TrackedPokemon>,
+  actual: Partial<PokemonTruth>,
+): { view: TrackedBattle; truth: BattleTruth } => ({
+  view: { ...view, sides: { ...view.sides, p1: { ...view.sides.p1, active: { ...view.sides.p1.active!, ...tracked }, team: [{ ...view.sides.p1.active!, ...tracked }] } } },
+  truth: { ...truth, sides: { ...truth.sides, p1: { ...truth.sides.p1, active: { ...truth.sides.p1.active!, ...actual }, team: [{ ...truth.sides.p1.active!, ...actual }] } } },
+});
+
+describe('the turn checks', () => {
+  it('pass with no history only where they need none, and a matching pair with a full history is empty', () => {
+    expect(turnRun((p) => p)).toEqual([]);
+    expect(checks(run())).toEqual([]);
+  });
+
+  describe('entered', () => {
+    it('passes when the active came in on the turn the history says', () => {
+      expect(turnRun((p) => withP1(p, { enteredTurn: 4 }, {}), hist({ entered: { p1: { Pikachu: 4 }, p2: { Pikachu: 0 } } }))).toEqual([]);
+    });
+    it('fails when it differs, or the tracker has none', () => {
+      expect(turnRun((p) => withP1(p, { enteredTurn: 3 }, {}))).toEqual(['entered']);
+      expect(turnRun((p) => withP1(p, { enteredTurn: null }, {}))).toEqual(['entered']);
+    });
+    it('is held to the real Pokémon of an Illusion side, not to the disguise name', () => {
+      const entered = { p1: { Zoroark: 5 }, p2: { Pikachu: 0 } };
+      const zoroark: Partial<PokemonTruth> = { name: 'Zoroark', baseAbility: 'illusion' };
+      expect(turnRun((p) => withP1(p, { enteredTurn: 5 }, zoroark), hist({ entered }))).not.toContain('entered');
+      expect(turnRun((p) => withP1(p, { enteredTurn: 0 }, zoroark), hist({ entered }))).toContain('entered');
+    });
+  });
+
+  describe('statusBegan', () => {
+    const asleep = { status: 'slp' as const };
+    it('passes for a sleeper whose turn is the history', () => {
+      const h = hist({ statusBegan: { p1: { Pikachu: 2 }, p2: {} } });
+      expect(turnRun((p) => withP1(p, { ...asleep, statusBegan: 2 }, asleep), h)).toEqual([]);
+    });
+    it('fails for a sleeper with another turn, and for a turn on a Pokémon not asleep', () => {
+      const h = hist({ statusBegan: { p1: { Pikachu: 2 }, p2: {} } });
+      expect(turnRun((p) => withP1(p, { ...asleep, statusBegan: 1 }, asleep), h)).toEqual(['statusBegan']);
+      expect(turnRun((p) => withP1(p, { statusBegan: 2 }, {}), h)).toEqual(['statusBegan']);
+    });
+  });
+
+  describe('effects', () => {
+    const encore = { id: 'encore', began: 2, move: 'tackle' };
+    const truthEncore = { volatiles: { encore: { duration: 2, move: 'tackle' } } };
+    const h = hist({ effectsBegan: { p1: { encore: 2 }, p2: {} } });
+    it('passes for an effect in the truth under its mapped id with the move and turn', () => {
+      expect(turnRun((p) => withP1(p, { effects: [encore] }, truthEncore), h)).toEqual([]);
+    });
+    it('fails for a missing volatile, another move or another turn', () => {
+      expect(turnRun((p) => withP1(p, { effects: [encore] }, {}), h)).toEqual(['effects']);
+      expect(turnRun((p) => withP1(p, { effects: [{ ...encore, move: 'surf' }] }, truthEncore), h)).toEqual(['effects']);
+      expect(turnRun((p) => withP1(p, { effects: [{ ...encore, began: 1 }] }, truthEncore), h)).toEqual(['effects']);
+    });
+    it('fails for an effect with no row in the id table', () => {
+      expect(EFFECT_IDS).not.toHaveProperty('madeupeffect');
+      expect(turnRun((p) => withP1(p, { effects: [{ id: 'madeupeffect', began: 0, move: null }] }, {}))).toEqual(['effects']);
+    });
+    it('does not compare an effect whose row is null, and does not let a prototype name supply a row', () => {
+      expect(EFFECT_IDS['typechange']).toBeNull();
+      expect(turnRun((p) => withP1(p, { effects: [{ id: 'typechange', began: 0, move: null }] }, {}))).toEqual([]);
+      expect(turnRun((p) => withP1(p, { effects: [{ id: 'constructor', began: 0, move: null }] }, {}))).toEqual(['effects']);
+    });
+    it('maps the ids the survey measured as identical to themselves', () => {
+      for (const id of ['taunt', 'substitute', 'leechseed', 'encore', 'disable', 'confusion', 'healblock', 'yawn', 'magnetrise', 'charge', 'throatchop', 'flashfire', 'protosynthesis', 'quarkdrive', 'noretreat', 'glaiverush', 'mustrecharge']) {
+        expect(EFFECT_IDS[id]).toBe(id);
+      }
+    });
+  });
+
+  describe('conditionStates', () => {
+    const withCondition = (
+      { view, truth }: { view: TrackedBattle; truth: BattleTruth },
+      state: { id: string; layers: number; began: number } | null,
+      actual: EffectsTruth,
+    ): { view: TrackedBattle; truth: BattleTruth } => {
+      const p2 = view.sides.p2;
+      return {
+        view: { ...view, sides: { ...view.sides, p2: { ...p2, conditions: state ? [state.id] : [], conditionStates: state ? [state] : [] } } },
+        truth: { ...truth, sides: { ...truth.sides, p2: { ...truth.sides.p2, conditions: actual } } },
+      };
+    };
+    const h = hist({ conditionsBegan: { p1: {}, p2: { spikes: 2 } } });
+    it('passes for the same ids, layers and turn', () => {
+      expect(turnRun((p) => withCondition(p, { id: 'spikes', layers: 2, began: 2 }, { spikes: { layers: 2 } }), h)).toEqual([]);
+      expect(turnRun((p) => withCondition(p, { id: 'reflect', layers: 1, began: 2 }, { reflect: { duration: 3 } }), hist({ conditionsBegan: { p1: {}, p2: { reflect: 2 } } }))).toEqual([]);
+    });
+    it('fails for other ids, layers or turn', () => {
+      expect(turnRun((p) => withCondition(p, null, { reflect: {} }), h)).toEqual(['conditionStates']);
+      expect(turnRun((p) => withCondition(p, { id: 'spikes', layers: 1, began: 2 }, { spikes: { layers: 2 } }), h)).toEqual(['conditionStates']);
+      expect(turnRun((p) => withCondition(p, { id: 'spikes', layers: 2, began: 1 }, { spikes: { layers: 2 } }), h)).toEqual(['conditionStates']);
+    });
+  });
+
+  describe('terrain, fieldEffects and weatherBegan', () => {
+    const field = (
+      { view, truth }: { view: TrackedBattle; truth: BattleTruth },
+      viewPart: Partial<TrackedBattle>,
+      truthPart: Partial<BattleTruth>,
+    ): { view: TrackedBattle; truth: BattleTruth } => ({ view: { ...view, ...viewPart }, truth: { ...truth, ...truthPart } });
+    it('terrain passes on the same id and turn, and fails on either differing', () => {
+      const h = hist({ fieldBegan: { electricterrain: 2 } });
+      const truthPart = { terrain: { id: 'electricterrain', duration: 3 } };
+      expect(turnRun((p) => field(p, { terrain: { id: 'electricterrain', began: 2 } }, truthPart), h)).toEqual([]);
+      expect(turnRun((p) => field(p, { terrain: { id: 'grassyterrain', began: 2 } }, truthPart), h)).toEqual(['terrain']);
+      expect(turnRun((p) => field(p, { terrain: { id: 'electricterrain', began: 1 } }, truthPart), h)).toEqual(['terrain']);
+      expect(turnRun((p) => field(p, { terrain: null }, truthPart), h)).toEqual(['terrain']);
+    });
+    it('fieldEffects passes on the same ids and turns, and fails on a missing id or another turn', () => {
+      const h = hist({ fieldBegan: { trickroom: 2 } });
+      const truthPart = { field: { trickroom: { duration: 3 } } };
+      expect(turnRun((p) => field(p, { fieldEffects: [{ id: 'trickroom', began: 2 }] }, truthPart), h)).toEqual([]);
+      expect(turnRun((p) => field(p, { fieldEffects: [] }, truthPart), h)).toEqual(['fieldEffects']);
+      expect(turnRun((p) => field(p, { fieldEffects: [{ id: 'trickroom', began: 0 }] }, truthPart), h)).toEqual(['fieldEffects']);
+    });
+    it('weatherBegan passes on the history turn or when both are absent, and fails otherwise', () => {
+      const h = hist({ fieldBegan: { sunnyday: 2 } });
+      const sun = { weather: { id: 'sunnyday', duration: 4 } };
+      expect(turnRun((p) => field(p, { weather: 'sunnyday', weatherBegan: 2 }, sun), h)).toEqual([]);
+      expect(turnRun((p) => field(p, { weather: 'sunnyday', weatherBegan: 1 }, sun), h)).toEqual(['weatherBegan']);
+      expect(turnRun((p) => field(p, { weather: null, weatherBegan: 2 }, {}), h)).toContain('weatherBegan');
+    });
+  });
+
+  it('the new history fields are skipped without a history', () => {
+    const { view, truth } = pair({ viewP1: { enteredTurn: 9, statusBegan: 4 } });
+    expect(trackerMismatches(view, truth, 'p1')).toEqual([]);
+  });
+});
+
+describe('extendTurnHistory', () => {
+  const point = (turn: number, p1: Partial<PokemonTruth>, extra: Partial<BattleTruth> = {}, p1Conditions: EffectsTruth = {}): HistoryPoint => {
+    const { truth } = pair({ truthP1: p1, truthConditions: { p1: p1Conditions } });
+    return { turn, truth: { ...truth, ...extra } };
+  };
+  it('gives 0 to everything present at the first point', () => {
+    const now = point(1, { volatiles: { taunt: { duration: 3 } }, status: 'slp' }, { weather: { id: 'sunnyday' }, field: { trickroom: {} } }, { reflect: {} });
+    const h = extendTurnHistory(NONE, null, now);
+    expect(h.entered).toEqual({ p1: { Pikachu: 0 }, p2: { Pikachu: 0 } });
+    expect(h.statusBegan.p1).toEqual({ Pikachu: 0 });
+    expect(h.effectsBegan.p1).toEqual({ taunt: 0 });
+    expect(h.conditionsBegan.p1).toEqual({ reflect: 0 });
+    expect(h.fieldBegan).toEqual({ sunnyday: 0, trickroom: 0 });
+  });
+  it('dates what is new to the turn of the point before and keeps what was there', () => {
+    const before = point(2, {}, { weather: { id: 'sunnyday', duration: 3 } }, { reflect: { duration: 4 } });
+    const first = extendTurnHistory(NONE, null, before);
+    const now = point(3, { volatiles: { taunt: { duration: 3 } }, status: 'tox' }, { weather: { id: 'sunnyday', duration: 2 } }, { reflect: { duration: 3 }, spikes: { layers: 1 } });
+    const h = extendTurnHistory(first, before, now);
+    expect(h.effectsBegan.p1).toEqual({ taunt: 2 });
+    expect(h.statusBegan.p1).toEqual({ Pikachu: 2 });
+    expect(h.conditionsBegan.p1).toEqual({ reflect: 0, spikes: 2 });
+    expect(h.fieldBegan).toEqual({ sunnyday: 0 });
+    expect(h.entered.p1).toEqual({ Pikachu: 0 });
+  });
+  it('restarts an effect whose duration grew, but not a condition whose layers grew, and drops what ended', () => {
+    const a = point(2, { volatiles: { taunt: { duration: 1 } } }, { terrain: { id: 'grassyterrain', duration: 1 } }, { spikes: { layers: 1 } });
+    const first = extendTurnHistory(NONE, null, a);
+    const b = point(3, { volatiles: { taunt: { duration: 3 } } }, { terrain: { id: 'grassyterrain', duration: 5 } }, { spikes: { layers: 2 } });
+    const h = extendTurnHistory(first, a, b);
+    expect(h.effectsBegan.p1).toEqual({ taunt: 2 });
+    expect(h.fieldBegan).toEqual({ grassyterrain: 2 });
+    expect(h.conditionsBegan.p1).toEqual({ spikes: 0 });
+    const gone = extendTurnHistory(h, b, point(4, {}, {}));
+    expect(gone.effectsBegan.p1).toEqual({});
+    expect(gone.fieldBegan).toEqual({});
+    expect(gone.conditionsBegan.p1).toEqual({});
+  });
+  it('dates a new active to the turn before, and a status that stopped is dropped', () => {
+    const a = point(2, { status: 'slp' });
+    const first = extendTurnHistory(NONE, null, a);
+    const b = point(3, { name: 'Raichu', volatiles: { taunt: {} } });
+    const h = extendTurnHistory(first, a, b);
+    expect(h.entered.p1).toEqual({ Pikachu: 0, Raichu: 2 });
+    expect(h.effectsBegan.p1).toEqual({ taunt: 2 });
+    expect(h.statusBegan.p1).toEqual({});
   });
 });

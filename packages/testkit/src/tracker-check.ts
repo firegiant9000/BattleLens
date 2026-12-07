@@ -18,6 +18,13 @@ export const TRACKER_CHECKS = [
   'ability',
   'teraType',
   'moveUses',
+  'entered',
+  'statusBegan',
+  'effects',
+  'conditionStates',
+  'terrain',
+  'fieldEffects',
+  'weatherBegan',
 ] as const;
 export type TrackerCheck = (typeof TRACKER_CHECKS)[number];
 export const HAZARD_IDS = ['stealthrock', 'spikes', 'toxicspikes', 'stickyweb'] as const;
@@ -32,17 +39,208 @@ function boostText(boosts: Readonly<Record<(typeof STAGES)[number], number>>): s
   return STAGES.map((stage) => `${stage}${boosts[stage]}`).join(',');
 }
 
-/** What the driver has seen of the truth since the battle began. A check that needs it is skipped without it. */
-export interface TruthHistory {
+type BySide<T> = Readonly<Record<SideId, Readonly<Record<string, T>>>>;
+
+/**
+ * The turns at which things began, derived from the truths of successive decision points: something present
+ * now and absent at the decision point before began in the turn that point was at (0 for anything present
+ * at the first point), which is the turn the client was at for every line fed between the two.
+ */
+export interface TurnHistory {
+  /** By side, then by name: the turn that Pokémon last came in. */
+  readonly entered: BySide<number>;
+  /** By side, then by name, for slp and tox: the turn the status began. */
+  readonly statusBegan: BySide<number>;
+  /** By side, then by the simulator's volatile id: the turn that effect on the active Pokémon began (or restarted). */
+  readonly effectsBegan: BySide<number>;
+  /** By side, then by id: the turn the condition began. More layers do not restart it. */
+  readonly conditionsBegan: BySide<number>;
+  /** Weather, terrain and field effects, by id. */
+  readonly fieldBegan: Readonly<Record<string, number>>;
+}
+
+/**
+ * What the driver has seen of the truth since the battle began. A check that needs it is skipped without it;
+ * the turn fields are optional so that a caller with only `firstSpecies` skips just the turn checks.
+ */
+export interface TruthHistory extends Partial<TurnHistory> {
   /** By side, then by a Pokémon's name: the species truth gave it at the first decision point. */
   readonly firstSpecies: Readonly<Record<SideId, Readonly<Record<string, string>>>>;
 }
+
+/** A decision point: the truth read there and the battle's turn number at it. */
+export interface HistoryPoint {
+  readonly truth: BattleTruth;
+  readonly turn: number;
+}
+
+/** A history before any decision point. */
+export const EMPTY_TURN_HISTORY: TurnHistory = {
+  entered: { p1: {}, p2: {} },
+  statusBegan: { p1: {}, p2: {} },
+  effectsBegan: { p1: {}, p2: {} },
+  conditionsBegan: { p1: {}, p2: {} },
+  fieldBegan: {},
+};
+
+const TURN_STATUSES: ReadonlySet<string> = new Set(['slp', 'tox']);
+
+/** Whether an effect's duration grew between two points, which only a restart can do. */
+const restarted = (was: number | undefined, now: number | undefined): boolean =>
+  was !== undefined && now !== undefined && now > was;
+
+const ownKey = <T>(record: Readonly<Record<string, T>>, key: string): T | undefined =>
+  Object.hasOwn(record, key) ? record[key] : undefined;
+
+/**
+ * Extends `before` by the decision point `now`, `previous` being the point before it (`null` at the first).
+ * Whatever is new, or restarted (an effect or field effect whose `duration` grew), is dated to the turn at
+ * `previous`; what is still there keeps its date and what is gone is dropped. Pure.
+ */
+export function extendTurnHistory(before: TurnHistory, previous: HistoryPoint | null, now: HistoryPoint): TurnHistory {
+  const since = previous === null ? 0 : previous.turn;
+  const sides: Record<SideId, {
+    entered: Record<string, number>;
+    statusBegan: Record<string, number>;
+    effectsBegan: Record<string, number>;
+    conditionsBegan: Record<string, number>;
+  }> = {
+    p1: { entered: {}, statusBegan: {}, effectsBegan: {}, conditionsBegan: {} },
+    p2: { entered: {}, statusBegan: {}, effectsBegan: {}, conditionsBegan: {} },
+  };
+  for (const side of ['p1', 'p2'] as const) {
+    const truth = now.truth.sides[side];
+    const was = previous?.truth.sides[side];
+    const out = sides[side];
+    Object.assign(out.entered, before.entered[side]);
+    const active = truth.active;
+    const wasActive = was?.active ?? null;
+    if (active && (previous === null || wasActive?.name !== active.name)) out.entered[active.name] = since;
+
+    for (const pokemon of truth.team) {
+      if (!TURN_STATUSES.has(pokemon.status)) continue;
+      const wasStatus = was?.team.find((candidate) => candidate.name === pokemon.name)?.status;
+      out.statusBegan[pokemon.name] =
+        previous === null || wasStatus !== pokemon.status ? since : (ownKey(before.statusBegan[side], pokemon.name) ?? since);
+    }
+
+    if (active) {
+      const same = wasActive?.name === active.name;
+      for (const [id, volatile] of Object.entries(active.volatiles)) {
+        const wasVolatile = same && wasActive ? ownKey(wasActive.volatiles, id) : undefined;
+        const fresh = previous === null || wasVolatile === undefined || restarted(wasVolatile.duration, volatile.duration);
+        out.effectsBegan[id] = fresh ? since : (ownKey(before.effectsBegan[side], id) ?? since);
+      }
+    }
+
+    for (const id of Object.keys(truth.conditions)) {
+      const fresh = previous === null || !Object.hasOwn(was?.conditions ?? {}, id);
+      out.conditionsBegan[id] = fresh ? since : (ownKey(before.conditionsBegan[side], id) ?? since);
+    }
+  }
+
+  const fieldBegan: Record<string, number> = {};
+  const wasField = (id: string): { duration?: number } | undefined => {
+    const truth = previous?.truth;
+    if (!truth) return undefined;
+    if (truth.weather?.id === id) return truth.weather;
+    if (truth.terrain?.id === id) return truth.terrain;
+    return ownKey(truth.field, id);
+  };
+  const nowField: [string, { duration?: number }][] = [
+    ...(now.truth.weather ? [[now.truth.weather.id, now.truth.weather] as [string, { duration?: number }]] : []),
+    ...(now.truth.terrain ? [[now.truth.terrain.id, now.truth.terrain] as [string, { duration?: number }]] : []),
+    ...Object.entries(now.truth.field),
+  ];
+  for (const [id, effect] of nowField) {
+    const was = wasField(id);
+    fieldBegan[id] =
+      previous === null || was === undefined || restarted(was.duration, effect.duration)
+        ? since
+        : (ownKey(before.fieldBegan, id) ?? since);
+  }
+  return {
+    entered: { p1: sides.p1.entered, p2: sides.p2.entered },
+    statusBegan: { p1: sides.p1.statusBegan, p2: sides.p2.statusBegan },
+    effectsBegan: { p1: sides.p1.effectsBegan, p2: sides.p2.effectsBegan },
+    conditionsBegan: { p1: sides.p1.conditionsBegan, p2: sides.p2.conditionsBegan },
+    fieldBegan,
+  };
+}
+
+/**
+ * The simulator's volatile id for each effect id the tracker holds (the protocol's id, lower-cased, with
+ * Stockpile, Perish Song and the two paradox abilities as one id each). A string row says the simulator
+ * keeps a volatile of that id, which the `effects` check looks for. A `null` row says it keeps none, so the
+ * effect is not compared (the cause is on the row). An effect with no row fails the check: the table is
+ * extended from the games, not guessed. Every string row was read from the simulator's move and condition
+ * data, the first seventeen from the survey of the client against the simulator.
+ */
+export const EFFECT_IDS: Readonly<Record<string, string | null>> = {
+  // The survey's ids: the same id on both sides.
+  taunt: 'taunt',
+  substitute: 'substitute',
+  leechseed: 'leechseed',
+  encore: 'encore',
+  disable: 'disable',
+  confusion: 'confusion',
+  healblock: 'healblock',
+  yawn: 'yawn',
+  magnetrise: 'magnetrise',
+  charge: 'charge',
+  throatchop: 'throatchop',
+  flashfire: 'flashfire',
+  protosynthesis: 'protosynthesis',
+  quarkdrive: 'quarkdrive',
+  noretreat: 'noretreat',
+  glaiverush: 'glaiverush',
+  mustrecharge: 'mustrecharge',
+  // Gen 9 volatiles confirmed in the simulator's `volatileStatus` values or condition data.
+  perishsong: 'perishsong',
+  stockpile: 'stockpile',
+  aquaring: 'aquaring',
+  ingrain: 'ingrain',
+  focusenergy: 'focusenergy',
+  curse: 'curse',
+  nightmare: 'nightmare',
+  torment: 'torment',
+  attract: 'attract',
+  saltcure: 'saltcure',
+  smackdown: 'smackdown',
+  embargo: 'embargo',
+  minimize: 'minimize',
+  tarshot: 'tarshot',
+  syrupbomb: 'syrupbomb',
+  laserfocus: 'laserfocus',
+  imprison: 'imprison',
+  foresight: 'foresight',
+  miracleeye: 'miracleeye',
+  octolock: 'octolock',
+  powder: 'powder',
+  telekinesis: 'telekinesis',
+  gastroacid: 'gastroacid',
+  electrify: 'electrify',
+  destinybond: 'destinybond',
+  partiallytrapped: 'partiallytrapped',
+  // Client-only: the client keeps an entry for these and the simulator keeps no volatile.
+  typechange: null, // a type change is held in the Pokémon's types
+  typeadd: null, // an added type (Forest's Curse, Trick-or-Treat) is held in the Pokémon's types
+  formechange: null, // a forme change is held in the species
+  itemremoved: null, // the client's mark for an item knocked off; the simulator empties the item
+  airballoon: null, // the client's marker for the item
+  slowstart: null, // the simulator keeps Slow Start in the ability's state, not in volatiles
+  fallen1: null, // Supreme Overlord counts are kept in the ability's state
+  fallen2: null,
+  fallen3: null,
+  fallen4: null,
+  fallen5: null,
+};
 
 /**
  * Compares what a tracker fed `own`'s protocol stream holds with ground truth.
  * Returns `null` when the position is not compared: in the truth, a side has no active Pokémon or an
  * active Pokémon has 0 HP. Otherwise returns one entry per failed check, in TRACKER_CHECKS order;
- * an empty array means all fifteen hold. A tracked Pokémon is matched to the truth's Pokémon of the same
+ * an empty array means all twenty-two hold (the turn checks, 16 to 22, need the matching `history` field). A tracked Pokémon is matched to the truth's Pokémon of the same
  * side by `name`.
  */
 export function trackerMismatches(
@@ -318,6 +516,116 @@ export function trackerMismatches(
     if (ate && excess <= LEPPA_PP) return null;
     return over.length > 0 ? `moveUses tracker above PP spent: ${over.join(', ')}` : null;
   });
+
+  // 16. The turn each active Pokémon last came in. The history is keyed by the truth's name, so the entry of
+  // an Illusion user's disguise is held to the arrival of the real Pokémon.
+  const enteredBegan = history?.entered;
+  if (enteredBegan) {
+    bothSides('entered', (side, tracked, actual) => {
+      const expected = ownKey(enteredBegan[side], actual.name) ?? null;
+      return tracked.enteredTurn === expected ? null : `${side} ${actual.name} entered tracker ${tracked.enteredTurn ?? 'none'} truth ${expected ?? 'none'}`;
+    });
+  }
+
+  // 17. The turn a sleep or bad poison began. Held like the other state: the entry may carry the date of an
+  // Illusion user of its side (see `eachTracked`).
+  const statusDates = history?.statusBegan;
+  if (statusDates) {
+    eachTracked('statusBegan', (side, tracked, _actual, holders) => {
+      const expected = holders.map((h) => (TURN_STATUSES.has(h.status) ? (ownKey(statusDates[side], h.name) ?? null) : null));
+      return expected.includes(tracked.statusBegan)
+        ? null
+        : `statusBegan tracker ${tracked.statusBegan ?? 'none'} truth ${expected.map((e) => e ?? 'none').join('/')}`;
+    });
+  }
+
+  // 18. The effects on the active Pokémon: each is in the truth under the id the table gives it, with the
+  // same move where the truth has one, and began when the history says. A tracked effect with no row fails.
+  const effectDates = history?.effectsBegan;
+  // A side whose tracker has no active Pokémon has none to compare; `team` reports that.
+  const effectProblems: string[] = [];
+  for (const [side, tracked, actual] of [
+    [own, viewOwn, trueOwn],
+    [opp, viewOpp, trueOpp],
+  ] as const) {
+    if (!tracked) continue;
+    const problems: string[] = [];
+    for (const effect of tracked.effects) {
+      if (!Object.hasOwn(EFFECT_IDS, effect.id)) {
+        problems.push(`${effect.id} has no row in EFFECT_IDS`);
+        continue;
+      }
+      const simId = EFFECT_IDS[effect.id];
+      if (simId === null || simId === undefined) continue;
+      const volatile = ownKey(actual.volatiles, simId);
+      if (volatile === undefined) {
+        problems.push(`${effect.id} not in truth's volatiles (${Object.keys(actual.volatiles).join(',') || 'none'})`);
+        continue;
+      }
+      if (volatile.move !== undefined && volatile.move !== effect.move) {
+        problems.push(`${effect.id} move tracker ${effect.move ?? 'none'} truth ${volatile.move}`);
+      }
+      const expected = effectDates ? ownKey(effectDates[side], simId) : undefined;
+      if (effectDates && expected !== effect.began) {
+        problems.push(`${effect.id} began tracker ${effect.began} truth ${expected ?? 'none'}`);
+      }
+    }
+    if (problems.length > 0) effectProblems.push(`${side} effects ${problems.join(', ')}`);
+  }
+  if (effectProblems.length > 0) fail('effects', effectProblems.join('; '));
+
+  // 19. The side conditions with their layers and the turn the first layer began.
+  const conditionDates = history?.conditionsBegan;
+  const conditionProblems: string[] = [];
+  for (const side of [own, opp]) {
+    const trueConditions = truth.sides[side].conditions;
+    const states = view.sides[side].conditionStates;
+    const trackedIds = states.map((state) => state.id).sort();
+    const trueIds = Object.keys(trueConditions).sort();
+    if (trackedIds.join(',') !== trueIds.join(',')) {
+      conditionProblems.push(`${side} conditions tracker ${trackedIds.join(',') || 'none'} truth ${trueIds.join(',') || 'none'}`);
+      continue;
+    }
+    for (const state of states) {
+      const layers = ownKey(trueConditions, state.id)?.layers ?? 1;
+      if (state.layers !== layers) conditionProblems.push(`${side} ${state.id} layers tracker ${state.layers} truth ${layers}`);
+      const expected = conditionDates ? ownKey(conditionDates[side], state.id) : undefined;
+      if (conditionDates && state.began !== expected) {
+        conditionProblems.push(`${side} ${state.id} began tracker ${state.began} truth ${expected ?? 'none'}`);
+      }
+    }
+  }
+  if (conditionProblems.length > 0) fail('conditionStates', conditionProblems.join('; '));
+
+  // 20. The terrain.
+  const fieldDates = history?.fieldBegan;
+  const trueTerrain = truth.terrain?.id ?? null;
+  const viewTerrain = view.terrain;
+  if ((viewTerrain?.id ?? null) !== trueTerrain) {
+    fail('terrain', `terrain tracker ${viewTerrain?.id ?? 'none'} truth ${trueTerrain ?? 'none'}`);
+  } else if (viewTerrain && fieldDates && viewTerrain.began !== ownKey(fieldDates, viewTerrain.id)) {
+    fail('terrain', `terrain ${viewTerrain.id} began tracker ${viewTerrain.began} truth ${ownKey(fieldDates, viewTerrain.id) ?? 'none'}`);
+  }
+
+  // 21. The field effects.
+  const trackedField = view.fieldEffects.map((effect) => effect.id).sort();
+  const trueField = Object.keys(truth.field).sort();
+  if (trackedField.join(',') !== trueField.join(',')) {
+    fail('fieldEffects', `field effects tracker ${trackedField.join(',') || 'none'} truth ${trueField.join(',') || 'none'}`);
+  } else if (fieldDates) {
+    const late = view.fieldEffects.filter((effect) => effect.began !== ownKey(fieldDates, effect.id));
+    if (late.length > 0) {
+      fail('fieldEffects', late.map((effect) => `${effect.id} began tracker ${effect.began} truth ${ownKey(fieldDates, effect.id) ?? 'none'}`).join('; '));
+    }
+  }
+
+  // 22. The turn the weather began.
+  if (fieldDates) {
+    const expected = truth.weather ? (ownKey(fieldDates, truth.weather.id) ?? null) : null;
+    if (view.weatherBegan !== expected) {
+      fail('weatherBegan', `weather began tracker ${view.weatherBegan ?? 'none'} truth ${expected ?? 'none'}`);
+    }
+  }
 
   return out;
 }

@@ -6,8 +6,15 @@ import { createTracker, feed, viewOf } from '@battlelens/tracker';
 import type { TrackedBattle } from '@battlelens/tracker';
 import { seed4 } from './random.js';
 import { randomActions } from './playout.js';
-import { HAZARD_IDS, TRACKER_CHECKS, hasIllusionUser, trackerMismatches } from './tracker-check.js';
-import type { TrackerCheck, TrackerMismatch, TruthHistory } from './tracker-check.js';
+import {
+  EMPTY_TURN_HISTORY,
+  HAZARD_IDS,
+  TRACKER_CHECKS,
+  extendTurnHistory,
+  hasIllusionUser,
+  trackerMismatches,
+} from './tracker-check.js';
+import type { HistoryPoint, TrackerCheck, TrackerMismatch, TruthHistory, TurnHistory } from './tracker-check.js';
 
 export interface TrackerGameOptions {
   readonly format: FormatId;
@@ -84,6 +91,14 @@ function exercisedAt(truth: BattleTruth, view: TrackedBattle, own: SideId): Reco
     weather: truth.weather !== null,
     hazards: [own, opp].some((side) => HAZARD_IDS.some((id) => Object.hasOwn(truth.sides[side].conditions, id))),
     movesSubset: false, // set from the view by the caller
+    // A Pokémon came in after the leads (an arrival in turn 1 or later).
+    entered: [view.sides[own].active, view.sides[opp].active].some((p) => p?.enteredTurn != null && p.enteredTurn >= 1),
+    statusBegan: actives.some((p) => p.status === 'slp' || p.status === 'tox'),
+    effects: [view.sides[own].active, view.sides[opp].active].some((p) => (p?.effects.length ?? 0) > 0),
+    conditionStates: [own, opp].some((side) => Object.keys(truth.sides[side].conditions).length > 0),
+    terrain: truth.terrain !== null,
+    fieldEffects: Object.keys(truth.field).length > 0,
+    weatherBegan: truth.weather !== null,
   };
 }
 
@@ -108,6 +123,9 @@ export function runTrackerGame(options: TrackerGameOptions): TrackerGameResult {
   let compared = 0;
   let teamLevelMoves = 0;
   let history: TruthHistory | undefined;
+  let firstSpecies: TruthHistory['firstSpecies'] | undefined;
+  let turnHistory: TurnHistory = EMPTY_TURN_HISTORY;
+  let previousPoint: HistoryPoint | null = null;
   const opp: SideId = own === 'p1' ? 'p2' : 'p1';
   const fed: string[] = [];
   try {
@@ -138,8 +156,14 @@ export function runTrackerGame(options: TrackerGameOptions): TrackerGameResult {
           Object.fromEntries(
             truth.sides[side].team.filter((pokemon) => !pokemon.transformed).map((pokemon) => [pokemon.name, pokemon.species]),
           );
-        history = { firstSpecies: { p1: speciesOf('p1'), p2: speciesOf('p2') } };
+        firstSpecies = { p1: speciesOf('p1'), p2: speciesOf('p2') };
       }
+      // The turns things began, read at every decision point (this runs once before every step, forced
+      // switches included), dated to the turn at the point before; see `extendTurnHistory`.
+      const point = { truth, turn: turns };
+      turnHistory = extendTurnHistory(turnHistory, previousPoint, point);
+      previousPoint = point;
+      if (firstSpecies !== undefined) history = { firstSpecies, ...turnHistory };
       const found = trackerMismatches(view, truth, own, history);
       if (found === null) return;
       compared++;
