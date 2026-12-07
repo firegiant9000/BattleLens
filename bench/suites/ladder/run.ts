@@ -21,6 +21,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inspect } from 'node:util';
 import { isSalt } from '@battlelens/arena';
+import { MAX_PAIRS } from '../shared/seeds.js';
 import { LADDER, runLadder } from './suite.js';
 import type { LadderSeeds } from './suite.js';
 
@@ -45,8 +46,8 @@ function parseStamp(stamp: string): Date {
 
 function parsePairs(text: string): number {
   const n = Number(text);
-  if (!/^\d+$/.test(text) || !Number.isSafeInteger(n) || n < 1) {
-    usageError(`--pairs must be a positive integer, got '${text}'`);
+  if (!/^\d+$/.test(text) || !Number.isSafeInteger(n) || n < 1 || n > MAX_PAIRS) {
+    usageError(`--pairs must be an integer from 1 to ${MAX_PAIRS}, got '${text}'`);
   }
   return n;
 }

@@ -249,7 +249,7 @@ describe('ladder suite', () => {
   });
 
   it('run.ts exits 2 for a bad argument', { timeout: 120_000 }, () => {
-    for (const args of [['--pairs', 'x'], ['--pairs', '0'], ['--seeds', 'baseline'], ['--matches', 'nocolon'], ['--matches', 'max-damage:nobody'], ['--salt', 'abc'], ['--salt'], ['--bogus'], ['--seeds']]) {
+    for (const args of [['--pairs', 'x'], ['--pairs', '0'], ['--pairs', '600000'],['--seeds', 'baseline'], ['--matches', 'nocolon'], ['--matches', 'max-damage:nobody'], ['--salt', 'abc'], ['--salt'], ['--bogus'], ['--seeds']]) {
       const out = spawnSync(process.execPath, ['--import', 'tsx', runPath, ...args], {
         cwd: repoRoot,
         shell: false,
