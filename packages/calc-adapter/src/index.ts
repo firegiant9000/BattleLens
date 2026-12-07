@@ -52,8 +52,10 @@ export interface CalcPokemon {
    */
   readonly transformed?: boolean;
   readonly maxHp?: number;
-  /** The five stats other than HP, before stat stages. Read only for a transformed Pokémon. */
+  /** The five stats other than HP, before stat stages. Read only for a transformed Pokémon or one with `statsGiven`. */
   readonly stats?: CalcBattleStats;
+  /** True when `maxHp` and `stats` give the Pokémon's stats. `evs`, `ivs` and `nature` are then not read. */
+  readonly statsGiven?: boolean;
 }
 export interface CalcBattleStats {
   readonly atk: number;
@@ -243,13 +245,34 @@ function statSource(level: number, maxHp: number, stats: CalcBattleStats): StatS
   return { baseStats: baseStats as unknown as CalcStats, ivs: ivs as unknown as CalcStats };
 }
 
+/** A move's category in the calculator's own data. Id or name. */
+export type MoveCategory = 'Physical' | 'Special' | 'Status';
+
+/** A move's category in the calculator's own data. Id or name. An unknown move throws AdapterError('calculator-exception'). */
+export function moveCategory(move: string): MoveCategory {
+  const found = entry(gen.moves, move);
+  if (!found) throw unknown('move', move);
+  return found.category as MoveCategory;
+}
+
+/** The maximum HP the calculator computes. A species it cannot build throws AdapterError('unsupported-species'). */
+export function maxHpOf(pokemon: Pick<CalcPokemon, 'species' | 'level' | 'evs' | 'ivs'>): number {
+  const species = resolveSpecies(pokemon.species);
+  return new Pokemon(gen, species, {
+    level: pokemon.level,
+    nature: 'Serious',
+    evs: { ...pokemon.evs },
+    ivs: { ...pokemon.ivs },
+  }).rawStats.hp;
+}
+
 function copiedStats(p: CalcPokemon): { maxHp: number; stats: CalcBattleStats } {
   const { maxHp, stats } = p;
   const values = [maxHp, stats?.atk, stats?.def, stats?.spa, stats?.spd, stats?.spe];
   if (maxHp === undefined || stats === undefined || !values.every((v) => Number.isInteger(v) && (v as number) >= 1)) {
     throw new AdapterError(
       'calculator-exception',
-      `a transformed ${p.species} needs its maximum HP and its five stats as positive integers, got ${JSON.stringify({ maxHp, stats })}`,
+      `a ${p.statsGiven === true ? 'Pokémon described by its stats' : 'transformed'} ${p.species} needs its maximum HP and its five stats as positive integers, got ${JSON.stringify({ maxHp, stats })}`,
     );
   }
   return { maxHp, stats };
@@ -273,7 +296,8 @@ function buildPokemon(p: CalcPokemon, mode: CalcMode, species: string): Pokemon 
     abilityOn = Boolean(p.volatiles['flashfire'] ?? p.volatiles['slowstart'] ?? p.volatiles['unburden']);
   }
   // The simulator keeps a transformed Pokémon's own level and HP and gives it the other's stats.
-  const copied = mode === 'corrected' && p.transformed === true ? copiedStats(p) : undefined;
+  // A Pokémon described by its stats takes the same path, in both modes.
+  const copied = p.statsGiven === true || (mode === 'corrected' && p.transformed === true) ? copiedStats(p) : undefined;
   const source = copied && statSource(p.level, copied.maxHp, copied.stats);
   const { atk, def, spa, spd, spe } = p.boosts;
   const built = new Pokemon(gen, species, {
