@@ -26,6 +26,7 @@ function truthMon(hp: number, maxHp: number, moves: string[]): PokemonTruth {
     ivs: STATS,
     boosts: ZERO,
     status: '',
+    activeTurns: 1,
     hp,
     maxHp,
     gender: 'N',
@@ -930,9 +931,20 @@ describe('the turn checks', () => {
 
 describe('extendTurnHistory', () => {
   const point = (turn: number, p1: Partial<PokemonTruth>, extra: Partial<BattleTruth> = {}, p1Conditions: EffectsTruth = {}): HistoryPoint => {
-    const { truth } = pair({ truthP1: p1, truthConditions: { p1: p1Conditions } });
+    // A Pokémon that stays in is one end of turn older at each point.
+    const { truth } = pair({ truthP1: { activeTurns: turn, ...p1 }, truthP2: { activeTurns: turn }, truthConditions: { p1: p1Conditions } });
     return { turn, truth: { ...truth, ...extra } };
   };
+  it('dates a Pokémon that left and came in again inside one gap to the turn of the point before', () => {
+    const a = point(4, {});
+    const first = extendTurnHistory(NONE, null, a);
+    const kept = extendTurnHistory(first, a, point(5, {}));
+    expect(kept.entered.p1).toEqual({ Pikachu: 0 });
+    // Same Pokémon at both points, but it came in during turn 5 and has been through one end of turn.
+    const h = extendTurnHistory(kept, point(5, {}), point(6, { activeTurns: 1 }));
+    expect(h.entered.p1).toEqual({ Pikachu: 5 });
+    expect(h.entered.p2).toEqual({ Pikachu: 0 });
+  });
   it('gives 0 to everything present at the first point', () => {
     const now = point(1, { volatiles: { taunt: { duration: 3 } }, status: 'slp' }, { weather: { id: 'sunnyday' }, field: { trickroom: {} } }, { reflect: {} });
     const h = extendTurnHistory(NONE, null, now);

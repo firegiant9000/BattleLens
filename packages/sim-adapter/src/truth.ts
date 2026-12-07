@@ -113,6 +113,12 @@ export interface PokemonTruth {
   readonly status: string;
   /** The `order` of its major status (see `EffectTruth`); absent when it has none. */
   readonly statusOrder?: number;
+  /**
+   * The turns it has been active at the end of (the simulator's `activeTurns`): 0 from the moment it
+   * switches in, up by one at each end of turn. A smaller number than at an earlier point means it left
+   * and came in again.
+   */
+  readonly activeTurns: number;
   /** Its current HP. */
   readonly hp: number;
   /** Its maximum HP. */
@@ -244,6 +250,7 @@ function pokemonTruth(pokemon: Pokemon): PokemonTruth {
     },
     status: pokemon.status,
     ...(pokemon.status ? statusOrderOf(pokemon) : {}),
+    activeTurns: pokemon.activeTurns,
     hp: pokemon.hp,
     maxHp: pokemon.maxhp,
     gender: pokemon.gender,

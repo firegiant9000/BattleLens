@@ -124,7 +124,11 @@ export function extendTurnHistory(before: TurnHistory, previous: HistoryPoint | 
     Object.assign(out.entered, before.entered[side]);
     const active = truth.active;
     const wasActive = was?.active ?? null;
-    if (active && (previous === null || wasActive?.name !== active.name)) out.entered[active.name] = since;
+    // A Pokémon that left and came in again inside one gap (a switch and then a drag, say) is the same active
+    // at both points; its `activeTurns`, up by one at each end of turn, is then lower than it should be.
+    const elapsed = previous === null ? 0 : now.turn - previous.turn;
+    const cameAgain = wasActive !== null && active !== null && active.activeTurns < wasActive.activeTurns + elapsed;
+    if (active && (previous === null || wasActive?.name !== active.name || cameAgain)) out.entered[active.name] = since;
 
     for (const pokemon of truth.team) {
       if (!TURN_STATUSES.has(pokemon.status)) continue;
@@ -246,6 +250,21 @@ export const EFFECT_IDS: Readonly<Record<string, string | null>> = {
   electrify: 'electrify',
   destinybond: 'destinybond',
   partiallytrapped: 'partiallytrapped',
+  // Trapped by Shadow Tag, Mean Look, Block and the like: the client's `|-activate|…|trapped` and the
+  // simulator's `trapped` condition (data/conditions.ts), seen in random battle, game 485 (own p2).
+  trapped: 'trapped',
+  // The client names a partial trap by its move (`|-activate|…|move: Magma Storm`); the simulator keeps one
+  // volatile, `partiallytrapped`, for all ten (each move's `volatileStatus` in its move data).
+  bind: 'partiallytrapped',
+  wrap: 'partiallytrapped',
+  firespin: 'partiallytrapped',
+  whirlpool: 'partiallytrapped',
+  sandtomb: 'partiallytrapped',
+  clamp: 'partiallytrapped',
+  infestation: 'partiallytrapped',
+  magmastorm: 'partiallytrapped',
+  snaptrap: 'partiallytrapped',
+  thundercage: 'partiallytrapped',
   // Client-only: the client keeps an entry for these and the simulator keeps no volatile.
   typechange: null, // a type change is held in the Pokémon's types
   typeadd: null, // an added type (Forest's Curse, Trick-or-Treat) is held in the Pokémon's types

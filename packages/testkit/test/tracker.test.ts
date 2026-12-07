@@ -26,6 +26,8 @@ interface Sample {
   readonly name: string;
   readonly format: FormatId;
   readonly games: number;
+  /** Game numbers to play instead of 0 to games - 1. */
+  readonly numbers?: readonly number[];
   readonly teams: (g: number) => { p1: string; p2: string };
 }
 
@@ -34,6 +36,15 @@ const SAMPLES: readonly Sample[] = [
     name: 'random battle',
     format: RANDOM,
     games: tierSize({ smoke: 15, full: 60 }),
+    teams: (g) => ({ p1: randomTeam(RANDOM, 90000 + 2 * g), p2: randomTeam(RANDOM, 90001 + 2 * g) }),
+  },
+  {
+    // Games found by a scan of 650: Trick Room is set in 108, 327, 553 and 594 (the field effects check is
+    // not exercised in the smoke or the full sample), and 485 holds a trapped Pokémon (Shadow Tag).
+    name: 'random battle, seeded games',
+    format: RANDOM,
+    games: 5,
+    numbers: [108, 327, 485, 553, 594],
     teams: (g) => ({ p1: randomTeam(RANDOM, 90000 + 2 * g), p2: randomTeam(RANDOM, 90001 + 2 * g) }),
   },
   {
@@ -64,7 +75,7 @@ const memo = new Map<string, TrackerGameResult[]>();
 function gamesOf(sample: Sample): TrackerGameResult[] {
   let games = memo.get(sample.name);
   if (!games) {
-    games = Array.from({ length: sample.games }, (_, g) => playGame(sample, g));
+    games = Array.from({ length: sample.games }, (_, i) => playGame(sample, sample.numbers?.[i] ?? i));
     memo.set(sample.name, games);
   }
   return games;
