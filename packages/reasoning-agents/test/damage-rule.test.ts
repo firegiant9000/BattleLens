@@ -113,6 +113,13 @@ describe('decideByDamage', () => {
     expect(() => decideByDamage(view, [{ ...GUESS, ability: 'notanability' }])).toThrow(AdapterError);
   });
 
+  it('a guess weight that is negative or not finite is an error even when the total is positive', () => {
+    const view = viewAfterPreview(team(PIKACHU), team(BLISSEY));
+    expect(() => decideByDamage(view, [{ ...GUESS, weight: -1 }, { ...GUESS, weight: 3 }])).toThrow(/weight/);
+    expect(() => decideByDamage(view, [{ ...GUESS, weight: NaN }, { ...GUESS, weight: 1 }])).toThrow(/weight/);
+    expect(() => decideByDamage(view, [{ ...GUESS, weight: Infinity }])).toThrow(/weight/);
+  });
+
   it('a move request with no opposing active Pokemon is an error', () => {
     const view = viewAfterPreview(team(PIKACHU), team(BLISSEY));
     const tracked = { ...view.tracked, sides: { ...view.tracked.sides, p2: { ...view.tracked.sides.p2, active: null } } };

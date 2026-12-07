@@ -123,6 +123,9 @@ export function decideByDamage(view: PlayerView, defenders: readonly DefenderGue
     let weighted = 0;
     let total = 0;
     for (const guess of defenders) {
+      if (!Number.isFinite(guess.weight) || guess.weight < 0) {
+        throw new Error(`decideByDamage: a defender guess weight must be finite and not negative, not ${String(guess.weight)}`);
+      }
       const defender: CalcPokemon = {
         species: target.species,
         level: target.level,
