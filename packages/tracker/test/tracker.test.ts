@@ -39,9 +39,12 @@ describe('tracker', () => {
     expect(view).toEqual({
       turn: 0,
       weather: null,
+      weatherBegan: null,
+      terrain: null,
+      fieldEffects: [],
       sides: {
-        p1: { active: null, activeIndex: null, team: [], size: 6, faintedCount: 0, conditions: [] },
-        p2: { active: null, activeIndex: null, team: [], size: 6, faintedCount: 0, conditions: [] },
+        p1: { active: null, activeIndex: null, team: [], size: 6, faintedCount: 0, conditions: [], conditionStates: [] },
+        p2: { active: null, activeIndex: null, team: [], size: 6, faintedCount: 0, conditions: [], conditionStates: [] },
       },
     });
   });
@@ -877,5 +880,101 @@ describe('tracker Illusion reveal and an earlier sleep', () => {
     expect(active?.name).toBe('Zoroark');
     expect(active?.statusBegan).toBe(2);
     expect(p2(tracker).team.find((p) => p.name === 'Chansey')?.statusBegan).toBeNull();
+  });
+});
+
+describe('tracker side conditions, weather, terrain and field', () => {
+  it('Spikes set twice has 2 layers and the turn of the first', () => {
+    const tracker = started(
+      '|turn|1',
+      '|-sidestart|p2: P2|Spikes',
+      '|turn|2',
+      '|turn|3',
+      '|-sidestart|p2: P2|Spikes',
+    );
+    expect(p2(tracker).conditionStates).toEqual([{ id: 'spikes', layers: 2, began: 1 }]);
+    expect(p1(tracker).conditionStates).toEqual([]);
+  });
+
+  it('a screen carries the turn it began and goes with |-sideend|', () => {
+    const tracker = started('|turn|1', '|turn|2', '|-sidestart|p1: P1|move: Reflect');
+    expect(p1(tracker).conditionStates).toEqual([{ id: 'reflect', layers: 1, began: 2 }]);
+    feed(tracker, ['|turn|3', '|-sideend|p1: P1|Reflect', '|turn|4', '|-sidestart|p1: P1|move: Reflect']);
+    expect(p1(tracker).conditionStates).toEqual([{ id: 'reflect', layers: 1, began: 4 }]);
+    feed(tracker, ['|-sideend|p1: P1|Reflect']);
+    expect(p1(tracker).conditionStates).toEqual([]);
+  });
+
+  it('Court Change moves the layers and the turns with the conditions', () => {
+    const tracker = started(
+      '|turn|1',
+      '|-sidestart|p1: P1|Spikes',
+      '|turn|2',
+      '|-sidestart|p1: P1|Spikes',
+      '|-sidestart|p2: P2|move: Reflect',
+      '|turn|3',
+      '|-swapsideconditions',
+    );
+    expect(p1(tracker).conditionStates).toEqual([{ id: 'reflect', layers: 1, began: 2 }]);
+    expect(p2(tracker).conditionStates).toEqual([{ id: 'spikes', layers: 2, began: 1 }]);
+  });
+
+  it('the weather keeps the turn it began through its upkeep lines, and loses it when it ends', () => {
+    const tracker = started('|turn|1', '|-weather|SunnyDay|[from] ability: Drought|[of] p1a: Blissey');
+    expect(viewOf(tracker).weather).toBe('sunnyday');
+    expect(viewOf(tracker).weatherBegan).toBe(1);
+    feed(tracker, ['|-weather|SunnyDay|[upkeep]', '|turn|2', '|-weather|SunnyDay|[upkeep]', '|turn|3']);
+    expect(viewOf(tracker).weatherBegan).toBe(1);
+    feed(tracker, ['|-weather|none']);
+    expect(viewOf(tracker).weather).toBeNull();
+    expect(viewOf(tracker).weatherBegan).toBeNull();
+    expect(viewOf(createTracker()).weatherBegan).toBeNull();
+  });
+
+  it('a terrain and Trick Room appear with their turns and go with |-fieldend|', () => {
+    const tracker = started(
+      '|turn|1',
+      '|-fieldstart|move: Electric Terrain',
+      '|turn|2',
+      '|-fieldstart|move: Trick Room',
+      '|-fieldstart|move: Gravity',
+      '|turn|3',
+      '|-fieldstart|move: Grassy Terrain',
+    );
+    expect(viewOf(tracker).terrain).toEqual({ id: 'grassyterrain', began: 3 });
+    expect(viewOf(tracker).fieldEffects).toEqual([
+      { id: 'gravity', began: 2 },
+      { id: 'trickroom', began: 2 },
+    ]);
+    feed(tracker, ['|-fieldend|move: Grassy Terrain', '|-fieldend|move: Trick Room']);
+    expect(viewOf(tracker).terrain).toBeNull();
+    expect(viewOf(tracker).fieldEffects).toEqual([{ id: 'gravity', began: 2 }]);
+    expect(viewOf(createTracker()).terrain).toBeNull();
+    expect(viewOf(createTracker()).fieldEffects).toEqual([]);
+  });
+
+  it('conditions and conditionStates name the same ids', () => {
+    const tracker = started(
+      '|turn|1',
+      '|-sidestart|p1: P1|move: Stealth Rock',
+      '|-sidestart|p1: P1|move: Future Sight',
+      '|-sidestart|p1: P1|Toxic Spikes',
+      '|-sidestart|p1: P1|move: Light Screen',
+    );
+    const side = p1(tracker);
+    expect(side.conditionStates.map((c) => c.id)).toEqual(side.conditions);
+    expect(side.conditions).toEqual(['lightscreen', 'stealthrock', 'toxicspikes']);
+  });
+
+  it('a field effect the tracker has no name for is refused', () => {
+    const tracker = started('|turn|1');
+    let error: unknown;
+    try {
+      feed(tracker, ['|-fieldstart|move: Fake Room']);
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeInstanceOf(AdapterError);
+    expect((error as AdapterError).reason).toBe('protocol-exception');
   });
 });

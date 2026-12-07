@@ -101,6 +101,22 @@ export interface TrackedSide {
   readonly faintedCount: number;
   /** The ids of the side conditions in effect (entry hazards, screens and the like), sorted. */
   readonly conditions: readonly string[];
+  /** The same conditions with their layers and the turn the first layer began, sorted by id; its ids are exactly `conditions`. */
+  readonly conditionStates: readonly TrackedCondition[];
+}
+
+export interface TrackedCondition {
+  readonly id: string;
+  /** Spikes and Toxic Spikes count up with each layer; every other condition has 1. */
+  readonly layers: number;
+  /** The turn of the line that set the first layer; the turn the client was at when it was fed. */
+  readonly began: number;
+}
+
+export interface TrackedFieldEffect {
+  readonly id: string;
+  /** The turn of the line that started it. */
+  readonly began: number;
 }
 
 /** The battle as one protocol stream has shown it. It holds nothing the stream did not carry. */
@@ -109,5 +125,11 @@ export interface TrackedBattle {
   readonly turn: number;
   /** The weather's id as the protocol and the simulator write it (`sunnyday`, `desolateland`), or `null`. */
   readonly weather: string | null;
+  /** The turn of the `|-weather|` line that set it (an `[upkeep]` line does not change it); `null` exactly when `weather` is. */
+  readonly weatherBegan: number | null;
+  /** The terrain, by the id the simulator writes (`electricterrain`), or `null`. */
+  readonly terrain: TrackedFieldEffect | null;
+  /** Trick Room, Gravity and the like, sorted by id. */
+  readonly fieldEffects: readonly TrackedFieldEffect[];
   readonly sides: Readonly<Record<SideId, TrackedSide>>;
 }

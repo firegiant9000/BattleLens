@@ -71,6 +71,7 @@ function viewSide(
     size,
     faintedCount: team.filter((pokemon) => pokemon.fainted).length,
     conditions,
+    conditionStates: conditions.map((id) => ({ id, layers: 1, began: 0 })),
   };
 }
 
@@ -112,6 +113,9 @@ function pair(o: Overrides = {}): { view: TrackedBattle; truth: BattleTruth } {
   const view: TrackedBattle = {
     turn: 3,
     weather: o.viewWeather === undefined ? null : o.viewWeather,
+    weatherBegan: o.viewWeather === undefined || o.viewWeather === null ? null : 0,
+    terrain: null,
+    fieldEffects: [],
     sides: {
       p1: viewSide(mon(viewMon(211, 300, ['tackle', 'surf']), o.viewP1), o.viewConditions?.p1 ?? [], o.viewBench?.p1 ?? [], 1 + (o.truthBench?.p1?.length ?? 0)),
       p2: viewSide(mon(viewMon(50, 100, ['thunderbolt']), o.viewP2), o.viewConditions?.p2 ?? [], o.viewBench?.p2 ?? [], 1 + (o.truthBench?.p2?.length ?? 0)),

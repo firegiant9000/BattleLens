@@ -11,7 +11,9 @@ import type { SideId } from '@battlelens/core';
 import type {
   TrackedBattle,
   TrackedBoosts,
+  TrackedCondition,
   TrackedEffect,
+  TrackedFieldEffect,
   TrackedItem,
   TrackedPokemon,
   TrackedSide,
@@ -47,6 +49,12 @@ interface TrackerState {
   readonly statusBegan: Map<string, number>;
   /** The effects on each active Pokémon, by effect id. */
   readonly effects: Map<string, Map<string, TrackedEffect>>;
+  /** The turn each side condition's first layer began, keyed `p1`/`p2`, then by condition id. */
+  readonly conditionBegan: Map<string, Map<string, number>>;
+  /** The turn the weather, the terrain and each field effect began, as the lines showed it. */
+  weatherBegan: number | null;
+  terrainBegan: TrackedFieldEffect | null;
+  readonly fieldBegan: Map<string, number>;
   /** Set once a line has failed; the client may be half-updated, so the tracker is not used again. */
   failure: string | null;
 }
@@ -342,6 +350,10 @@ export function createTracker(): Tracker {
     priorStatusBegan: new Map(),
     statusBegan: new Map(),
     effects: new Map(),
+    conditionBegan: new Map([['p1', new Map()], ['p2', new Map()]]),
+    weatherBegan: null,
+    terrainBegan: null,
+    fieldBegan: new Map(),
     failure: null,
   });
 }
@@ -377,10 +389,14 @@ export function feed(tracker: Tracker, lines: readonly string[]): void {
       if (args[0] === '-weather' && !WEATHER_LINE_IDS.has(idOf(args[1]))) {
         throw new Error('the weather is not one this tracker knows');
       }
+      if ((args[0] === '-fieldstart' || args[0] === '-fieldend') && fieldIdOf(args[1]) === null) {
+        throw new Error('the terrain or field effect is not one this tracker knows');
+      }
       const before = snapshot(state, args);
       state.battle.add(args, kwArgs);
       noteTurns(state, args, kwArgs as Record<string, unknown>, before);
       dropRemoved(state);
+      noteField(state, args, kwArgs as Record<string, unknown>);
       noteFirstSpecies(state, args);
       noteCarried(state, args, kwArgs as Record<string, unknown>);
     } catch (error) {
@@ -389,6 +405,82 @@ export function feed(tracker: Tracker, lines: readonly string[]): void {
       throw new AdapterError('protocol-exception', message, { cause: error });
     }
   });
+}
+
+// The terrains the client knows, by the id the simulator writes.
+const TERRAIN_IDS: ReadonlySet<string> = new Set(['electricterrain', 'grassyterrain', 'psychicterrain', 'mistyterrain']);
+
+/**
+ * The id a `|-fieldstart|` or `|-fieldend|` line names (`move: Trick Room` is `trickroom`), or `null` when the
+ * dex has no condition of that name, or it is a terrain the client has no name for.
+ */
+function fieldIdOf(effect: unknown): string | null {
+  if (typeof effect !== 'string') return null;
+  const id = idOf(effect.replace(/^[^:]*:\s*/, ''));
+  if (!Dex.conditions.get(id).exists) return null;
+  if (id.endsWith('terrain') && !TERRAIN_IDS.has(id)) return null;
+  return id;
+}
+
+/**
+ * Keeps the turn each side condition, the weather, the terrain and each field effect began, from the line
+ * that started it. The turn is the client's own when the line is fed. Called once the client has taken the line.
+ * What is present is the client's to say: whatever it no longer holds is dropped here, and the lines give only
+ * the turn.
+ */
+function noteField(state: TrackerState, args: readonly unknown[], kwArgs: Record<string, unknown>): void {
+  const { battle } = state;
+  const turn = battle.turn;
+  const type = args[0];
+  if (type === '-sidestart' || type === '-sideend') {
+    const began = state.conditionBegan.get(String(args[1]).slice(0, 2));
+    const id = idOf(String(args[2]).replace(/^[^:]*:\s*/, ''));
+    if (began && type === '-sidestart' && !began.has(id)) began.set(id, turn);
+    if (began && type === '-sideend') began.delete(id);
+  } else if (type === '-swapsideconditions') {
+    const one = state.conditionBegan.get('p1')!;
+    const two = state.conditionBegan.get('p2')!;
+    // The client swaps only the conditions on its list; the others stay where they are.
+    for (const id of SWAPPED_CONDITIONS) {
+      const a = one.get(id);
+      const b = two.get(id);
+      if (b === undefined) one.delete(id);
+      else one.set(id, b);
+      if (a === undefined) two.delete(id);
+      else two.set(id, a);
+    }
+  } else if (type === '-weather' && !kwArgs.upkeep) {
+    state.weatherBegan = args[1] === 'none' ? null : turn;
+  } else if (type === '-fieldstart') {
+    const id = fieldIdOf(args[1])!;
+    if (TERRAIN_IDS.has(id)) state.terrainBegan = { id, began: turn };
+    else if (!state.fieldBegan.has(id)) state.fieldBegan.set(id, turn);
+  } else if (type === '-fieldend') {
+    const id = fieldIdOf(args[1])!;
+    if (TERRAIN_IDS.has(id)) state.terrainBegan = null;
+    else state.fieldBegan.delete(id);
+  }
+  // The client's presence wins.
+  for (const [side, began] of state.conditionBegan) {
+    const held = side === 'p1' ? battle.p1.sideConditions : battle.p2.sideConditions;
+    for (const id of [...began.keys()]) if (!(id in held)) began.delete(id);
+  }
+  if (!battle.field.weather) state.weatherBegan = null;
+  if (state.terrainBegan !== null && terrainOf(battle) !== state.terrainBegan.id) state.terrainBegan = null;
+  for (const id of [...state.fieldBegan.keys()]) if (!(id in battle.field.pseudoWeather)) state.fieldBegan.delete(id);
+}
+
+// The conditions the client's `swapSideConditions` moves between the sides.
+const SWAPPED_CONDITIONS: readonly string[] = [
+  'mist', 'lightscreen', 'reflect', 'spikes', 'safeguard', 'tailwind', 'toxicspikes', 'stealthrock',
+  'waterpledge', 'firepledge', 'grasspledge', 'stickyweb', 'auroraveil', 'gmaxsteelsurge', 'gmaxcannonade',
+  'gmaxvinelash', 'gmaxwildfire',
+];
+
+/** The terrain the client holds, as the simulator's id. */
+function terrainOf(battle: Battle): string | null {
+  const name = battle.field.terrain;
+  return name ? `${name.toLowerCase()}terrain` : null;
 }
 
 // The client keeps a display name for the weather. This turns it back into the protocol id.
@@ -536,6 +628,9 @@ function sideOf(side: Side, id: SideId, state: TrackerState): TrackedSide {
     const effects = [...(held?.values() ?? [])].map((effect) => ({ ...effect })).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     team[index] = { ...team[index]!, effects };
   }
+  const conditions = Object.keys(side.sideConditions)
+    .filter((id) => !PENDING_MOVES.has(id))
+    .sort();
   return {
     active: index >= 0 ? team[index]! : null,
     activeIndex: index >= 0 ? index : null,
@@ -544,9 +639,12 @@ function sideOf(side: Side, id: SideId, state: TrackerState): TrackedSide {
     faintedCount: team.filter((member) => member.fainted).length,
     // The client deletes a condition when it ends, so every key is in effect. It also files a pending
     // Future Sight or Doom Desire under the user's side; that is no side condition, and is left out.
-    conditions: Object.keys(side.sideConditions)
-      .filter((id) => !PENDING_MOVES.has(id))
-      .sort(),
+    conditions,
+    conditionStates: conditions.map((condition): TrackedCondition => ({
+      id: condition,
+      layers: side.sideConditions[condition]?.level ?? 1,
+      began: state.conditionBegan.get(id)?.get(condition) ?? state.battle.turn,
+    })),
   };
 }
 
@@ -560,5 +658,17 @@ export function viewOf(tracker: Tracker): TrackedBattle {
     p1: sideOf(battle.p1, 'p1', state),
     p2: sideOf(battle.p2, 'p2', state),
   };
-  return { turn: battle.turn, weather: weatherOf(battle), sides };
+  const weather = weatherOf(battle);
+  const terrain = terrainOf(battle);
+  const fieldEffects: TrackedFieldEffect[] = Object.keys(battle.field.pseudoWeather)
+    .sort()
+    .map((id) => ({ id, began: state.fieldBegan.get(id) ?? battle.turn }));
+  return {
+    turn: battle.turn,
+    weather,
+    weatherBegan: weather === null ? null : (state.weatherBegan ?? battle.turn),
+    terrain: terrain === null ? null : { id: terrain, began: state.terrainBegan?.began ?? battle.turn },
+    fieldEffects,
+    sides,
+  };
 }
