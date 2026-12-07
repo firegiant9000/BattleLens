@@ -104,7 +104,7 @@ package is `pokemon-showdown/dist/sim/battle.js`, for the function that divides 
 Damage rolls from `@smogon/calc`, for a position described in plain data. It exports `damageRolls`,
 `calcSpeciesName`, `supportsSpecies`, `normaliseDamage`, `COSMETIC_FORME_BASE` and the types
 `DamageQuery`, `DamageRolls`, `CalcPokemon`, `CalcSide`, `CalcField`, `CalcStats`, `CalcBoosts`,
-`CalcBattleStats`, `CalcEffect`, `CalcEffects` and `CalcMode`. Decision 0032 added `moveCategory` (a
+`CalcBattleStats`, `CalcEffect`, `CalcEffects` and `CalcMode`. Decision 0032 added `moveCategory` and its type `MoveCategory` (a
 move's category in the calculator's data), `maxHpOf` (the maximum HP the calculator computes) and the
 `statsGiven` flag of `CalcPokemon` (a Pokémon described by its stats, which takes the path a transformed
 one takes). A species or value the calculator
@@ -272,6 +272,8 @@ files at the end of wave 3 (74 before), 92 at the end of wave 4, 95 at the end o
 the end of wave 6, 105 at the end of wave 7 and 108 at the end of wave 8 (the baseline suite and its
 test add three files). The suite's imports of `agents`, `arena` and `oracle-agents` are in `bench/`,
 which the table does not cover. A package's own tests may import any of them.
+The `player-view` row came in Stage 2 wave 3 (decision 0032), after which the check covered 116 files
+(`docs/REPRODUCING.md`).
 A package folder that has no row in the table is a finding (`UNKNOWN-PACKAGE`), so a new package
 needs a row in the same change. The table keeps ground truth out of `tracker` and keeps `testkit` out of everything else.
 

@@ -75,8 +75,10 @@ source of the additions. Decision 0031 is the record of wave 2; this one follows
       `baseAbility`. `teraType` and `terastallized` are required: `readRequest` reads generation 9 requests
       only, an earlier generation leaves them out and it throws. An `active` list that does not have exactly
       one entry throws (singles only).
-   3. *The opposing-information test has one named exception.* The test "every move, item, ability and Tera
-      type it holds for an opposing Pokémon is in a line of that side's stream" accepts an ability that no
+   3. *The opposing-information test has one named exception.* The specification's test 3 ("every move, item,
+      ability and Tera type it holds for an opposing Pokémon is in a line of that side's stream"), written as
+      the test "everything the view holds about an opposing Pokemon is in a line that side was handed",
+      accepts an ability that no
       handed line names only when it is the sole ability of a species or forme that a handed line shows for
       that Pokémon (a switch, drag, replace or detailschange line). The cause: on `|detailschange|` the
       protocol client sets the ability to the new forme's first ability (seen: Palafin to Palafin-Hero, which

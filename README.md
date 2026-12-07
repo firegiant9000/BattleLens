@@ -101,7 +101,7 @@ supported on Linux only.
 
 | Path | What it holds |
 | --- | --- |
-| `packages/` | `core`, `formats`, `sim-adapter`, `calc-adapter`, `tracker`, `testkit`; from Stage 1 `agents`, `arena`, `oracle-agents` |
+| `packages/` | `core`, `formats`, `sim-adapter`, `calc-adapter`, `tracker`, `testkit`; from Stage 1 `agents`, `arena`, `oracle-agents`; from Stage 2 `player-view` |
 | `fixtures/` | Fixture teams and golden files used by the tests |
 | `bench/` | The throughput benchmark, the baseline suite (`npm run bench:baseline`) and their tests |
 | `scripts/` | The reproduction runner, the preserved-file check, the boundary check, the historical re-run |

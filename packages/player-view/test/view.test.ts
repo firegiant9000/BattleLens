@@ -268,7 +268,7 @@ describe('S2-14: the player view', () => {
     const { side, steps } = games()[0]!;
     const view = createPlayerView({ format: FORMAT, side, seed: 1 });
     const other: SideId = side === 'p1' ? 'p2' : 'p1';
-    expect(() => view({ ...steps[0]!.observation, side: other })).toThrow(/side/);
-    expect(() => view({ ...steps[0]!.observation, format: toFormatId('gen9ou') })).toThrow(/format/);
+    expect(() => view({ ...steps[0]!.observation, side: other })).toThrow(/^the observation is for side /);
+    expect(() => view({ ...steps[0]!.observation, format: toFormatId('gen9ou') })).toThrow(/^the observation is for format /);
   });
 });
