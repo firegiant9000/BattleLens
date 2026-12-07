@@ -104,7 +104,10 @@ describe('readRequest', () => {
     expect(own.kind).toBe('move');
     expect(own.activeRequest?.moves.map((m) => m.id)).toEqual(['outrage']);
     expect(own.team[0]?.moves.map((m) => m.id)).toEqual(['outrage', 'roost', 'earthquake', 'dragondance']);
-    expect(own.team[0]?.moves[0]?.pp).toBe(own.activeRequest?.moves[0]?.pp ?? null);
+    // The simulator's request lists no pp or maxpp for a locked move, so the Pokémon's pp is null for all four.
+    expect(JSON.parse(request(battle, 'p2')).active[0].moves[0].pp).toBeUndefined();
+    expect(own.team[0]?.moves.map((m) => m.pp)).toEqual([null, null, null, null]);
+    expect(own.team[0]?.moves.map((m) => m.maxPp)).toEqual([null, null, null, null]);
   });
 
   it('reads trapped, maybeTrapped, maybeDisabled and canTerastallize', () => {
@@ -186,5 +189,37 @@ describe('readRequest', () => {
     const noItem = JSON.parse(request(randomBattle(), 'p1'));
     delete noItem.side.pokemon[0].item;
     expect(() => readRequest(JSON.stringify(noItem))).toThrow(/item/);
+  });
+
+  it('a non-fainted condition without a usable max throws and names the field', () => {
+    for (const bad of ['50', '50/x', '50/']) {
+      const parsed = JSON.parse(request(randomBattle(), 'p1'));
+      parsed.side.pokemon[0].condition = bad;
+      expect(() => readRequest(JSON.stringify(parsed))).toThrow(/side\.pokemon\[0\]\.condition/);
+    }
+    const missing = JSON.parse(request(randomBattle(), 'p1'));
+    delete missing.side.pokemon[0].condition;
+    expect(() => readRequest(JSON.stringify(missing))).toThrow(/condition/);
+  });
+
+  it('a missing teraType or terastallized throws and names the field', () => {
+    const noTera = JSON.parse(request(randomBattle(), 'p1'));
+    delete noTera.side.pokemon[0].teraType;
+    expect(() => readRequest(JSON.stringify(noTera))).toThrow(/teraType/);
+    const noTerastallized = JSON.parse(request(randomBattle(), 'p1'));
+    delete noTerastallized.side.pokemon[0].terastallized;
+    expect(() => readRequest(JSON.stringify(noTerastallized))).toThrow(/terastallized/);
+  });
+
+  it('a malformed active move throws and names the field', () => {
+    const parsed = JSON.parse(request(randomBattle(), 'p1'));
+    delete parsed.active[0].moves[0].id;
+    expect(() => readRequest(JSON.stringify(parsed))).toThrow(/active\[0\]\.moves\[0\]\.id/);
+  });
+
+  it('a request with more than one active Pokémon throws: only singles is read', () => {
+    const parsed = JSON.parse(request(randomBattle(), 'p1'));
+    parsed.active.push(parsed.active[0]);
+    expect(() => readRequest(JSON.stringify(parsed))).toThrow(/singles/);
   });
 });

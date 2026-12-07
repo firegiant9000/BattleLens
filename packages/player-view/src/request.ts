@@ -64,6 +64,7 @@ function condition(text: string, path: string): { hp: number; maxHp: number | nu
 
 function activeRequest(value: unknown): ActiveRequest {
   const active = array(value, 'active');
+  if (active.length !== 1) fail('active', `has ${active.length} entries; only singles (one active Pokémon) is read`);
   const first = object(active[0], 'active[0]');
   const moves = array(first.moves, 'active[0].moves').map((raw, i) => {
     const path = `active[0].moves[${i}]`;
@@ -91,8 +92,8 @@ export function readRequest(requestText: string): OwnRequest {
   let parsed: unknown;
   try {
     parsed = JSON.parse(requestText);
-  } catch {
-    throw new Error('readRequest: the text is not JSON');
+  } catch (e) {
+    throw new Error('readRequest: the text is not JSON', { cause: e });
   }
   const root = object(parsed, 'request');
   const side = object(root.side, 'side');
@@ -120,9 +121,9 @@ export function readRequest(requestText: string): OwnRequest {
       const listed = active ? own?.moves.find((m) => m.id === moveId) : undefined;
       return { id: moveId, pp: listed?.pp ?? null, maxPp: listed?.maxPp ?? null };
     });
-    // The simulator sends an empty string where nothing is Terastallized; a request with no teraType has none.
-    const teraType = p.teraType === undefined ? null : string(p.teraType, `${path}.teraType`);
-    const terastallized = p.terastallized === undefined ? null : string(p.terastallized, `${path}.terastallized`);
+    // The simulator always sends both, with an empty string where there is none; an absent one is a truncated request.
+    const teraType = string(p.teraType, `${path}.teraType`);
+    const terastallized = string(p.terastallized, `${path}.terastallized`);
     return {
       name: ident.slice(colon + 2),
       species: d.species,
