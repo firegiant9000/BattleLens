@@ -366,7 +366,7 @@ The types, in `packages/core/src/errors.ts`:
 | --- | --- |
 | `IllegalChoiceError` | The simulator refused a choice, or accepted it without the modifier it was given. Carries `side`, `choice` and `reason`. |
 | `SimulatorError` | The simulator failed, or was asked for something it cannot do (an unknown format id, a team that unpacks to nothing, a missing action in `step`). |
-| `AdapterError` | An adapter could not answer. Carries a `reason`: `unsupported-species`, `calculator-exception` or `protocol-exception`. |
+| `AdapterError` | An adapter could not answer. Carries a `reason`: `unsupported-species`, `calculator-exception`, `protocol-exception` or `unlisted-species` (the set table has no sets for a species the view shows). |
 
 A wrong argument type, such as a parsed object given to `restore`, is a plain `TypeError`.
 
