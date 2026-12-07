@@ -82,6 +82,52 @@ describe('the set table', () => {
     expect(() => parseSetTable(broken[name]!(table))).toThrow(TypeError);
   });
 
+  const refusedContent = (name: string, c: SetTableContent): void => {
+    it(`refuses a table that has ${name}`, () => {
+      expect(() => parseSetTable(JSON.parse(JSON.stringify(makeSetTable(c))))).toThrow(TypeError);
+    });
+  };
+  const base = content();
+  refusedContent('a set whose moves are not sorted', { ...base, species: { Pikachu: [tableSet(100, { moves: ['thunderbolt', 'surf'] })] } });
+  refusedContent('a move twice', { ...base, species: { Pikachu: [tableSet(100, { moves: ['surf', 'surf'] })] } });
+  refusedContent('sets with a smaller count first', { ...base, species: { Garchomp: [tableSet(40, { item: 'lifeorb' }), tableSet(60)] } });
+  refusedContent('equal counts out of setKey order', {
+    ...base,
+    species: { Garchomp: [tableSet(50, { item: 'lifeorb' }), tableSet(50, { item: 'leftovers' })].sort((a, b) => (setKey(a) < setKey(b) ? 1 : -1)) },
+  });
+  refusedContent('the same set twice', { ...base, species: { Garchomp: [tableSet(30), tableSet(30)] } });
+  refusedContent('no teams', { ...base, teams: 0 });
+  refusedContent('a negative first seed', { ...base, firstSeed: -1 });
+  refusedContent('more Pokémon than six per team', { ...base, teams: 10, species: { Pikachu: [tableSet(61)] } });
+  refusedContent('an empty ability', { ...base, species: { Pikachu: [tableSet(5, { ability: '' })] } });
+  refusedContent('an empty move id', { ...base, species: { Pikachu: [tableSet(5, { moves: ['', 'surf'] })] } });
+  refusedContent('an empty species name', { ...base, species: { '': [tableSet(5)] } });
+  refusedContent('an empty simulator', { ...base, simulator: '' });
+  refusedContent('a level of zero', { ...base, species: { Pikachu: [tableSet(5, { level: 0 })] } });
+  refusedContent('a negative stat', { ...base, species: { Pikachu: [tableSet(5, { evs: { ...spread(0), hp: -1 } })] } });
+
+  it('refuses unknown keys on the table and on a set', () => {
+    expect(() => parseSetTable({ ...table, extra: 1 })).toThrow(TypeError);
+    const s = table.species.Pikachu![0]!;
+    expect(() => parseSetTable({ ...table, species: { ...table.species, Pikachu: [{ ...s, extra: 1 }] } })).toThrow(TypeError);
+  });
+
+  it('refuses a tampered hash with the content unchanged, and a hash with its id kept', () => {
+    const hash = `${table.hash.slice(0, 63)}${table.hash.endsWith('0') ? '1' : '0'}`;
+    expect(() => parseSetTable({ ...table, hash })).toThrow(TypeError);
+    expect(() => parseSetTable({ ...table, hash, id: `sets-gen9randombattle-${hash.slice(0, 16)}` })).toThrow(TypeError);
+  });
+
+  it('keeps a species named __proto__ as an own key, so it is hashed and refused when it is bad', () => {
+    const c: SetTableContent = { ...content(), species: {} };
+    Object.defineProperty(c.species, '__proto__', { value: [tableSet(5)], enumerable: true, configurable: true, writable: true });
+    const t = makeSetTable(c);
+    expect(setTableHash(c)).not.toBe(setTableHash({ ...c, species: {} }));
+    const parsed = parseSetTable(JSON.parse(JSON.stringify(t)));
+    expect(Object.keys(parsed.species)).toEqual(['__proto__']);
+    expect(parsed.hash).toBe(t.hash);
+  });
+
   it('setKey does not depend on the order of the moves and tells two items apart', () => {
     expect(setKey(set({ moves: ['stealthrock', 'earthquake'] }))).toBe(setKey(set()));
     expect(setKey(set({ item: 'lifeorb' }))).not.toBe(setKey(set()));

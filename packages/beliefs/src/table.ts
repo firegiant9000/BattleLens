@@ -105,45 +105,62 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
+function onlyKeys(value: Record<string, unknown>, allowed: readonly string[], where: string): void {
+  for (const key of Object.keys(value)) {
+    if (!allowed.includes(key)) fail(where, `unexpected key ${JSON.stringify(key)}`);
+  }
+}
+
 function str(value: unknown, where: string): string {
   if (typeof value !== 'string') fail(where, 'not a string');
   return value;
 }
 
-function int(value: unknown, where: string): number {
+function nonEmpty(value: unknown, where: string): string {
+  const text = str(value, where);
+  if (text === '') fail(where, 'empty');
+  return text;
+}
+
+function int(value: unknown, where: string, min: number): number {
   if (typeof value !== 'number' || !Number.isInteger(value)) fail(where, 'not an integer');
+  if (value < min) fail(where, `below ${min}`);
   return value;
 }
 
 function parseSpread(value: unknown, where: string): Spread {
   if (!isRecord(value)) fail(where, 'not an object');
-  for (const key of Object.keys(value)) {
-    if (!(SPREAD_KEYS as readonly string[]).includes(key)) fail(where, `unexpected stat ${JSON.stringify(key)}`);
-  }
+  onlyKeys(value, SPREAD_KEYS, where);
   return {
-    hp: int(value.hp, `${where}.hp`),
-    atk: int(value.atk, `${where}.atk`),
-    def: int(value.def, `${where}.def`),
-    spa: int(value.spa, `${where}.spa`),
-    spd: int(value.spd, `${where}.spd`),
-    spe: int(value.spe, `${where}.spe`),
+    hp: int(value.hp, `${where}.hp`, 0),
+    atk: int(value.atk, `${where}.atk`, 0),
+    def: int(value.def, `${where}.def`, 0),
+    spa: int(value.spa, `${where}.spa`, 0),
+    spd: int(value.spd, `${where}.spd`, 0),
+    spe: int(value.spe, `${where}.spe`, 0),
   };
 }
 
+const SET_KEYS = ['moves', 'item', 'ability', 'teraType', 'level', 'evs', 'ivs', 'nature', 'count'] as const;
+
 function parseTableSet(value: unknown, where: string): TableSet {
   if (!isRecord(value)) fail(where, 'not an object');
+  onlyKeys(value, SET_KEYS, where);
   const { moves } = value;
   if (!Array.isArray(moves)) fail(`${where}.moves`, 'not an array');
-  const count = int(value.count, `${where}.count`);
-  if (count < 1) fail(`${where}.count`, 'not positive');
+  const count = int(value.count, `${where}.count`, 1);
   const teraType = value.teraType;
   if (teraType !== null && typeof teraType !== 'string') fail(`${where}.teraType`, 'neither a string nor null');
+  const parsedMoves = moves.map((move, i) => nonEmpty(move, `${where}.moves[${i}]`));
+  for (let i = 1; i < parsedMoves.length; i++) {
+    if (!(parsedMoves[i - 1]! < parsedMoves[i]!)) fail(`${where}.moves`, 'not sorted, or a move twice');
+  }
   return {
-    moves: moves.map((move, i) => str(move, `${where}.moves[${i}]`)),
+    moves: parsedMoves,
     item: str(value.item, `${where}.item`),
-    ability: str(value.ability, `${where}.ability`),
+    ability: nonEmpty(value.ability, `${where}.ability`),
     teraType,
-    level: int(value.level, `${where}.level`),
+    level: int(value.level, `${where}.level`, 1),
     evs: parseSpread(value.evs, `${where}.evs`),
     ivs: parseSpread(value.ivs, `${where}.ivs`),
     nature: str(value.nature, `${where}.nature`),
@@ -151,21 +168,40 @@ function parseTableSet(value: unknown, where: string): TableSet {
   };
 }
 
+const TABLE_KEYS = ['format', 'simulator', 'teams', 'firstSeed', 'species', 'id', 'hash'] as const;
+
 /** Checks a value read from JSON. A malformed table, a hash that is not its content's, or an id that is not its hash's is a TypeError. */
 export function parseSetTable(value: unknown): SetTable {
   if (!isRecord(value)) fail('table', 'not an object');
+  onlyKeys(value, TABLE_KEYS, 'table');
   const format = toFormatId(str(value.format, 'format'));
-  const simulator = str(value.simulator, 'simulator');
-  const teams = int(value.teams, 'teams');
-  const firstSeed = int(value.firstSeed, 'firstSeed');
+  const simulator = nonEmpty(value.simulator, 'simulator');
+  const teams = int(value.teams, 'teams', 1);
+  const firstSeed = int(value.firstSeed, 'firstSeed', 0);
   const rawSpecies = value.species;
   if (!isRecord(rawSpecies)) fail('species', 'not an object');
   const species: Record<string, readonly TableSet[]> = {};
+  let total = 0;
   for (const name of Object.keys(rawSpecies)) {
+    const where = `species[${JSON.stringify(name)}]`;
+    if (name === '') fail('species', 'empty species name');
     const sets = rawSpecies[name];
-    if (!Array.isArray(sets)) fail(`species[${JSON.stringify(name)}]`, 'not an array');
-    species[name] = sets.map((s, i) => parseTableSet(s, `species[${JSON.stringify(name)}][${i}]`));
+    if (!Array.isArray(sets)) fail(where, 'not an array');
+    const parsed = sets.map((s, i) => parseTableSet(s, `${where}[${i}]`));
+    const keys = parsed.map(setKey);
+    for (let i = 1; i < parsed.length; i++) {
+      const prev = parsed[i - 1]!;
+      const cur = parsed[i]!;
+      if (keys[i - 1] === keys[i]) fail(where, `the same set twice (at ${i})`);
+      if (prev.count < cur.count || (prev.count === cur.count && !(keys[i - 1]! < keys[i]!))) {
+        fail(where, `sets not sorted by count descending, then setKey (at ${i})`);
+      }
+    }
+    for (const s of parsed) total += s.count;
+    // defineProperty, so a key such as "__proto__" becomes an own key instead of being dropped.
+    Object.defineProperty(species, name, { value: parsed, enumerable: true, writable: true, configurable: true });
   }
+  if (total > 6 * teams) fail('species', `counts add up to ${total}, more than 6 * teams`);
   const hash = str(value.hash, 'hash');
   const id = str(value.id, 'id');
   const content: SetTableContent = { format, simulator, teams, firstSeed, species };
@@ -173,3 +209,4 @@ export function parseSetTable(value: unknown): SetTable {
   if (id !== idOf(format, hash)) fail('id', 'is not the id of the hash');
   return { ...content, id, hash };
 }
+
