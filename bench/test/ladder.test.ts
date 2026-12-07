@@ -231,6 +231,14 @@ describe('ladder suite', () => {
     expect(existsSync(join(root, 'player'))).toBe(false);
   });
 
+  it('refuses a pair count out of range before creating anything', () => {
+    for (const pairs of [600_000, 0]) {
+      const root = join(scratch, `range-${pairs}`);
+      expect(() => runLadder({ repoRoot, resultsRoot: root, at: AT, command: ['test'], seeds: 'tuning', pairs })).toThrow(RangeError);
+      expect(existsSync(root)).toBe(false);
+    }
+  });
+
   it('names the agents of the ladder by their ids', () => {
     const agents = ladderAgents();
     for (const match of LADDER) {
@@ -241,7 +249,7 @@ describe('ladder suite', () => {
   });
 
   it('run.ts exits 2 for a bad argument', { timeout: 120_000 }, () => {
-    for (const args of [['--pairs', 'x'], ['--pairs', '0'], ['--seeds', 'baseline'], ['--matches', 'nocolon'], ['--bogus'], ['--seeds']]) {
+    for (const args of [['--pairs', 'x'], ['--pairs', '0'], ['--seeds', 'baseline'], ['--matches', 'nocolon'], ['--matches', 'max-damage:nobody'], ['--salt', 'abc'], ['--salt'], ['--bogus'], ['--seeds']]) {
       const out = spawnSync(process.execPath, ['--import', 'tsx', runPath, ...args], {
         cwd: repoRoot,
         shell: false,

@@ -8,7 +8,7 @@ import { buildResultManifest, toFormatId } from '@battlelens/core';
 import type { FormatId, ResultManifest } from '@battlelens/core';
 import { oracleMaxDamage } from '@battlelens/oracle-agents';
 import { maxDamage } from '@battlelens/reasoning-agents';
-import { pairsFor } from '../shared/seeds.js';
+import { MAX_PAIRS, pairsFor } from '../shared/seeds.js';
 import { createResultFolder, resultFolderName, writeResultFile } from '../throughput/results.js';
 
 export const FORMAT: FormatId = toFormatId('gen9randombattle');
@@ -199,6 +199,17 @@ export function runLadder(options: RunLadderOptions): { folders: Partial<Record<
     return a.kind === 'oracle' || b.kind === 'oracle' ? 'oracle' : 'player';
   };
 
+  // Pair k of a range is the same for every count, so the longest set holds the others as prefixes.
+  // Generated first: a pair count out of range throws here, before any folder is created. Every count is
+  // checked, since the longest is only the largest of them.
+  const longest = chosen.reduce((n, m) => Math.max(n, m.pairs), 1);
+  for (const match of chosen) {
+    if (!Number.isInteger(match.pairs) || match.pairs < 1 || match.pairs > MAX_PAIRS) {
+      throw new RangeError(`runLadder: ${matchName(match)}: pairs must be an integer from 1 to ${MAX_PAIRS}, got ${match.pairs}`);
+    }
+  }
+  const all = pairsFor(FORMAT, seeds, longest);
+
   const wanted = LABELS.filter((label) => chosen.some((m) => labelOf(m) === label));
   for (const label of wanted) {
     const path = join(resultsRoot, label, folderName(at, seeds));
@@ -207,9 +218,6 @@ export function runLadder(options: RunLadderOptions): { folders: Partial<Record<
   // An impossible results root fails here, before anything is played.
   for (const label of wanted) mkdirSync(join(resultsRoot, label), { recursive: true });
 
-  // Pair k of a range is the same for every count, so the longest set holds the others as prefixes.
-  const longest = chosen.reduce((n, m) => Math.max(n, m.pairs), 1);
-  const all = pairsFor(FORMAT, seeds, longest);
   // Built before any folder exists, so git.dirty describes the measured tree and not this run's output.
   // The salt is recorded beside the seeds; --salt reproduces the run.
   const manifest = {

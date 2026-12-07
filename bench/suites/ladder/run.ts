@@ -1,7 +1,9 @@
 // Ladder suite, command-line entry.
 //
 // Usage: node --import tsx bench/suites/ladder/run.ts [--seeds tuning|reporting] [--pairs <n>] [--matches <a:b>[,<a:b>...]]
-//          [--results-dir <dir>] [--stamp <YYYYMMDDTHHMMSSZ>]
+//          [--results-dir <dir>] [--stamp <YYYYMMDDTHHMMSSZ>] [--salt <32 hex>]
+// --salt sets the 32 lowercase hex characters that key the agents' seeds; without it a random salt is drawn.
+// Either way it is written to manifest.json as "salt"; pass it again to repeat a run.
 //   (or: npm run bench:ladder -- [options])
 //
 // Plays the matches of the ladder in gen9randombattle over the pairs of one seed range (default tuning; the
@@ -18,12 +20,13 @@
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inspect } from 'node:util';
-import { runLadder } from './suite.js';
+import { isSalt } from '@battlelens/arena';
+import { LADDER, runLadder } from './suite.js';
 import type { LadderSeeds } from './suite.js';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const USAGE =
-  'usage: run.ts [--seeds tuning|reporting] [--pairs <n>] [--matches <a:b>[,<a:b>...]] [--results-dir <dir>] [--stamp <YYYYMMDDTHHMMSSZ>]';
+  'usage: run.ts [--seeds tuning|reporting] [--pairs <n>] [--matches <a:b>[,<a:b>...]] [--results-dir <dir>] [--stamp <YYYYMMDDTHHMMSSZ>] [--salt <32 hex>]';
 
 function usageError(text: string): never {
   process.stderr.write(`ladder: ${text}\n${USAGE}\n`);
@@ -57,8 +60,14 @@ function parseMatches(text: string): string[] {
   const names = text.split(',');
   for (const name of names) {
     if (!/^[^:,\s]+:[^:,\s]+$/.test(name)) usageError(`--matches takes agent:opponent names separated by commas, got '${name}'`);
+    if (!LADDER.some((m) => `${m.agent}:${m.opponent}` === name)) usageError(`--matches: unknown match '${name}'`);
   }
   return names;
+}
+
+function parseSalt(text: string): string {
+  if (!isSalt(text)) usageError(`--salt must be 32 lowercase hex characters, got '${text}'`);
+  return text;
 }
 
 const args = process.argv.slice(2);
@@ -67,9 +76,10 @@ let at = new Date();
 let pairs: number | undefined;
 let seeds: LadderSeeds = 'tuning';
 let matches: string[] | undefined;
+let salt: string | undefined;
 for (let i = 0; i < args.length; i++) {
   const arg = args[i] as string;
-  if (arg === '--results-dir' || arg === '--stamp' || arg === '--pairs' || arg === '--seeds' || arg === '--matches') {
+  if (arg === '--results-dir' || arg === '--stamp' || arg === '--pairs' || arg === '--seeds' || arg === '--matches' || arg === '--salt') {
     const value = args[i + 1];
     if (value === undefined) usageError(`${arg} needs a value`);
     i++;
@@ -77,6 +87,7 @@ for (let i = 0; i < args.length; i++) {
     else if (arg === '--stamp') at = parseStamp(value);
     else if (arg === '--seeds') seeds = parseSeeds(value);
     else if (arg === '--matches') matches = parseMatches(value);
+    else if (arg === '--salt') salt = parseSalt(value);
     else pairs = parsePairs(value);
   } else {
     usageError(`unknown option '${arg}'`);
@@ -91,6 +102,7 @@ try {
     seeds,
     ...(pairs === undefined ? {} : { pairs }),
     ...(matches === undefined ? {} : { matches }),
+    ...(salt === undefined ? {} : { salt }),
     command: ['node', '--import', 'tsx', 'bench/suites/ladder/run.ts', ...args],
   });
   for (const line of outcome.lines) process.stdout.write(`${line}\n`);
