@@ -69,6 +69,9 @@ describe('tracker', () => {
       ability: null,
       teraType: null,
       moveUses: {},
+      enteredTurn: 0,
+      statusBegan: null,
+      effects: [],
     });
     expect(p2(tracker).active).toEqual({
       name: 'Caterpie',
@@ -85,6 +88,9 @@ describe('tracker', () => {
       ability: null,
       teraType: null,
       moveUses: {},
+      enteredTurn: 0,
+      statusBegan: null,
+      effects: [],
     });
   });
 
@@ -307,6 +313,9 @@ describe('tracker', () => {
       ability: null,
       teraType: null,
       moveUses: {},
+      enteredTurn: 0,
+      statusBegan: null,
+      effects: [],
     });
   });
 
@@ -697,5 +706,96 @@ describe('tracker', () => {
       expect(before).toEqual(snapshot);
       expect(viewOf(tracker)).not.toEqual(snapshot);
     });
+  });
+});
+
+describe('tracker turns and effects', () => {
+  const P1_SECOND = '|switch|p1a: Chansey|Chansey, F|450/450';
+  const P2_SECOND = '|switch|p2a: Pidgey|Pidgey, L1, M|100/100';
+
+  it('a Pokémon that comes in on turn 4 has enteredTurn 4, and again the new turn when it returns', () => {
+    const tracker = started('|turn|1', '|turn|2', '|turn|3', '|turn|4', P1_SECOND);
+    expect(viewOf(tracker).sides.p1.team.map((p) => [p.name, p.enteredTurn])).toEqual([
+      ['Blissey', 0],
+      ['Chansey', 4],
+    ]);
+    feed(tracker, ['|turn|5', '|turn|6', '|switch|p1a: Blissey|Blissey, F|651/651']);
+    const { team } = viewOf(tracker).sides.p1;
+    expect(team.map((p) => p.enteredTurn)).toEqual([6, 4]);
+  });
+
+  it('sleep and bad poison carry the turn they began; other statuses and a cured status carry null', () => {
+    const tracker = started('|turn|1', '|turn|2', '|-status|p1a: Blissey|slp', '|-status|p2a: Caterpie|brn');
+    expect(p1(tracker).active?.statusBegan).toBe(2);
+    expect(p2(tracker).active?.statusBegan).toBeNull();
+    feed(tracker, ['|turn|3', '|-curestatus|p1a: Blissey|slp', '|turn|4', '|-status|p1a: Blissey|tox']);
+    expect(p1(tracker).active?.statusBegan).toBe(4);
+    feed(tracker, ['|turn|5', P1_SECOND]);
+    expect(p1(tracker).team[0]?.statusBegan).toBe(4);
+    feed(tracker, ['|-curestatus|p1a: Chansey|tox']);
+    expect(p1(tracker).team[0]?.statusBegan).toBe(4);
+    feed(tracker, ['|switch|p1a: Blissey|Blissey, F|651/651', '|-curestatus|p1a: Blissey|tox']);
+    expect(p1(tracker).active?.statusBegan).toBeNull();
+  });
+
+  it('an effect appears with its turn and its move, and goes with |-end|', () => {
+    const tracker = started(
+      '|turn|1',
+      '|turn|2',
+      '|turn|3',
+      '|move|p2a: Caterpie|Protect|p2a: Caterpie',
+      '|-start|p2a: Caterpie|Encore',
+      '|-start|p1a: Blissey|Disable|Seismic Toss',
+      '|-start|p1a: Blissey|move: Taunt',
+      '|-start|p1a: Blissey|confusion',
+      '|-start|p1a: Blissey|perish3',
+      '|-start|p1a: Blissey|Taunt',
+    );
+    expect(p2(tracker).active?.effects).toEqual([{ id: 'encore', began: 3, move: 'protect' }]);
+    expect(p1(tracker).active?.effects).toEqual([
+      { id: 'confusion', began: 3, move: null },
+      { id: 'disable', began: 3, move: 'seismictoss' },
+      { id: 'perishsong', began: 3, move: null },
+      { id: 'taunt', began: 3, move: null },
+    ]);
+    feed(tracker, ['|turn|4', '|-start|p1a: Blissey|Taunt', '|-end|p2a: Caterpie|Encore', '|-curestatus|p1a: Blissey|confusion|[msg]']);
+    expect(p2(tracker).active?.effects).toEqual([]);
+    expect(p1(tracker).active?.effects.map((e) => [e.id, e.began])).toEqual([
+      ['disable', 3],
+      ['perishsong', 3],
+      ['taunt', 3],
+    ]);
+  });
+
+  it('effects go when the Pokémon switches out, and a Substitute has no HP in the view', () => {
+    const tracker = started('|turn|1', '|-start|p1a: Blissey|Substitute', '|-damage|p1a: Blissey|500/651');
+    const [effect] = p1(tracker).active!.effects;
+    expect(effect).toEqual({ id: 'substitute', began: 1, move: null });
+    expect(Object.keys(effect!).sort()).toEqual(['began', 'id', 'move']);
+    feed(tracker, ['|turn|2', P1_SECOND]);
+    expect(p1(tracker).team[0]?.effects).toEqual([]);
+    expect(p1(tracker).active?.effects).toEqual([]);
+    feed(tracker, ['|switch|p1a: Blissey|Blissey, F|500/651']);
+    expect(p1(tracker).active?.effects).toEqual([]);
+  });
+
+  it('an effect that starts again after ending carries the later turn', () => {
+    const tracker = started('|turn|1', '|-start|p2a: Caterpie|move: Taunt', '|turn|2', '|-start|p2a: Caterpie|move: Taunt');
+    expect(p2(tracker).active?.effects).toEqual([{ id: 'taunt', began: 1, move: null }]);
+    feed(tracker, ['|turn|3', '|-end|p2a: Caterpie|move: Taunt', '|turn|4', '|-start|p2a: Caterpie|move: Taunt']);
+    expect(p2(tracker).active?.effects).toEqual([{ id: 'taunt', began: 4, move: null }]);
+  });
+
+  it('Shed Tail gives the incoming Pokémon a Substitute from the switch turn; a Baton Pass copy keeps its turn', () => {
+    const tracker = started('|turn|1', '|-start|p1a: Blissey|move: Taunt', '|-start|p1a: Blissey|confusion', '|turn|2');
+    feed(tracker, ['|switch|p1a: Chansey|Chansey, F|450/450|[from] Baton Pass']);
+    expect(p1(tracker).active?.effects).toEqual([
+      { id: 'confusion', began: 1, move: null },
+      { id: 'taunt', began: 1, move: null },
+    ]);
+    expect(p1(tracker).active?.enteredTurn).toBe(2);
+    feed(tracker, ['|turn|3', '|-start|p2a: Caterpie|Substitute', '|turn|4', P2_SECOND.replace('|100/100', '|100/100|[from] Shed Tail')]);
+    expect(p2(tracker).active?.effects).toEqual([{ id: 'substitute', began: 4, move: null }]);
+    expect(p2(tracker).team[0]?.effects).toEqual([]);
   });
 });

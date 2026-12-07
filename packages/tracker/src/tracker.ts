@@ -8,7 +8,14 @@ import { Protocol } from '@pkmn/protocol';
 import type { PokemonIdent } from '@pkmn/protocol';
 import { AdapterError } from '@battlelens/core';
 import type { SideId } from '@battlelens/core';
-import type { TrackedBattle, TrackedBoosts, TrackedItem, TrackedPokemon, TrackedSide } from './types.js';
+import type {
+  TrackedBattle,
+  TrackedBoosts,
+  TrackedEffect,
+  TrackedItem,
+  TrackedPokemon,
+  TrackedSide,
+} from './types.js';
 
 declare const trackerBrand: unique symbol;
 
@@ -31,6 +38,12 @@ interface TrackerState {
   readonly transformGuess: Set<string>;
   /** How often each move was shown used, keyed `p1|Name`, then by move id. */
   readonly uses: Map<string, Map<string, number>>;
+  /** The turn each Pokémon (keyed `p1|Name`) last came in. */
+  readonly entered: Map<string, number>;
+  /** The turn each Pokémon's `slp` or `tox` began. */
+  readonly statusBegan: Map<string, number>;
+  /** The effects on each active Pokémon, by effect id. */
+  readonly effects: Map<string, Map<string, TrackedEffect>>;
   /** Set once a line has failed; the client may be half-updated, so the tracker is not used again. */
   failure: string | null;
 }
@@ -131,6 +144,137 @@ function noteCarried(state: TrackerState, args: readonly unknown[], kwArgs: Reco
   }
 }
 
+// What the client does not hand to a Pokémon that takes over by Baton Pass (its own list, ids as the client keys them).
+const NOT_PASSED: ReadonlySet<string> = new Set([
+  'airballoon',
+  'attract',
+  'autotomize',
+  'disable',
+  'encore',
+  'foresight',
+  'imprison',
+  'laserfocus',
+  'mimic',
+  'miracleeye',
+  'nightmare',
+  'saltcure',
+  'smackdown',
+  'stockpile1',
+  'stockpile2',
+  'stockpile3',
+  'syrupbomb',
+  'torment',
+  'typeadd',
+  'typechange',
+  'yawn',
+  'transform',
+  'formechange',
+  'terastallize',
+]);
+
+/** What the client held before a line, which the line changes: who was active on the line's side, and the last move of its Pokémon. */
+interface Before {
+  readonly activeKey: string | null;
+  readonly lastMove: string | null;
+}
+
+function snapshot(state: TrackerState, args: readonly unknown[]): Before {
+  const ident = args[1];
+  const type = args[0];
+  const none: Before = { activeKey: null, lastMove: null };
+  if (typeof ident !== 'string' || !/^p[12][a-z]?: /.test(ident)) return none;
+  if (type !== 'switch' && type !== 'drag' && type !== 'replace' && type !== '-start') return none;
+  const side = ident.startsWith('p1') ? state.battle.p1 : state.battle.p2;
+  const active = side.active[0];
+  const last = type === '-start' ? state.battle.getPokemon(ident as PokemonIdent)?.lastMove : undefined;
+  return { activeKey: active ? `${ident.slice(0, 2)}|${active.name}` : null, lastMove: last ? idOf(last) : null };
+}
+
+function dropSide(map: Map<string, unknown>, side: string): void {
+  for (const key of [...map.keys()]) if (key.startsWith(`${side}|`)) map.delete(key);
+}
+
+/**
+ * Keeps what the client does not: the turn each Pokémon came in, the turn a sleep or bad poison began, and
+ * each effect on the active Pokémon with the turn it began and the move it is tied to. The turn is the
+ * client's own at the moment the line is fed. Called once the client has taken the line.
+ */
+function noteTurns(
+  state: TrackerState,
+  args: readonly unknown[],
+  kwArgs: Record<string, unknown>,
+  before: Before,
+): void {
+  const type = args[0];
+  const key = keyOf(args[1]);
+  if (key === null) return;
+  const turn = state.battle.turn;
+  const effects = state.effects;
+  if (type === 'switch' || type === 'drag') {
+    const out = before.activeKey !== null ? effects.get(before.activeKey) : undefined;
+    if (before.activeKey !== null) effects.delete(before.activeKey);
+    effects.delete(key);
+    state.entered.set(key, turn);
+    const from = effectId(kwArgs.from);
+    if (type === 'switch' && from === 'batonpass' && out) {
+      const kept = new Map([...out].filter(([id]) => !NOT_PASSED.has(id)));
+      if (kept.size > 0) effects.set(key, kept);
+    } else if (type === 'switch' && from === 'shedtail') {
+      effects.set(key, new Map([['substitute', { id: 'substitute', began: turn, move: null }]]));
+    }
+  } else if (type === 'replace') {
+    // The Illusion user is the Pokémon that was in, under another name: it takes over what the disguise had.
+    const old = before.activeKey;
+    if (old === null || old === key) return;
+    const entered = state.entered.get(old);
+    if (entered !== undefined) state.entered.set(key, entered);
+    const mine = effects.get(old);
+    effects.delete(old);
+    if (mine) effects.set(key, mine);
+    else effects.delete(key);
+  } else if (type === 'faint') {
+    effects.delete(key);
+    state.statusBegan.delete(key);
+  } else if (type === '-status') {
+    if (args[2] === 'slp' || args[2] === 'tox') state.statusBegan.set(key, turn);
+    else state.statusBegan.delete(key);
+  } else if (type === '-curestatus') {
+    const status = args[2];
+    state.statusBegan.delete(key);
+    if (!['brn', 'par', 'frz', 'tox', 'psn', 'slp'].includes(status as string)) effects.get(key)?.delete('confusion');
+  } else if (type === '-cureteam') {
+    dropSide(state.statusBegan, key.slice(0, 2));
+  } else if (type === '-start') {
+    const id = startedId(effectId(args[2]));
+    // The client files these elsewhere than among the volatiles.
+    if (id === 'futuresight' || id === 'doomdesire') return;
+    const mine = effects.get(key) ?? new Map<string, TrackedEffect>();
+    effects.set(key, mine);
+    if (id === 'typechange' && state.battle.getPokemon(args[1] as PokemonIdent)?.terastallized) return;
+    if (id === 'typechange') mine.delete('typeadd');
+    if (id === 'smackdown') {
+      mine.delete('magnetrise');
+      mine.delete('telekinesis');
+    }
+    if (mine.has(id)) return;
+    let move: string | null = null;
+    if (id === 'disable' && typeof args[3] === 'string') move = idOf(args[3]);
+    else if (id === 'encore') move = before.lastMove;
+    mine.set(id, { id, began: turn, move });
+  } else if (type === '-end') {
+    effects.get(key)?.delete(effectId(args[2]));
+  }
+}
+
+/** The id the client files a started effect under: numbered and stat-suffixed ids lose their suffix. */
+function startedId(id: string): string {
+  if (id.startsWith('stockpile')) return 'stockpile';
+  if (id.startsWith('protosynthesis')) return 'protosynthesis';
+  if (id.startsWith('quarkdrive')) return 'quarkdrive';
+  if (id.startsWith('perish')) return 'perishsong';
+  return id;
+}
+
 /** Records the forme a `|switch|`, `|drag|` or `|replace|` line shows, the first time it shows that name. */
 function noteFirstSpecies(state: TrackerState, args: readonly unknown[]): void {
   if (args[0] !== 'switch' && args[0] !== 'drag' && args[0] !== 'replace') return;
@@ -161,6 +305,9 @@ export function createTracker(): Tracker {
     abilityGuessed: new Map(),
     transformGuess: new Set(),
     uses: new Map(),
+    entered: new Map(),
+    statusBegan: new Map(),
+    effects: new Map(),
     failure: null,
   });
 }
@@ -196,7 +343,9 @@ export function feed(tracker: Tracker, lines: readonly string[]): void {
       if (args[0] === '-weather' && !WEATHER_LINE_IDS.has(idOf(args[1]))) {
         throw new Error('the weather is not one this tracker knows');
       }
+      const before = snapshot(state, args);
       state.battle.add(args, kwArgs);
+      noteTurns(state, args, kwArgs as Record<string, unknown>, before);
       noteFirstSpecies(state, args);
       noteCarried(state, args, kwArgs as Record<string, unknown>);
     } catch (error) {
@@ -284,6 +433,9 @@ function pokemonOf(pokemon: Pokemon, firstSpecies: string, key: string, state: T
     ability: abilityId ? { id: abilityId, original: !state.abilityTaken.has(key) } : null,
     teraType: pokemon.terastallized ?? null,
     moveUses: Object.fromEntries(moveIds.map((id) => [id, counts?.get(id) ?? 0])),
+    enteredTurn: state.entered.get(key) ?? null,
+    statusBegan: pokemon.status === 'slp' || pokemon.status === 'tox' ? (state.statusBegan.get(key) ?? null) : null,
+    effects: [], // sideOf fills in the active Pokémon's
   };
 }
 
@@ -344,6 +496,11 @@ function sideOf(side: Side, id: SideId, state: TrackerState): TrackedSide {
   const team = teamOf(side, id, state);
   const activePokemon = side.active[0];
   const index = activePokemon ? team.findIndex((member) => member.name === activePokemon.name) : -1;
+  if (index >= 0) {
+    const held = state.effects.get(`${id}|${team[index]!.name}`);
+    const effects = [...(held?.values() ?? [])].map((effect) => ({ ...effect })).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    team[index] = { ...team[index]!, effects };
+  }
   return {
     active: index >= 0 ? team[index]! : null,
     activeIndex: index >= 0 ? index : null,

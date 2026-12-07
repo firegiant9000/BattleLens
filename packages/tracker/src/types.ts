@@ -61,6 +61,25 @@ export interface TrackedPokemon {
    * (Sleep Talk, Metronome), a move continued by a lock (Outrage) and Struggle are not counted.
    */
   readonly moveUses: Readonly<Record<string, number>>;
+  /**
+   * The turn the stream was at when it showed the Pokémon come in (switch or drag), the last time it did;
+   * `null` for one the stream showed without a switch. A lead has turn 0. An Illusion reveal is not a
+   * new arrival, and neither is a Baton Pass or Shed Tail.
+   */
+  readonly enteredTurn: number | null;
+  /** For `slp` and `tox`, the turn of the line that gave the status; `null` for any other status or none. */
+  readonly statusBegan: number | null;
+  /** The effects on it the stream showed start and not end, sorted by id; empty unless it is the active Pokémon. */
+  readonly effects: readonly TrackedEffect[];
+}
+
+export interface TrackedEffect {
+  /** The protocol's id: `confusion`, `substitute`, `leechseed`, `taunt`, `encore`... */
+  readonly id: string;
+  /** The turn of the line that started it. */
+  readonly began: number;
+  /** The move it is tied to where the stream names one (Encore, Disable), as an id; `null` otherwise. */
+  readonly move: string | null;
 }
 
 export interface TrackedSide {

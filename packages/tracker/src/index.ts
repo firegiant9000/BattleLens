@@ -2,6 +2,7 @@ export type {
   TrackedAbility,
   TrackedBattle,
   TrackedBoosts,
+  TrackedEffect,
   TrackedItem,
   TrackedPokemon,
   TrackedSide,
