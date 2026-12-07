@@ -6,7 +6,7 @@ import type { Action, GameStart, PlayerObservation, SideId } from '@battlelens/c
 import { random } from '@battlelens/agents';
 import { playGame } from '@battlelens/arena';
 import type { OracleAgent, Provenance } from '@battlelens/arena';
-import { generateTeam } from '@battlelens/sim-adapter';
+import { generateTeam, speciesInfo } from '@battlelens/sim-adapter';
 import type { BattleTruth } from '@battlelens/sim-adapter';
 import { seed4, tierSize } from '@battlelens/testkit';
 import { createPlayerView } from '../src/index.js';
@@ -84,6 +84,36 @@ function games(): { side: SideId; steps: Step[] }[] {
 
 const letters = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 
+/**
+ * The species or forme names a side was handed for the Pokemon called `name` on `side`: the details field of
+ * every |switch|, |drag|, |replace| and |detailschange| line whose ident names it.
+ */
+function formesNamed(handed: readonly string[], side: SideId, name: string): string[] {
+  const formes: string[] = [];
+  for (const line of handed) {
+    const [, command, ident, details] = line.split('|');
+    if (command !== 'switch' && command !== 'drag' && command !== 'replace' && command !== 'detailschange') continue;
+    if (ident === undefined || details === undefined) continue;
+    const m = /^(p[1-4])[ab]?: (.*)$/.exec(ident);
+    if (m === null || m[1]!.slice(0, 2) !== side || letters(m[2]!) !== letters(name)) continue;
+    formes.push(details.split(',')[0]!);
+  }
+  return formes;
+}
+
+/**
+ * True when `ability` is the only ability the dex gives some forme named in a handed line for that Pokemon.
+ * Why this exists: @pkmn/client's |detailschange| handler sets `ability` and `baseAbility` to the new forme's
+ * first ability (node_modules/@pkmn/client/build/index.js:682), so Palafin-Hero holds Zero to Hero though no
+ * line names it; a player knows it from the forme shown. A forme with several abilities never qualifies.
+ */
+function soleAbilityOfShownForme(handed: readonly string[], side: SideId, name: string, ability: string): boolean {
+  return formesNamed(handed, side, name).some((forme) => {
+    const abilities = [...new Set(speciesInfo(FORMAT, forme).abilities.map(letters))];
+    return abilities.length === 1 && abilities[0] === letters(ability);
+  });
+}
+
 describe('S2-14: the player view', () => {
   it('every view equals its own JSON copy', { timeout: 120_000 }, () => {
     let views = 0;
@@ -144,6 +174,7 @@ describe('S2-14: the player view', () => {
 
   it('everything the view holds about an opposing Pokemon is in a line that side was handed', { timeout: 120_000 }, () => {
     let checked = 0;
+    let abilitiesFromSoleForme = 0;
     for (const { side, steps } of games()) {
       const opposing: SideId = side === 'p1' ? 'p2' : 'p1';
       for (const { view, handed } of steps) {
@@ -157,12 +188,35 @@ describe('S2-14: the player view', () => {
           inLines('name', p.name);
           for (const m of p.moves) inLines('move', m);
           if (p.item.state !== 'unseen' && p.item.id !== null) inLines('item', p.item.id);
-          if (p.ability !== null) inLines('ability', p.ability.id);
+          if (p.ability !== null) {
+            const needle = letters(p.ability.id);
+            if (lines.some((l) => l.includes(needle))) checked++;
+            else {
+              // The one exception: the client's detailschange rule (see soleAbilityOfShownForme).
+              expect(soleAbilityOfShownForme(handed, opposing, p.name, p.ability.id), `ability ${p.ability.id}`).toBe(true);
+              abilitiesFromSoleForme++;
+            }
+          }
           if (p.teraType !== null) inLines('tera type', p.teraType);
         }
       }
     }
+    console.log(`S2-14 opposing: facts checked ${checked}, abilities accepted from a sole-ability forme ${abilitiesFromSoleForme}`);
     expect(checked).toBeGreaterThan(0);
+  });
+
+  it('a sole-ability forme explains an ability no line names; a species with several abilities does not', () => {
+    const hero = ['|switch|p2a: Palafin|Palafin, L80, M|100/100', '|detailschange|p2a: Palafin|Palafin-Hero, L80, M'];
+    expect(soleAbilityOfShownForme(hero, 'p2', 'Palafin', 'zerotohero')).toBe(true);
+    // The forme is shown for p2 only, and a different ability is not explained by it.
+    expect(soleAbilityOfShownForme(hero, 'p1', 'Palafin', 'zerotohero')).toBe(false);
+    expect(soleAbilityOfShownForme(hero, 'p2', 'Palafin', 'intimidate')).toBe(false);
+    expect(soleAbilityOfShownForme(hero, 'p2', 'Other', 'zerotohero')).toBe(false);
+    // Charizard has Blaze and Solar Power: a guess of either is not accepted.
+    const zard = ['|switch|p2a: Charizard|Charizard, L80, M|100/100'];
+    expect(speciesInfo(FORMAT, 'Charizard').abilities.length).toBeGreaterThan(1);
+    expect(soleAbilityOfShownForme(zard, 'p2', 'Charizard', 'blaze')).toBe(false);
+    expect(soleAbilityOfShownForme(zard, 'p2', 'Charizard', 'solarpower')).toBe(false);
   });
 
   it('the builder takes a GameStart, and its function one observation', () => {
