@@ -51,6 +51,7 @@ const ALLOWED_PACKAGE_IMPORTS = {
   'calc-adapter': ['core'],
   tracker: ['core'],
   'player-view': ['core', 'tracker'],
+  beliefs: ['core', 'player-view'],
   agents: ['core'],
   arena: ['core', 'formats', 'sim-adapter'],
   'oracle-agents': ['core', 'sim-adapter', 'calc-adapter', 'arena'],

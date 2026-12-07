@@ -122,9 +122,19 @@ describe('PACKAGE-IMPORT', () => {
     expectFlag({ 'packages/core/src/x.ts': "import { f } from '@battlelens/formats';\n" }, 'PACKAGE-IMPORT', 'packages/core/src/x.ts:1');
   });
   it('flags any src importing testkit', () => {
-    for (const name of ['core', 'formats', 'sim-adapter', 'calc-adapter', 'tracker', 'agents', 'arena', 'oracle-agents', 'player-view', 'reasoning-agents']) {
+    for (const name of ['core', 'formats', 'sim-adapter', 'calc-adapter', 'tracker', 'agents', 'arena', 'oracle-agents', 'player-view', 'reasoning-agents', 'beliefs']) {
       expectFlag({ [`packages/${name}/src/x.ts`]: "import { t } from '@battlelens/testkit';\n" }, 'PACKAGE-IMPORT', `packages/${name}/src/x.ts:1`);
     }
+  });
+  it('flags beliefs src importing the simulator, the calculator, the tracker, the arena or testkit', () => {
+    for (const name of ['sim-adapter', 'calc-adapter', 'tracker', 'arena', 'testkit']) {
+      expectFlag({ 'packages/beliefs/src/x.ts': `import { a } from '@battlelens/${name}';\n` }, 'PACKAGE-IMPORT', 'packages/beliefs/src/x.ts:1');
+    }
+  });
+  it('allows beliefs src to import core and player-view', () => {
+    expectPass({
+      'packages/beliefs/src/x.ts': lines("import { e } from '@battlelens/core';", "import { v } from '@battlelens/player-view';"),
+    });
   });
   it('flags reasoning-agents src importing the simulator, the arena, testkit, the tracker or another agents package', () => {
     for (const name of ['sim-adapter', 'arena', 'testkit', 'tracker', 'formats', 'agents', 'oracle-agents']) {

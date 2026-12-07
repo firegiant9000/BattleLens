@@ -1,0 +1,175 @@
+import { createHash } from 'node:crypto';
+import { toFormatId } from '@battlelens/core';
+import type { FormatId } from '@battlelens/core';
+
+export interface Spread {
+  readonly hp: number;
+  readonly atk: number;
+  readonly def: number;
+  readonly spa: number;
+  readonly spd: number;
+  readonly spe: number;
+}
+
+/** What one Pokémon was built with. `moves` are ids, sorted. The same shape as sim-adapter's CreatedSet. */
+export interface PokemonSet {
+  readonly moves: readonly string[];
+  readonly item: string;
+  readonly ability: string;
+  readonly teraType: string | null;
+  readonly level: number;
+  readonly evs: Spread;
+  readonly ivs: Spread;
+  readonly nature: string;
+}
+
+export interface TableSet extends PokemonSet {
+  readonly count: number;
+}
+
+export interface SetTableContent {
+  readonly format: FormatId;
+  /** The pokemon-showdown version the sample was generated with. */
+  readonly simulator: string;
+  /** N. */
+  readonly teams: number;
+  /** Team i was generated from seed4(firstSeed + i). */
+  readonly firstSeed: number;
+  /** By the species name a Pokémon has when its battle starts. Sets sorted by count, largest first, then by setKey. */
+  readonly species: Readonly<Record<string, readonly TableSet[]>>;
+}
+
+export interface SetTable extends SetTableContent {
+  readonly id: string;
+  readonly hash: string;
+}
+
+const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/** JSON with the keys of every object sorted; arrays keep their order. */
+function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
+  if (value !== null && typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    const parts = Object.keys(record)
+      .sort(byCodeUnit)
+      .map((key) => `${JSON.stringify(key)}:${canonicalJson(record[key])}`);
+    return `{${parts.join(',')}}`;
+  }
+  return JSON.stringify(value);
+}
+
+const SPREAD_KEYS = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'] as const;
+
+const spreadOf = (s: Spread): Spread => ({ hp: s.hp, atk: s.atk, def: s.def, spa: s.spa, spd: s.spd, spe: s.spe });
+
+/** One text per distinct set: every field, with the moves sorted. */
+export function setKey(set: PokemonSet): string {
+  return canonicalJson({
+    moves: [...set.moves].sort(byCodeUnit),
+    item: set.item,
+    ability: set.ability,
+    teraType: set.teraType,
+    level: set.level,
+    evs: spreadOf(set.evs),
+    ivs: spreadOf(set.ivs),
+    nature: set.nature,
+  });
+}
+
+/** SHA-256, in hexadecimal, of the content written with sorted keys. */
+export function setTableHash(content: SetTableContent): string {
+  const text = canonicalJson({
+    format: content.format,
+    simulator: content.simulator,
+    teams: content.teams,
+    firstSeed: content.firstSeed,
+    species: content.species,
+  });
+  return createHash('sha256').update(text, 'utf8').digest('hex');
+}
+
+const idOf = (format: string, hash: string): string => `sets-${format}-${hash.slice(0, 16)}`;
+
+/** Adds `hash` and `id` (`sets-<format>-<first 16 characters of the hash>`). */
+export function makeSetTable(content: SetTableContent): SetTable {
+  const hash = setTableHash(content);
+  return { ...content, id: idOf(content.format, hash), hash };
+}
+
+function fail(where: string, what: string): never {
+  throw new TypeError(`set table: ${where}: ${what}`);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function str(value: unknown, where: string): string {
+  if (typeof value !== 'string') fail(where, 'not a string');
+  return value;
+}
+
+function int(value: unknown, where: string): number {
+  if (typeof value !== 'number' || !Number.isInteger(value)) fail(where, 'not an integer');
+  return value;
+}
+
+function parseSpread(value: unknown, where: string): Spread {
+  if (!isRecord(value)) fail(where, 'not an object');
+  for (const key of Object.keys(value)) {
+    if (!(SPREAD_KEYS as readonly string[]).includes(key)) fail(where, `unexpected stat ${JSON.stringify(key)}`);
+  }
+  return {
+    hp: int(value.hp, `${where}.hp`),
+    atk: int(value.atk, `${where}.atk`),
+    def: int(value.def, `${where}.def`),
+    spa: int(value.spa, `${where}.spa`),
+    spd: int(value.spd, `${where}.spd`),
+    spe: int(value.spe, `${where}.spe`),
+  };
+}
+
+function parseTableSet(value: unknown, where: string): TableSet {
+  if (!isRecord(value)) fail(where, 'not an object');
+  const { moves } = value;
+  if (!Array.isArray(moves)) fail(`${where}.moves`, 'not an array');
+  const count = int(value.count, `${where}.count`);
+  if (count < 1) fail(`${where}.count`, 'not positive');
+  const teraType = value.teraType;
+  if (teraType !== null && typeof teraType !== 'string') fail(`${where}.teraType`, 'neither a string nor null');
+  return {
+    moves: moves.map((move, i) => str(move, `${where}.moves[${i}]`)),
+    item: str(value.item, `${where}.item`),
+    ability: str(value.ability, `${where}.ability`),
+    teraType,
+    level: int(value.level, `${where}.level`),
+    evs: parseSpread(value.evs, `${where}.evs`),
+    ivs: parseSpread(value.ivs, `${where}.ivs`),
+    nature: str(value.nature, `${where}.nature`),
+    count,
+  };
+}
+
+/** Checks a value read from JSON. A malformed table, a hash that is not its content's, or an id that is not its hash's is a TypeError. */
+export function parseSetTable(value: unknown): SetTable {
+  if (!isRecord(value)) fail('table', 'not an object');
+  const format = toFormatId(str(value.format, 'format'));
+  const simulator = str(value.simulator, 'simulator');
+  const teams = int(value.teams, 'teams');
+  const firstSeed = int(value.firstSeed, 'firstSeed');
+  const rawSpecies = value.species;
+  if (!isRecord(rawSpecies)) fail('species', 'not an object');
+  const species: Record<string, readonly TableSet[]> = {};
+  for (const name of Object.keys(rawSpecies)) {
+    const sets = rawSpecies[name];
+    if (!Array.isArray(sets)) fail(`species[${JSON.stringify(name)}]`, 'not an array');
+    species[name] = sets.map((s, i) => parseTableSet(s, `species[${JSON.stringify(name)}][${i}]`));
+  }
+  const hash = str(value.hash, 'hash');
+  const id = str(value.id, 'id');
+  const content: SetTableContent = { format, simulator, teams, firstSeed, species };
+  if (hash !== setTableHash(content)) fail('hash', 'is not the hash of the content');
+  if (id !== idOf(format, hash)) fail('id', 'is not the id of the hash');
+  return { ...content, id, hash };
+}
