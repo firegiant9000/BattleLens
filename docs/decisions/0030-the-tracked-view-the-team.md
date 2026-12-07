@@ -39,8 +39,9 @@ decision of the wave that adds it. This is that list.
    | Terrain, field effects, weather | `field.terrain`, `field.pseudoWeather`, `field.weather` | Presence and id agree, once truth's format rules are left out of the field effects |
    | Turn a state began | Not held. Read from the lines, with the rule that lines after `\|upkeep\|` or before the first `\|turn\|` belong to the next turn | See the open question in point 10 |
 
-   The last four rows are not built in this wave: they are for the tasks that follow it. The first eleven
-   are what the tracker now shows.
+   The last five rows are not part of this wave's view (side conditions and weather are the earlier
+   checks of decision 0009); the rest come in the tasks that follow it. The first eleven are what the
+   tracker now shows.
 
 2. **The fields `truthOf` gained** (all in `packages/sim-adapter/src/truth.ts`; nothing was removed or
    renamed). `PokemonTruth.name` is the name the protocol lines use, a nickname or the species name,
@@ -103,10 +104,12 @@ decision of the wave that adds it. This is that list.
      fainted while its Pokémon is alive passes only if an Illusion user has fainted; a Tera type passes
      when an Illusion user has Terastallized to it, or a fainted one was created with it, and a Tera that
      was missed never passes. `movesSubset` keeps its rule of decision 0009: the whole opposing team.
-   - (d) *Transform and Mimic.* A transformed Pokémon is left out of `moveUses`. Mimic adds no
-     volatile; it overwrites the move slot. So a Pokémon whose set lists Mimic and whose slots differ from
-     the set, and for such a Pokémon a move in neither its slots nor its set, are left out of `moveUses`
-     and `movesSubset`. A Pokémon whose set lists no Mimic is held to every move.
+   - (d) *Transform and Mimic.* Mimic adds no volatile; it overwrites the move slot, and the simulator
+     restores the slot on switch-out. `movesSubset` is skipped when any holder is transformed or has a set
+     that lists Mimic, whatever its slots are now. `moveUses` skips a holder that is transformed or whose
+     set lists Mimic and whose slots now differ from its set's; and, for a holder whose set lists Mimic,
+     it skips a move in neither its slots nor its set. A Pokémon whose set lists no Mimic is held to every
+     move in `moveUses`.
    - (e) *As One.* The stream shows `asone`, `unnerve` and `chillingneigh` or `grimneigh` where truth has
      `asoneglastrier` or `asonespectrier`.
    - (f) *The forme of the first line.* The simulator's details hide Greninja-Bond and Rockruff-Dusk
@@ -198,7 +201,7 @@ decision of the wave that adds it. This is that list.
 - Counts. `npm run repro` at the last code commit of the wave (`4ab863a`), on the development machine
   (Windows): `repro: OK, 4 steps passed`, 52 test files and 1091 tests (51 and 998 at `f49a3e1`, the
   start of the wave), 88 preserved files matching, 109 files passing the boundary check (108 before).
-  The new test file is `packages/sim-adapter/test/truth.test.ts` (8 tests); the other new tests are in
+  The new test file is `packages/sim-adapter/test/truth.test.ts` (7 tests); the other new tests are in
   `packages/testkit/test/tracker-check.test.ts` and `packages/tracker/test/tracker.test.ts`. No CI or
   Nightly run is named here, since a document cannot name a run of its own commit; the pull request
   names them.
