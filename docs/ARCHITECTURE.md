@@ -24,7 +24,7 @@ Stage 1. This document notes those changes where they apply.
 
 | Folder | What it holds |
 | --- | --- |
-| `packages/` | The nine workspace packages: six from Stage 0, `agents`, `arena` and `oracle-agents` from Stage 1 (npm workspaces, source only; decision 0003). |
+| `packages/` | The ten workspace packages: six from Stage 0, `agents`, `arena` and `oracle-agents` from Stage 1, `player-view` from Stage 2 (npm workspaces, source only; decision 0003). |
 | `fixtures/` | `teams/` (four handwritten fixture teams) and `golden/` (recorded expected values). |
 | `bench/` | The throughput benchmark (`bench/suites/throughput/`), the baseline suite (`bench/suites/baseline/`) and their tests (`bench/test/`). Each run writes new dated folders, under `bench/results/` unless another results folder is named on the command line. |
 | `scripts/` | Node programs: `repro.mjs`, `repro-historical.mjs` with `historical-normalize.mjs`, `check-boundaries.mjs`, `verify-preserved.mjs`, `write-format-support.mjs`. Tests of the first four are in `scripts/test/`. |
@@ -104,7 +104,10 @@ package is `pokemon-showdown/dist/sim/battle.js`, for the function that divides 
 Damage rolls from `@smogon/calc`, for a position described in plain data. It exports `damageRolls`,
 `calcSpeciesName`, `supportsSpecies`, `normaliseDamage`, `COSMETIC_FORME_BASE` and the types
 `DamageQuery`, `DamageRolls`, `CalcPokemon`, `CalcSide`, `CalcField`, `CalcStats`, `CalcBoosts`,
-`CalcBattleStats`, `CalcEffect`, `CalcEffects` and `CalcMode`. A species or value the calculator
+`CalcBattleStats`, `CalcEffect`, `CalcEffects` and `CalcMode`. Decision 0032 added `moveCategory` (a
+move's category in the calculator's data), `maxHpOf` (the maximum HP the calculator computes) and the
+`statsGiven` flag of `CalcPokemon` (a Pokémon described by its stats, which takes the path a transformed
+one takes). A species or value the calculator
 cannot handle makes `damageRolls` throw an `AdapterError`; a failure is never turned into zero
 (section 3). Where the calculator itself answers 0 (Super Fang and Ruination, on the known-mismatch
 list), that 0 is passed on. Decision 0008 has the corrections the adapter applies to the calculator's
@@ -132,6 +135,23 @@ cannot read changes nothing (`packages/tracker/src/tracker.ts`, decision 0009).
 
 Third-party imports: `@pkmn/*` (`@pkmn/client`, `@pkmn/data`, `@pkmn/dex`, `@pkmn/protocol`), and only
 here. It does not import `sim-adapter` (section 2 and `docs/INFORMATION_BOUNDARIES.md`).
+
+### `packages/player-view`
+
+What one player knows after each observation (decision 0032). `createPlayerView(start)` takes a
+`GameStart` and returns a function that takes one `PlayerObservation` and returns a `PlayerView`: the
+format, side and tracked turn, the request kind, the player's own team and active request, the legal
+actions as the observation lists them, and the `TrackedBattle` of the opposing side. The own team and the
+active request are read from the request text by `readRequest`; the opposing side comes from a `tracker`
+fed the observation's new lines. It exports `createPlayerView`, `readRequest` and the types `PlayerView`,
+`OwnPokemon`, `OwnMove`, `OwnRequest`, `ActiveRequest` and `RequestKind`. The request does not give a
+benched Pokémon's PP, a locked move's PP, the stats in effect of a transformed Pokémon or a fainted
+Pokémon's maximum HP. The view holds `null` for the PP and the maximum HP, and for a transformed Pokémon
+the stats the request shows, which are its own. Generation 9 singles only: a request of an earlier generation or with other than one active
+Pokémon throws. An observation for another format or side throws a plain `Error`, and a line the tracker
+cannot read throws its `AdapterError` unchanged; no error reason was added (section 3).
+
+Third-party imports: none. It imports `core` and `tracker` (section 2).
 
 ### `packages/testkit`
 
@@ -241,6 +261,7 @@ packages it may import are:
 | `sim-adapter` | `core` |
 | `calc-adapter` | `core` |
 | `tracker` | `core` |
+| `player-view` | `core`, `tracker` |
 | `testkit` | `core`, `sim-adapter`, `calc-adapter`, `tracker` |
 | `agents` | `core` |
 | `arena` | `core`, `formats`, `sim-adapter` |

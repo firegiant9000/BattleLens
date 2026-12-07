@@ -64,8 +64,10 @@ in `bench/`, so ground truth is allowed there (above). Its oracle rows are not a
 
 This is why `packages/tracker` is isolated. It receives a player-view stream and nothing else, and
 in `packages/*/src` only `testkit`, `arena` and `oracle-agents` import `sim-adapter`, and only
-`testkit` and `oracle-agents` import `calc-adapter`. A package's own tests may import any package
-(section 6).
+`testkit` and `oracle-agents` import `calc-adapter`. `packages/player-view` (decision 0032) holds what
+a player knows and imports `core` and `tracker` only: it reads the player's own request and feeds the
+tracker the lines handed to that side, so it holds no ground truth. A package's own tests may import any
+package (section 6).
 
 ## 3. What the tracker receives
 
@@ -220,6 +222,7 @@ exists only to test that a wrong feed is caught.
 | `pokemon-showdown` only in `sim-adapter`, `@smogon/calc` only in `calc-adapter`, `@pkmn/*` only in `tracker` | the boundary check | `scripts/check-boundaries.mjs`, rule `THIRD-PARTY` |
 | `tracker` does not import `sim-adapter`; `testkit` and `oracle-agents` import the adapters, and `arena` imports `sim-adapter` | the boundary check | table of allowed `@battlelens/*` imports, rule `PACKAGE-IMPORT`; its `src/` only. Tests may import any package |
 | `agents` imports `core` only; `arena` imports `core`, `formats` and `sim-adapter` | the boundary check | the same table, rows added in wave 3 (decision 0020); `src/` only |
+| `player-view` imports `core` and `tracker` | the boundary check | the same table, row added in Stage 2 wave 3 (decision 0032); `src/` only: its `src/` may not import `sim-adapter`, `calc-adapter` or `testkit`. Its tests may import any package |
 | A new package cannot skip the table | the boundary check | rule `UNKNOWN-PACKAGE` |
 | `packages/` opens no network connection | the boundary check, partly | rule `NETWORK`: network modules, `fetch`, `WebSocket`, `XMLHttpRequest`, `EventSource`. Not through a dependency or an alias |
 | Nothing under `packages/`, `bench/` or `scripts/` has a relative import into `research/` or `experiments/` | the boundary check | rule `PRESERVED`. `research/` itself is not scanned, and a read by path is not an import (review) |
