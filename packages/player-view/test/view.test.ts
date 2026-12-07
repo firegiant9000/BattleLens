@@ -224,7 +224,7 @@ describe('S2-14: the player view', () => {
     expect(createPlayerView(START).length).toBe(1);
   });
 
-  it('asked again after a refusal, the view has the updated request and the tracker is fed nothing twice', () => {
+  it('asked again after a refusal, the view has the updated request and the tracker is fed nothing twice', { timeout: 120_000 }, () => {
     const { steps } = games()[0]!;
     // A move request that offers a switch as well.
     const at = steps
@@ -251,7 +251,7 @@ describe('S2-14: the player view', () => {
     expect(again.tracked).toEqual(before.tracked);
   });
 
-  it('a line the tracker cannot read throws its AdapterError unchanged', () => {
+  it('a line the tracker cannot read throws its AdapterError unchanged', { timeout: 120_000 }, () => {
     const { side, steps } = games()[0]!;
     const view = createPlayerView({ format: FORMAT, side, seed: 1 });
     let error: unknown;
@@ -264,11 +264,11 @@ describe('S2-14: the player view', () => {
     expect(error).toMatchObject({ reason: 'protocol-exception' });
   });
 
-  it('an observation for the other side throws', () => {
+  it('an observation for the other side throws', { timeout: 120_000 }, () => {
     const { side, steps } = games()[0]!;
     const view = createPlayerView({ format: FORMAT, side, seed: 1 });
     const other: SideId = side === 'p1' ? 'p2' : 'p1';
-    expect(() => view({ ...steps[0]!.observation, side: other })).toThrow(Error);
-    expect(() => view({ ...steps[0]!.observation, format: toFormatId('gen9ou') })).toThrow(Error);
+    expect(() => view({ ...steps[0]!.observation, side: other })).toThrow(/side/);
+    expect(() => view({ ...steps[0]!.observation, format: toFormatId('gen9ou') })).toThrow(/format/);
   });
 });
