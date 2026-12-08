@@ -489,8 +489,14 @@ function setPokemon(battle: Battle, p: Pokemon, d: Described, teraUsed: boolean,
     p.hp = numerator;
   } else {
     // The shown percent is ceil(100 * hp / maxhp) (99 at most while hp < maxhp), so a shown p/D means hp lies in
-    // ((p-1)*M/D, p*M/D]. Take the middle of the integers in that range.
-    const hi = Math.min(p.maxhp, Math.floor((p.maxhp * numerator) / denominator));
+    // ((p-1)*M/D, p*M/D]. The top shown value below full (99 of 100) also covers everything up to M-1, because the
+    // display caps it there (299 of 300 would round up to 100 and is shown as 99). Take the middle of the integers in
+    // that range.
+    const hi = numerator === denominator
+      ? p.maxhp
+      : numerator === denominator - 1
+        ? p.maxhp - 1
+        : Math.min(p.maxhp - 1, Math.floor((p.maxhp * numerator) / denominator));
     // A full display (100/100) is only shown at full HP, so that range is just the maximum.
     const lo = numerator === denominator ? hi : Math.max(1, Math.floor((p.maxhp * (numerator - 1)) / denominator) + 1);
     p.hp = Math.max(1, lo > hi ? hi : Math.floor((lo + hi) / 2));
