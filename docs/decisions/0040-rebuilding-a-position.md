@@ -149,7 +149,8 @@ what is left as a gap, and which tests changed.
      above six less those listed fainted, or other than the unfainted count when six are listed; spike layers
      outside 1 to 3, Toxic Spikes outside 1 to 2, any other layered condition above 1; an effect listed twice; an
      effect on a Pokémon that is not active; a sleeper that would already have woken (point 7); a Transform target that is not on the other side, or a transformed
-     Pokémon that is not active; and a move-tied effect without its move (choice lock, locked move, two-turn move,
+     Pokémon that is not active or has no `baseSpecies`; a disguise (`illusion`) that names its own Pokémon or one
+     not on its side; and a move-tied effect without its move (choice lock, locked move, two-turn move,
      Encore, Disable, a delayed move, partial trapping).
    - *A Pokémon the stat search cannot fit* (point 8).
    - *A fixed-length effect that would already be over* at the described turn (point 10).
@@ -197,8 +198,12 @@ what is left as a gap, and which tests changed.
      (the `cant|slp` line, a Sleep Talk turn included) takes 1 off `time`, or 2 for a holder of Early Bird, and the
      sleeper wakes when `time` is 0 or less, so a sleeper at a request has `time` of at least 1. Rest sets `time` and
      `startTime` to 3. Let `k` be the tries made: `statusAttempts` where the description has it, otherwise the turns
-     since `statusBegan`, at most 3 (2 for Rest), taken as 0 when `statusBegan` is null; the drop is `k`, or `2k` with
-     Early Bird. A sleep whose `statusSource` is `rest` has `startTime` 3. Any other sleep draws
+     since `statusBegan`, at most 3 (2 for Rest), taken as 0 when `statusBegan` is null. A Rest user spent the
+     turn it rested on Rest, so it has made no attempt by the next request: for Rest the turns are
+     `max(0, turn - statusBegan - 1)`. Whether any other sleeper had already moved that turn is not in a description,
+     so it keeps `turn - statusBegan`; a description built from a view should give `statusAttempts`. The drop is
+     `step * k`, with step 2 for Early Bird and 1 otherwise; the cap of 3 (2 for Rest) applies to the turns of the
+     fallback, so the drop there is `min(cap, step * turns)`, and a given `statusAttempts` is not capped. A sleep whose `statusSource` is `rest` has `startTime` 3. Any other sleep draws
      `startTime = random(max(2, drop + 1), 5)` (4 when the drop is already 4 or more), and `time = startTime - drop`.
      A description whose `time` would be below 1 (for example `statusAttempts` of 3 on a Rest) throws: that sleeper
      would have woken. A length of 1 would wake every sleeper at the next turn. describeTruth cannot fill
@@ -321,8 +326,10 @@ what is left as a gap, and which tests changed.
     the new battle, so it reaches a move request. When the last listed opposing Pokémon faints while the side has
     more left, the battle does not end and nothing asks for a switch: the battle goes on with a fainted active
     Pokémon and a move request for both sides, the fainted one's side included. That position is not playable, and
-    a look-ahead must treat it as a leaf. `hasFaintedActive(battle)` (exported from the package index) names it: it is
-    true when the battle has not ended and either side's active Pokémon has fainted. The simulator ends a battle on `pokemonLeft`, and offers a switch only to
+    a look-ahead must treat it as a leaf. `isDeadEnd(battle)` (exported from the package index) names it: it is
+    true when the battle has not ended and some side's active Pokémon has fainted while that side's request is not a
+    forced switch. An ordinary forced switch (a fainted active with a bench, which the simulator asks to replace) is
+    not a dead end: a look-ahead plays it. The simulator ends a battle on `pokemonLeft`, and offers a switch only to
     Pokémon in `side.pokemon`, which holds only those listed.
 
 13. **Tests that changed, and why.**

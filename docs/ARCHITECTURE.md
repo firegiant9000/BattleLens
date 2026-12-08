@@ -89,9 +89,10 @@ and exposes plain functions. It exports (from `packages/sim-adapter/src/index.ts
   `PositionDescription` (type, also exported). It reads only its argument, takes no snapshot or other battle,
   handles singles only, and throws a `SimulatorError` for every failure (a malformed description, a position
   that is not an ordinary move request, a state it has no rule for); it never returns a battle with part of the
-  description left out. `REBUILD_EFFECTS` lists every effect id it can set. `hasFaintedActive(battle)` is true on
-  the position `rebuild` can leave after the last listed opposing Pokémon faints (a fainted active Pokémon, the
-  battle not ended), which a look-ahead must treat as a leaf. Decision 0040 gives what it sets and its gaps; decision 0041 how faithfully it plays the next turn.
+  description left out. `REBUILD_EFFECTS` lists every effect id it can set. `isDeadEnd(battle)` is true on
+  the position `rebuild` can leave after the last listed opposing Pokémon faints (the battle not ended, a side's
+  active Pokémon fainted, and that side's request not a forced switch), which a look-ahead must treat as a leaf;
+  an ordinary forced switch is not one. Decision 0040 gives what it sets and its gaps; decision 0041 how faithfully it plays the next turn.
 - Actions: `legalActions(battle, side, view)`, type `LegalAction` (defined in `core`,
   re-exported). Each move is listed plain and then with the `mega`, `ultra` and `terastallize` variants
   the request offers, then Z-Moves, then switches. Dynamax and the X and Y Mega choices still throw

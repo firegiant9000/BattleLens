@@ -3,8 +3,8 @@ import { SimulatorError, toFormatId, toSeed } from '@battlelens/core';
 import type { Seed, SideId } from '@battlelens/core';
 import {
   create,
-  hasFaintedActive,
   importTeam,
+  isDeadEnd,
   legalActions,
   logOf,
   REBUILD_EFFECTS,
@@ -16,7 +16,7 @@ import {
   step,
   truthOf,
 } from '@battlelens/sim-adapter';
-import type { EffectTruth, PokemonTruth, PositionDescription, PositionEffect, PositionPokemon, SimBattle, StepActions } from '@battlelens/sim-adapter';
+import type { EffectTruth, LookingPokemon, PokemonTruth, PositionDescription, PositionEffect, PositionPokemon, SimBattle, StepActions } from '@battlelens/sim-adapter';
 import { currentTier, describeTruth, mulberry32, randomActions, randomTeam, seed4, tierSize } from '@battlelens/testkit';
 import { unwrap } from '../src/handle.js';
 import { findSpread } from '../src/rebuild.js';
@@ -380,8 +380,55 @@ describe('rebuild', () => {
     expect(statusOf(rebuilt).ended).toBe(false);
     expect(truthOf(rebuilt).sides[opposing].pokemonLeft).toBe(3);
     // The leaf: the last listed Pokémon has fainted with others left, so the position holds a fainted active.
-    expect(hasFaintedActive(rebuilt)).toBe(true);
-    expect(hasFaintedActive(rebuild(description))).toBe(false);
+    expect(isDeadEnd(rebuilt)).toBe(true);
+    expect(isDeadEnd(rebuild(description))).toBe(false);
+  });
+
+  it('an ordinary forced switch after a faint is not a dead end, nor is an ordinary position', () => {
+    const minnow = lines('Magikarp', ['Ability: Swift Swim', 'Level: 1'], ['Splash']);
+    const blissey = lines('Blissey @ Leftovers', ['Ability: Natural Cure'], ['Soft-Boiled']);
+    const garchomp = lines('Garchomp @ Choice Band', ['Ability: Rough Skin'], ['Earthquake']);
+    const real = scripted(`${minnow}\n\n${blissey}`, garchomp);
+    expect(isDeadEnd(real)).toBe(false);
+    step(real, { p1: { kind: 'move', slot: 1 }, p2: { kind: 'move', slot: 1 } });
+    expect(team(real, 'p1')[0]?.fainted).toBe(true);
+    expect(statusOf(real).ended).toBe(false);
+    expect(isDeadEnd(real)).toBe(false);
+  });
+
+  it('a Zoroark rebuilt without exact numbers keeps its disguise; a disguise naming itself or a missing Pokémon is refused', () => {
+    const blissey = lines('Blissey @ Leftovers', ['Ability: Natural Cure'], ['Soft-Boiled']);
+    const zoroark = lines('Zoroark @ Leftovers', ['Ability: Illusion'], ['Night Daze']);
+    const real = scripted(`${blissey}\n\n${zoroark}`, blissey);
+    step(real, { p1: { kind: 'switch', slot: 2 }, p2: { kind: 'move', slot: 1 } });
+    const truth = describeTruth(real, 'p1', prngSeedOf(real));
+    const bare = (p: LookingPokemon): LookingPokemon => {
+      const { exactState: _exactState, ...rest } = p;
+      return rest as LookingPokemon;
+    };
+    const description = { ...truth, looking: { ...truth.looking, team: truth.looking.team.map(bare) } };
+    const disguised = (description.looking.team as LookingPokemon[]).find((p) => p.active) as LookingPokemon;
+    expect(disguised.illusion).toBe('Blissey');
+    const rebuilt = rebuild(description);
+    expect(team(rebuilt, 'p1').find((p) => p.name === 'Zoroark')?.illusion).toBe(team(real, 'p1').find((p) => p.name === 'Zoroark')?.illusion);
+    expect(pokemonOf(moveRequestOf(rebuilt, 'p1'))).toEqual(pokemonOf(moveRequestOf(real, 'p1')));
+    const edited = (illusion: string) => ({
+      ...description,
+      looking: { ...description.looking, team: description.looking.team.map((p) => (p.active ? { ...p, illusion } : p)) },
+    });
+    expect(() => rebuild(edited('Zoroark'))).toThrow(SimulatorError);
+    expect(() => rebuild(edited('Missingno'))).toThrow(/not on its side/);
+  });
+
+  it('a transformed Pokémon without a base species is refused', () => {
+    const ditto = lines('Ditto @ Leftovers', ['Ability: Imposter'], ['Transform']);
+    const blissey = lines('Blissey @ Leftovers', ['Ability: Natural Cure'], ['Soft-Boiled']);
+    const real = scripted(ditto, blissey);
+    const truth = describeTruth(real, 'p1', prngSeedOf(real));
+    const { baseSpecies: _baseSpecies, ...own } = truth.looking.team[0] as LookingPokemon;
+    expect(own.transformedInto).toBe('Blissey');
+    const description = { ...truth, looking: { ...truth.looking, team: [own as LookingPokemon, ...truth.looking.team.slice(1)] } };
+    expect(() => rebuild(description)).toThrow(/no base species/);
   });
 
   it('the same description gives the same next turn, and a JSON copy of it does too', { timeout: 60_000 }, () => {
@@ -659,6 +706,28 @@ describe('rebuild', () => {
         const rebuilt = rebuild(description);
         expect(team(rebuilt, 'p1')[0]?.statusState).toMatchObject({ time: 3, startTime: 3 });
         expect(nextTurnDifference(real, description, 'p1', 2)?.line).toBeUndefined();
+        // With the tries given (none yet) and with them left out, the next request shows 3 turns.
+        const given = asleep(real, { statusSource: 'rest', statusBegan: statusOf(real).turn - 1, statusAttempts: 0 });
+        expect(team(rebuild(given), 'p1')[0]?.statusState).toMatchObject({ time: 3, startTime: 3 });
+        const { statusAttempts: _statusAttempts, ...rest } = given.looking.team[0] as LookingPokemon;
+        const left = { ...given, looking: { ...given.looking, team: [rest as LookingPokemon, ...given.looking.team.slice(1)] } };
+        expect(team(rebuild(left), 'p1')[0]?.statusState).toMatchObject({ time: 3, startTime: 3 });
+      });
+
+      it('an Early Bird sleeper that has tried once has the time the simulator has, and describeTruth counts the tries, not the drop', () => {
+        const dodrio = lines('Dodrio @ Leftovers', ['Ability: Early Bird'], ['Tri Attack', 'Protect']);
+        const breloom = lines('Breloom @ Leftovers', ['Ability: Technician'], ['Spore', 'Seed Bomb']);
+        const real = scripted(dodrio, breloom);
+        step(real, { p1: { kind: 'move', slot: 1 }, p2: { kind: 'move', slot: 1 } });
+        expect(team(real, 'p1')[0]?.status).toBe('slp');
+        step(real, { p1: { kind: 'move', slot: 1 }, p2: { kind: 'move', slot: 2 } });
+        const state = team(real, 'p1')[0]?.statusState;
+        expect(team(real, 'p1')[0]?.status).toBe('slp');
+        const description = asleep(real, {});
+        expect((description.looking.team[0] as PositionPokemon).statusAttempts).toBe(1);
+        expect((state?.startTime ?? 0) - (state?.time ?? 0)).toBe(2);
+        const rebuilt = rebuild(description);
+        expect(team(rebuilt, 'p1')[0]?.statusState?.time).toBe(state?.time);
       });
 
       it('a Rest that has been tried once has 2 turns left; more tries than it can have are refused', () => {
