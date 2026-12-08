@@ -432,6 +432,9 @@ describe('rebuild', () => {
     expect(own.transformedInto).toBe('Blissey');
     const description = { ...truth, looking: { ...truth.looking, team: [own as LookingPokemon, ...truth.looking.team.slice(1)] } };
     expect(() => rebuild(description)).toThrow(/no base species/);
+    // Untyped input may carry null.
+    const nulled = { ...own, baseSpecies: null } as unknown as LookingPokemon;
+    expect(() => rebuild({ ...truth, looking: { ...truth.looking, team: [nulled, ...truth.looking.team.slice(1)] } })).toThrow(/no base species/);
   });
 
   it('the same description gives the same next turn, and a JSON copy of it does too', { timeout: SLOW }, () => {
@@ -730,7 +733,23 @@ describe('rebuild', () => {
         expect((description.looking.team[0] as PositionPokemon).statusAttempts).toBe(1);
         expect((state?.startTime ?? 0) - (state?.time ?? 0)).toBe(2);
         const rebuilt = rebuild(description);
-        expect(team(rebuilt, 'p1')[0]?.statusState?.time).toBe(state?.time);
+        // After one try an Early Bird holder has lost 2 of a length of 3 or 4 (2 is drawn from 2..4 and 2 less than 2 would have woken it).
+        expect([1, 2]).toContain(state?.time);
+        expect([3, 4]).toContain(state?.startTime);
+        const time = team(rebuilt, 'p1')[0]?.statusState;
+        expect([1, 2]).toContain(time?.time);
+        expect((time?.startTime ?? 0) - (time?.time ?? 0)).toBe(2);
+      });
+
+      it('a Rest sleeper far enough past its Rest with no tries given would have woken, so it is refused', () => {
+        const real = scripted(sleeper, blissey);
+        step(real, { p1: { kind: 'move', slot: 2 }, p2: { kind: 'move', slot: 2 } });
+        step(real, { p1: { kind: 'move', slot: 1 }, p2: { kind: 'move', slot: 2 } });
+        const d = asleep(real, { statusSource: 'rest', statusBegan: 0 });
+        const { statusAttempts: _statusAttempts, ...rest } = d.looking.team[0] as LookingPokemon;
+        const description = { ...d, turn: 5, looking: { ...d.looking, team: [rest as LookingPokemon, ...d.looking.team.slice(1)] } };
+        expect(() => rebuild(description)).toThrow(SimulatorError);
+        expect(() => rebuild(description)).toThrow(/woken/);
       });
 
       it('a Rest that has been tried once has 2 turns left; more tries than it can have are refused', () => {

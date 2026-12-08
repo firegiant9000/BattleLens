@@ -247,7 +247,7 @@ function validatePokemon(dex: Dex, side: SideId, pokemon: Described, turn: numbe
   if (pokemon.lastItem !== '' && !dex.items.get(pokemon.lastItem).exists) {
     throw new SimulatorError(`the format has no item ${JSON.stringify(pokemon.lastItem)} (the last item of ${who})`);
   }
-  if (pokemon.transformedInto !== null && pokemon.baseSpecies === undefined) throw new SimulatorError(`${who} has transformed into ${pokemon.transformedInto} but has no base species`);
+  if (pokemon.transformedInto !== null && pokemon.baseSpecies == null) throw new SimulatorError(`${who} has transformed into ${pokemon.transformedInto} but has no base species`);
   if (pokemon.illusion != null && pokemon.illusion === pokemon.name) throw new SimulatorError(`${who} shows as itself`);
   if (!pokemon.active && pokemon.transformedInto !== null) throw new SimulatorError(`${who} is not active but has transformed into ${pokemon.transformedInto}`);
   if (!pokemon.active && pokemon.effects.length > 0) throw new SimulatorError(`${who} is not active but has the effect ${pokemon.effects[0]?.id}`);
@@ -650,7 +650,7 @@ function setStatus(battle: Battle, p: Pokemon, d: Described, turn: number, stand
     // A Rest user used its turn on Rest, so it has made no attempt by the request after that turn: one fewer than the turns since.
     const rested = d.statusSource === 'rest';
     const turnsAsleep = d.statusBegan === null ? 0 : Math.max(0, turn - d.statusBegan - (rested ? 1 : 0));
-    const lost = d.statusAttempts !== undefined ? step * d.statusAttempts : Math.min(rested ? 2 : 3, step * turnsAsleep);
+    const lost = d.statusAttempts !== undefined ? step * d.statusAttempts : rested ? step * turnsAsleep : Math.min(3, step * turnsAsleep);
     // Rest sets the length to exactly 3 (moves.js, rest `onHit`); any other sleep draws `random(2, 5)`.
     const startTime = d.statusSource === 'rest' ? 3 : lost >= 4 ? 4 : stand.random(Math.max(2, lost + 1), 5);
     const time = startTime - lost;
