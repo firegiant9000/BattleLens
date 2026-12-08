@@ -169,10 +169,10 @@ describe('rebuild fidelity from a tracked view', () => {
 
   it('is reproducible: game 0 gives these numbers', () => {
     // The numbers change with any stand-in group fixed: update them in the same commit.
-    expect(result.game0).toEqual({ compared: 73, identical: 56 });
+    expect(result.game0).toEqual({ compared: 73, identical: 64 });
     if (currentTier() === 'smoke') {
       expect([result.positions, result.compared, result.identical, result.leftOut, result.errors.length, result.requestDifferences]).toEqual([
-        367, 339, 283, 28, 0, 94,
+        367, 339, 298, 28, 0, 90,
       ]);
     }
   });
