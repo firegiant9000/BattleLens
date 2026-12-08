@@ -58,8 +58,8 @@ show. Decision 0034 is the record of the previous measurement, whose form this f
    - `illusion`: 124 cases. The species with the most such cases are Tinkaton, Kricketune, Klefki,
      Ogerpon-Hearthflame, Swalot, Glimmora, Pachirisu, Flapple and Snorlax: the Pokémon an Illusion user
      imitates, whose belief takes in what the disguise showed and then does not fit (decision 0036, point 5).
-     Nothing throws. Review Focus 2 of the wave (a Zoroark under an Illusion) is therefore seen, and handled
-     as designed.
+     Nothing throws. The case of a Zoroark under an Illusion that was not exposed is therefore seen, and handled
+     as decision 0036 designed it.
    - `other`: 0. No case was left without a cause, so there was no defect to fix.
 
 4. **Rulings.**

@@ -149,7 +149,7 @@ benched Pokémon's PP, a locked move's PP, the stats in effect of a transformed 
 Pokémon's maximum HP. The view holds `null` for the PP and the maximum HP, and for a transformed Pokémon
 the stats the request shows, which are its own. Generation 9 singles only: a request of an earlier generation or with other than one active
 Pokémon throws. An observation for another format or side throws a plain `Error`, and a line the tracker
-cannot read throws its `AdapterError` unchanged; no error reason was added (section 3).
+cannot read throws its `AdapterError` unchanged; no error reason was added in wave 4 (section 3).
 
 Third-party imports: none. It imports `core` and `tracker` (section 2).
 
@@ -331,15 +331,16 @@ packages it may import are:
 | `beliefs` | `core`, `player-view` |
 | `reasoning-agents` | `core`, `calc-adapter`, `player-view`, `beliefs`, `payoff` |
 
-The last three rows were added in Stage 1 (decisions 0020 and 0023); the boundary check covered 88
-files at the end of wave 3 (74 before), 92 at the end of wave 4, 95 at the end of wave 5 and 101 at
-the end of wave 6, 105 at the end of wave 7 and 108 at the end of wave 8 (the baseline suite and its
-test add three files). The suite's imports of `agents`, `arena` and `oracle-agents` are in `bench/`,
-which the table does not cover. A package's own tests may import any of them.
+The `player-view`, `beliefs` and `reasoning-agents` rows came in Stage 2 (see below); the other rows
+came in Stage 1 (decisions 0020 and 0023). The boundary check covered 88 files at the end of wave 3
+(74 before), 92 at the end of wave 4, 95 at the end of wave 5 and 101 at the end of wave 6, 105 at the
+end of wave 7 and 108 at the end of wave 8 (the baseline suite and its test add three files). The
+suite's imports of `agents`, `arena` and `oracle-agents` are in `bench/`, which the table does not
+cover. A package's own tests may import any of them.
 The `player-view` row came in Stage 2 wave 3 (decision 0032), after which the check covered 116 files
 (`docs/REPRODUCING.md`).
 The `reasoning-agents` row came in Stage 2 wave 4 (decision 0034), after which the check covered 128
-files. The `beliefs` row came in wave 5 (decisions 0035 to 0037), after which the check covered
+files. The `beliefs` row came in Stage 2's wave 5 (decisions 0035 to 0037), after which the check covered
 140 files. `payoff` does not exist yet; a row may name a package that is not there.
 A package folder that has no row in the table is a finding (`UNKNOWN-PACKAGE`), so a new package
 needs a row in the same change. The table keeps ground truth out of `tracker` and keeps `testkit` out of everything else.
