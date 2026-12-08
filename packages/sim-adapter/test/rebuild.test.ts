@@ -654,7 +654,10 @@ describe('rebuild', () => {
       const d = startOf(3).description;
       const rebuilt = rebuild({ ...d, turn: 5, looking: { ...d.looking, conditions: [{ id: 'reflect', began: 3 }] } });
       expect(truthOf(rebuilt).sides.p1.conditions['reflect']?.duration).toBe(3);
-      expect(() => rebuild({ ...d, turn: 9, looking: { ...d.looking, conditions: [{ id: 'reflect', began: 3 }] } })).toThrow(/reflect/);
+      // Past 5 turns it can only be a screen a Light Clay holder set (8 turns); past 8 it is a description error.
+      const at = (turn: number) => rebuild({ ...d, turn, looking: { ...d.looking, conditions: [{ id: 'reflect', began: 3 }] } });
+      expect(truthOf(at(9)).sides.p1.conditions['reflect']?.duration).toBe(2);
+      expect(() => at(12)).toThrow(/reflect/);
     });
 
     it('weather, terrain and Trick Room carry their durations', () => {
@@ -724,7 +727,7 @@ describe('rebuild', () => {
         slot: ['futuremove', 'healingwish', 'lunardance', 'revivalblessing', 'wish'],
       };
       for (const id of REBUILD_EFFECTS) {
-        const placed = effect(id, id === 'partiallytrapped' ? { source: 'wrap' } : {}, { move: id === 'futuremove' ? 'futuresight' : move });
+        const placed = effect(id, id === 'partiallytrapped' ? { source: 'wrap' } : id === 'futuremove' ? { endingTurn: d.turn } : {}, { move: id === 'futuremove' ? 'futuresight' : move });
         let description: PositionDescription;
         let truth: (b: SimBattle) => Record<string, unknown>;
         if (sets.weather.includes(id)) [description, truth] = [{ ...d, weather: placed }, (b) => ({ [id]: truthOf(b).weather?.id === id ? 1 : undefined })];
@@ -778,6 +781,145 @@ describe('rebuild', () => {
       });
       console.log(`carried effects: ${count} positions, volatiles ${JSON.stringify(seen)}`);
       expect(Object.keys(seen).length).toBeGreaterThan(5);
+    });
+
+    // ---- Effects as a player's view gives them: `began` known, no `exact` (fix round 1) ----
+    const bare = (id: string, began: number | null, extra: Partial<PositionEffect> = {}): PositionEffect => ({ id, began, ...extra });
+    const at6 = (d: PositionDescription): PositionDescription => ({ ...d, turn: 6 });
+
+    it('a wish whose wisher is benched heals the active Pokémon of the side', () => {
+      const wisher = lines('Blissey @ Leftovers', ['Ability: Natural Cure'], ['Wish']);
+      const snorlax = lines('Snorlax @ Choice Band', ['Ability: Immunity'], ['Splash']);
+      const real = scripted(`${wisher}\n\n${snorlax}`, blissey);
+      step(real, { p1: { kind: 'move', slot: 1 }, p2: { kind: 'move', slot: 1 } });
+      const d = describeTruth(real, 'p1', prngSeedOf(real));
+      expect(d.looking.slotConditions[0]?.id).toBe('wish');
+      const team = d.looking.team.map((p) => {
+        if (p.name === 'Snorlax') return { ...p, active: true, enteredTurn: d.turn, hp: { numerator: 100, denominator: p.maxHp } };
+        return { ...p, active: false };
+      });
+      const rebuilt = rebuild({ ...d, looking: { ...d.looking, team } });
+      expect(truthOf(rebuilt).sides.p1.active?.name).toBe('Snorlax');
+      step(rebuilt, { p1: { kind: 'move', slot: 1 }, p2: { kind: 'move', slot: 1 } });
+      expect(logOf(rebuilt).some((line) => line.startsWith('|-heal|p1a: Snorlax|') && line.includes('Wish'))).toBe(true);
+    });
+
+    it('Outrage and Protect at a request: the simulator holds duration 1, and a rebuild without exact numbers holds the same', () => {
+      const snorlax = lines('Snorlax @ Leftovers', ['Ability: Immunity'], ['Splash']);
+      const dragonite = lines('Dragonite @ Leftovers', ['Ability: Inner Focus'], ['Outrage']);
+      const protector = lines('Blissey @ Leftovers', ['Ability: Natural Cure'], ['Protect']);
+      const bareOf = (d: PositionDescription, side: 'looking' | 'opposing'): PositionDescription => ({
+        ...d,
+        [side]: {
+          ...d[side],
+          team: d[side].team.map((p) => ({ ...p, effects: p.effects.map((e) => ({ id: e.id, began: d.turn - 1, ...(e.exact?.move !== undefined ? { move: e.exact.move } : {}) })) })),
+        },
+      });
+      const rampage = scripted(dragonite, snorlax);
+      step(rampage, { p1: { kind: 'move', slot: 1 }, p2: { kind: 'move', slot: 1 } });
+      expect(truthOf(rampage).sides.p1.active?.volatiles['lockedmove']?.duration).toBe(1);
+      const locked = truthOf(rebuild(bareOf(describeTruth(rampage, 'p1', prngSeedOf(rampage)), 'looking'))).sides.p1.active?.volatiles['lockedmove'];
+      expect(locked?.duration).toBe(1);
+      expect(locked?.trueDuration).toBeGreaterThanOrEqual(1);
+      const protecting = scripted(snorlax, protector);
+      step(protecting, { p1: { kind: 'move', slot: 1 }, p2: { kind: 'move', slot: 1 } });
+      expect(truthOf(protecting).sides.p2.active?.volatiles['stall']?.duration).toBe(1);
+      const stall = truthOf(rebuild(bareOf(describeTruth(protecting, 'p1', prngSeedOf(protecting)), 'opposing'))).sides.p2.active?.volatiles['stall'];
+      expect(stall?.duration).toBe(1);
+    });
+
+    it('a rampage seen k turns after it began rebuilds without exact numbers, for k of 1, 2 and 3', () => {
+      const d = at6(startOf(3).description);
+      const move = activeMoves(d)[1]?.id as string;
+      for (const k of [1, 2, 3]) {
+        const rebuilt = rebuild(withEffects(d, [bare('lockedmove', 6 - k, { move })]));
+        expect(volatiles(rebuilt, 'p1')['lockedmove'], `k=${k}`).toMatchObject({ duration: 1, move });
+        expect(() => playOn(rebuilt, 3), `k=${k}`).not.toThrow();
+      }
+    });
+
+    it('a pending Future Sight on a Dark type shows the immunity in the real and in the rebuilt next turn, from exact and from the turn it began', () => {
+      const user = lines('Blissey @ Leftovers', ['Ability: Natural Cure'], ['Future Sight']);
+      const dark = lines('Umbreon @ Leftovers', ['Ability: Synchronize'], ['Moonlight']);
+      const real = scripted(user, dark);
+      // Used on turn 1, it is due at the end of turn 3 (the simulator's endingTurn is 2, and it hits when the turn before has reached it).
+      for (let turn = 1; turn <= 2; turn++) step(real, { p1: { kind: 'move', slot: 1 }, p2: { kind: 'move', slot: 1 } });
+      const d = describeTruth(real, 'p1', prngSeedOf(real));
+      expect(d.turn).toBe(3);
+      expect(nextTurnDifference(real, d, 'p1', 3)?.line).toBeUndefined();
+      const stripped: PositionDescription = {
+        ...d,
+        opposing: { ...d.opposing, slotConditions: d.opposing.slotConditions.map((e) => ({ id: e.id, began: d.turn - 2, ...(e.exact?.move !== undefined ? { move: e.exact.move } : {}) })) },
+      };
+      expect(stripped.opposing.slotConditions[0]?.id).toBe('futuremove');
+      expect(nextTurnDifference(real, stripped, 'p1', 3)?.line).toBeUndefined();
+      const rebuilt = rebuild(stripped);
+      expect(truthOf(rebuilt).sides.p2.slotConditions['futuremove']).toMatchObject({ endingTurn: 2, move: 'futuresight' });
+      expect(truthOf(rebuilt).sides.p2.slotConditions['futuremove']?.duration).toBeUndefined();
+      step(rebuilt, { p1: { kind: 'move', slot: 1 }, p2: { kind: 'move', slot: 1 } });
+      expect(logOf(rebuilt).some((line) => line.startsWith('|-immune|p2a: Umbreon'))).toBe(true);
+      expect(() => rebuild({ ...stripped, opposing: { ...d.opposing, slotConditions: [{ id: 'futuremove', began: null, move: 'futuresight' }] } })).toThrow(/Future Sight/);
+    });
+
+    it('weather, terrain and side conditions are assigned: Eiscue-Noice keeps its forme in snow, and a Wind Power Pokémon has no charge under Tailwind', () => {
+      const eiscue = lines('Eiscue-Noice @ Leftovers', ['Ability: Ice Face'], ['Liquidation']);
+      const real = scripted(eiscue, blissey);
+      const d = describeTruth(real, 'p1', prngSeedOf(real));
+      const snowy = rebuild({ ...d, weather: { id: 'snowscape', began: null, exact: { duration: 3 } } });
+      expect(truthOf(snowy).sides.p1.active?.species).toBe('Eiscue-Noice');
+      const wind = lines('Kilowattrel @ Leftovers', ['Ability: Wind Power'], ['Hurricane']);
+      const w = describeTruth(scripted(wind, blissey), 'p1', seed4(8));
+      const tailwind = rebuild({ ...w, looking: { ...w.looking, conditions: [{ id: 'tailwind', began: null, exact: { duration: 3 } }] } });
+      expect(truthOf(tailwind).sides.p1.conditions['tailwind']?.duration).toBe(3);
+      expect(volatiles(tailwind, 'p1')['charge']).toBeUndefined();
+    });
+
+    it('turns left without exact numbers are the full length less the turns since the effect began', () => {
+      const d = at6(startOf(3).description);
+      const side = (conditions: PositionEffect[]) => ({ ...d, looking: { ...d.looking, conditions } });
+      const left = (b: SimBattle, id: string) => truthOf(b).sides.p1.conditions[id]?.duration;
+      // Tailwind lasts 4 turns and has no extending item: began 3 turns ago leaves 1, 4 turns ago is a description error.
+      expect(left(rebuild(side([bare('tailwind', 3)])), 'tailwind')).toBe(1);
+      expect(() => rebuild(side([bare('tailwind', 2)]))).toThrow(/tailwind/);
+      expect(left(rebuild(side([bare('safeguard', 5), bare('mist', 3)])), 'safeguard')).toBe(4);
+      // Trick Room: 5 turns.
+      expect(truthOf(rebuild({ ...d, field: [bare('trickroom', 3)] })).field['trickroom']?.duration).toBe(2);
+      expect(() => rebuild({ ...d, field: [bare('trickroom', 1)] })).toThrow(/trickroom/);
+      // Weather and terrain past 5 turns can only be an extended one: 8 turns.
+      expect(truthOf(rebuild({ ...d, weather: bare('raindance', 1) })).weather?.duration).toBe(3);
+      expect(truthOf(rebuild({ ...d, terrain: bare('grassyterrain', 4) })).terrain?.duration).toBe(3);
+      expect(() => rebuild({ ...d, weather: bare('raindance', -3) })).toThrow(/raindance/);
+      // Taunt, Encore and Disable depend on move order: at least one turn is left.
+      const move = activeMoves(d)[1]?.id as string;
+      const v = (b: SimBattle, id: string) => volatiles(b, 'p1')[id]?.duration;
+      expect(v(rebuild(withEffects(d, [bare('taunt', 3), bare('encore', 5, { move }), bare('yawn', 5)])), 'taunt')).toBe(1);
+      expect(v(rebuild(withEffects(d, [bare('encore', 4, { move })])), 'encore')).toBe(1);
+      expect(v(rebuild(withEffects(d, [bare('disable', 3, { move })])), 'disable')).toBe(2);
+      expect(v(rebuild(withEffects(d, [bare('healblock', 5)])), 'healblock')).toBe(1);
+      // Yawn lasts 2 turns, so a Yawn that began 2 turns ago is over.
+      expect(() => rebuild(withEffects(d, [bare('yawn', 4)]))).toThrow(/yawn/);
+    });
+
+    it('partial trapping by a Grip Claw holder lasts 8 turns', () => {
+      const d = at6(startOf(3).description);
+      const claw = { ...d, opposing: { ...d.opposing, team: d.opposing.team.map((p) => (p.active ? { ...p, item: 'gripclaw' } : p)) } };
+      const rebuilt = rebuild(withEffects(claw, [bare('partiallytrapped', 5, { move: 'wrap' })]));
+      expect(volatiles(rebuilt, 'p1')['partiallytrapped']?.duration).toBe(7);
+    });
+
+    it('effects tied to a move need it, an effect is listed once, a charging move holds its own volatile, and only the active Pokémon has transformed', () => {
+      const d = at6(startOf(3).description);
+      for (const id of ['twoturnmove', 'encore', 'disable', 'choicelock', 'lockedmove']) {
+        expect(() => rebuild(withEffects(d, [bare(id, null)])), id).toThrow(new RegExp(id));
+      }
+      expect(() => rebuild(withEffects(d, [bare('taunt', null), bare('taunt', null)]))).toThrow(/twice/);
+      expect(() => rebuild({ ...d, looking: { ...d.looking, conditions: [bare('reflect', null), bare('reflect', null)] } })).toThrow(/twice/);
+      const move = activeMoves(d)[1]?.id as string;
+      const flying = rebuild(withEffects(d, [bare('twoturnmove', 5, { move: 'fly' }), bare('choicelock', null, { move })]));
+      expect(volatiles(flying, 'p1')['fly']).toMatchObject({ duration: 1 });
+      expect(volatiles(flying, 'p1')['twoturnmove']).toMatchObject({ duration: 1 });
+      const bench = d.looking.team.map((p) => (p.active ? p : { ...p, transformedInto: 'Pikachu' }));
+      if (bench.some((p) => !p.active)) expect(() => rebuild({ ...d, looking: { ...d.looking, team: bench } })).toThrow(/not active/);
     });
 
   });
