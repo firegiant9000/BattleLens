@@ -289,6 +289,15 @@ The CI runs behind this table:
   `packages/reasoning-agents/test/agents.test.ts` and `bench/test/ladder.test.ts`. The wave adds no command:
   `npm run bench:ladder` gained three matches, run on the tuning seeds at `0228de1` (clean tree; 1,000 pairs a
   match; decision 0038 has the lines, which are not a reported result).
+- The review fixes (branch `stage2/review-fixes`, decision 0039): measured with `npm run repro` on the
+  development machine (Windows) at `fe43ab3`, the last code commit (clean tree): `repro: OK, 4 steps passed`,
+  66 test files and 1348 tests (1347 passed, 1 skipped: the exact rebuild of the set table, which runs in the
+  full tier only) against 66 and 1335 at the end of wave 6 (13 tests more, no new test file), 88 preserved
+  files matching, 143 files passing the boundary check (unchanged). The tests added are in
+  `bench/test/ladder.test.ts`, `bench/test/sets.test.ts`, `packages/beliefs/test/beliefs.test.ts`,
+  `packages/beliefs/test/table.test.ts`, `packages/player-view/test/request.test.ts`,
+  `packages/player-view/test/view.test.ts`, `packages/testkit/test/tracker-check.test.ts` and
+  `packages/tracker/test/tracker.test.ts`. The fixes add no command.
 
 The three verifications the specification asks for on both systems are in that CI run: `npm ci`
 from the committed lockfile leaves `package-lock.json` unchanged; `npm run repro` and

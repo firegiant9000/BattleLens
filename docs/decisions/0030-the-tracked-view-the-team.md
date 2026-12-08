@@ -76,10 +76,10 @@ decision of the wave that adds it. This is that list.
    | Check | Rule | Exercised when |
    | --- | --- | --- |
    | `team` | Every tracked Pokémon has a truth Pokémon; the active index names truth's active; with the history, `firstSpecies` is the species truth gave | A side has two or more tracked Pokémon |
-   | `counts` | `size` equals truth's team size; `faintedCount` equals the number truth has fainted | A truth Pokémon has fainted |
+   | `counts` | `size` equals truth's team size; `faintedCount` equals the number truth has fainted, or is below it by at most one for each fainted Illusion user of that side (point 5c) | A truth Pokémon has fainted |
    | `level` | Equal to truth's level | Always |
    | `fainted` | Equal to truth's flag | A truth Pokémon has fainted |
-   | `item` | Held: truth holds that id. Gone with an id: truth no longer holds it. Original with an id: it is the id the set was created with | A tracked item is not `unseen` |
+   | `item` | Held: truth holds that id. Gone with an id: it fails only when every holder still holds it (more than one holder only with an Illusion user). Original with an id: it is the id the set was created with | A tracked item is not `unseen` |
    | `ability` | Truth's ability is the id; when original, it is the created ability or the forme's own | A tracked ability is not null |
    | `teraType` | Equal to truth's Tera type, null equal to null | A truth Pokémon has Terastallized |
    | `moveUses` | No count is above the PP truth shows as spent for that move; a move absent from truth counts as 0 spent | A tracked count is above 0 |
@@ -87,8 +87,9 @@ decision of the wave that adds it. This is that list.
    At smoke size every check is exercised in all three formats (random battle, `gen9ou`, ND AG).
 
 5. **The exceptions the checks name**, each with its cause in a comment in
-   `packages/testkit/src/tracker-check.ts`. None is a tolerance on a value: each is a case where the
-   stream and truth differ by construction, and each is as wide as its cause and no wider.
+   `packages/testkit/src/tracker-check.ts`. Two are tolerances on a value: the fainted-count slack of
+   (c) and the Leppa Berry allowance of (g). Each is a case where the stream and truth differ by
+   construction, and each is as wide as its cause and no wider.
    - (a) *Team-preview entry.* A Pokémon only a `|poke|` line has shown has no protocol name, so the
      client names it by its species (a forme chosen on arrival shows as `Species-*`). Only an entry whose
      name is its `firstSpecies` is matched by species, to a truth Pokémon no name matched; any other
@@ -206,3 +207,4 @@ decision of the wave that adds it. This is that list.
   Nightly run is named here, since a document cannot name a run of its own commit; the pull request
   names them.
 - The next free decision number is 0031.
+- Corrected and extended by decision 0039.

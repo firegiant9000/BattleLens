@@ -114,3 +114,4 @@ source of the additions. Decision 0031 is the record of wave 2; this one follows
   no command. The pull request names the CI and Nightly runs, since a document cannot name a run of its own
   commit.
 - The next free decision number is 0033.
+- Corrected and extended by decision 0039.

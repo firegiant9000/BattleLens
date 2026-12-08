@@ -142,8 +142,10 @@ What one player knows after each observation (decision 0032). `createPlayerView(
 `GameStart` and returns a function that takes one `PlayerObservation` and returns a `PlayerView`: the
 format, side and tracked turn, the request kind, the player's own team and active request, the legal
 actions as the observation lists them, and the `TrackedBattle` of the side's own stream (both sides). The own team and the
-active request are read from the request text by `readRequest`; the opposing side comes from a `tracker`
-fed the observation's new lines. It exports `createPlayerView`, `readRequest` and the types `PlayerView`,
+active request are read from the request text by `readRequest`, which also reads the request's `side.id`
+and refuses a Pokémon whose ident is on the other side; `createPlayerView` refuses a request for another
+side before the tracker takes a line (decision 0039). The opposing side comes from a `tracker`
+fed the observation's new lines, which also shows every volatile the stream starts (decision 0039). It exports `createPlayerView`, `readRequest` and the types `PlayerView`,
 `OwnPokemon`, `OwnMove`, `OwnRequest`, `ActiveRequest` and `RequestKind`. The request does not give a
 benched Pokémon's PP, a locked move's PP, the stats in effect of a transformed Pokémon or a fainted
 Pokémon's maximum HP. The view holds `null` for the PP and the maximum HP, and for a transformed Pokémon

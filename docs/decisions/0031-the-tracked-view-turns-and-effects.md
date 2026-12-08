@@ -292,3 +292,4 @@ Decision 0030 is the record of wave 1; this one follows its form.
   passing the boundary check (109 before). The wave adds no test file. The pull request names the CI and
   Nightly runs, since a document cannot name a run of its own commit.
 - The next free decision number is 0032.
+- Corrected and extended by decision 0039.

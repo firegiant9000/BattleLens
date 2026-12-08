@@ -66,7 +66,8 @@ This is why `packages/tracker` is isolated. It receives a player-view stream and
 in `packages/*/src` only `testkit`, `arena` and `oracle-agents` import `sim-adapter`, and only
 `testkit`, `oracle-agents` and `reasoning-agents` import `calc-adapter`. `packages/player-view` (decision 0032) holds what
 a player knows and imports `core` and `tracker` only: it reads the player's own request and feeds the
-tracker the lines handed to that side, so it holds no ground truth. `packages/reasoning-agents`
+tracker the lines handed to that side, so it holds no ground truth. It refuses a request for another side
+(decision 0039), so the other side's team cannot enter the view through a request. `packages/reasoning-agents`
 (decision 0034) builds on it: a `reasoning-agents` agent feeds its own tracker through `player-view`, one
 view per game, and imports `core`, `calc-adapter`, `player-view`, `beliefs` and `payoff` (`payoff` is not
 there yet), never `sim-adapter` or `tracker` directly. `packages/beliefs` (decisions 0035 to 0037) imports
@@ -234,7 +235,7 @@ exists only to test that a wrong feed is caught.
 | `pokemon-showdown` only in `sim-adapter`, `@smogon/calc` only in `calc-adapter`, `@pkmn/*` only in `tracker` | the boundary check | `scripts/check-boundaries.mjs`, rule `THIRD-PARTY` |
 | `tracker` does not import `sim-adapter`; `testkit` and `oracle-agents` import both adapters, `arena` imports `sim-adapter`, and `reasoning-agents` imports `calc-adapter` | the boundary check | table of allowed `@battlelens/*` imports, rule `PACKAGE-IMPORT`; its `src/` only. Tests may import any package |
 | `agents` imports `core` only; `arena` imports `core`, `formats` and `sim-adapter` | the boundary check | the same table, rows added in wave 3 (decision 0020); `src/` only |
-| `player-view` imports `core` and `tracker` | the boundary check | the same table, row added in Stage 2 wave 3 (decision 0032); `src/` only: its `src/` may not import `sim-adapter`, `calc-adapter` or `testkit`. Its tests may import any package |
+| `player-view` imports `core` and `tracker` | the boundary check | the same table, row added in Stage 2 wave 3 (decision 0032); `src/` only; the view also refuses a request for another side (decision 0039): its `src/` may not import `sim-adapter`, `calc-adapter` or `testkit`. Its tests may import any package |
 | `reasoning-agents` imports `core`, `calc-adapter`, `player-view`, `beliefs` and `payoff`; it reads no ground truth | the boundary check, and review | the same table, row added in Stage 2 wave 4 (decision 0034); `belief-max-damage` (wave 6, decision 0038) is the first agent in it to import `beliefs`, and the row did not change; `src/` only. The check keeps `sim-adapter`, `tracker` and `testkit` out of its `src/`; that it calls no `truthOf`, `logOf`, `snapshot` or `generateTeam` is by review. Its tests may import any package |
 | `beliefs` imports `core` and `player-view`; it reads no ground truth and no file | the boundary check, and review | the same table, row added in Stage 2 wave 5 (decision 0035); `src/` only. The check keeps `sim-adapter`, `calc-adapter`, `tracker`, `arena` and `testkit` out of its `src/`; that it calls no `truthOf`, `logOf`, `snapshot` or `generateTeam` and reads no file is by review. Its tests may import any package |
 | The set table is built from the simulator's generator with recorded seeds, by a program outside `packages/` | the program, a test and review | `bench/suites/sets/` (decision 0035). A test at the full tier rebuilds the table from its seeds and compares the id, so the committed file cannot drift from the program; a smaller test at every tier regenerates a slice. That no package reads the file is by review |
