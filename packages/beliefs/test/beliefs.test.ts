@@ -187,6 +187,18 @@ describe('beliefsOf', () => {
     }
     expect(() => beliefsOf(viewOf([{ firstSpecies: '__proto__' }]), TABLE)).toThrow(AdapterError);
   });
+
+  it('a species whose listed sets are all empty throws unlisted-species', () => {
+    const table = tableOf({ Pikachu: [] });
+    let reason: unknown = null;
+    try {
+      beliefsOf(viewOf([{ firstSpecies: 'Pikachu' }]), table);
+    } catch (error) {
+      expect(error).toBeInstanceOf(AdapterError);
+      reason = (error as AdapterError).reason;
+    }
+    expect(reason).toBe('unlisted-species');
+  });
 });
 
 describe('beliefsOf: a first-shown forme stands for every table key it can be', () => {

@@ -64,7 +64,7 @@ describe('the set table', () => {
     }
   });
 
-  // 15 minutes, below the nightly job's 30-minute limit, so a slow rebuild fails here as a named test instead of the job being cancelled.
+  // 15 minutes: below the nightly job's 30-minute limit, and about three times the measured rebuild (about 4.5 minutes locally).
   it.runIf(currentTier() === 'full')('the committed table is rebuilt exactly from its seeds', { timeout: 900_000 }, () => {
     expect(buildSetTable({ ...SUITE_TABLE, format: FORMAT, simulator }).id).toBe(committed.id);
   });
