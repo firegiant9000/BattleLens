@@ -229,8 +229,8 @@ what is left as a gap, and which tests changed.
      Palafin-Hero, Wishiwashi-School, Minior, Meloetta, Darmanitan, Cramorant, Eiscue, Morpeko, Greninja and the crowned
      Zacian and Zamazenta follow one rule: current species, base species, ability and base ability, types and
      details are plain fields, set from the description. The details string keeps the base species for a forme that
-     is not permanent. Only Ogerpon and Aegislash are played in a rebuild test; Morpeko is set by the same code but
-     no test plays it, and the rest follow from the simulator's code.
+     is not permanent. Only Ogerpon and Aegislash are played by name in a rebuild test. Morpeko is set by the same
+     code; no test names it, though the seeded random games can draw it. The rest follow from the simulator's code.
    - *Illusion.* The impersonated Pokémon is a same-side Pokémon named in `exactState.illusion`; the rebuild sets it,
      since the new battle's own switch-in would pick another. The Pokémon's own `apparentType` stays its own.
    - *Transform.* Set (point 6). A transformed looking Pokémon's description lists its moves as the request does,
