@@ -208,7 +208,7 @@ describe('rebuild fidelity from a tracked view', () => {
     expect(result.game0).toEqual({ compared: 73, identical: 64 });
     if (currentTier() === 'smoke') {
       expect([result.positions, result.compared, result.identical, result.leftOut, result.leftOutIllusion, result.errors.length, result.requestDifferences]).toEqual([
-        367, 339, 297, 28, 0, 0, 90,
+        367, 339, 297, 28, 0, 0, 17,
       ]);
     }
   });

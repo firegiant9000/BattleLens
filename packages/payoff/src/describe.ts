@@ -14,7 +14,8 @@ import type { LookingPokemon, OpposingPokemon, PositionDescription, PositionEffe
  *   (the real figure after it is that or one more: an approximation)
  *   lastItem, ateBerry, transformedInto, and baseSpecies (the first species seen) when transformed: from the tracker
  *   statusSource, statusAttempts, types, illusion, baseAbility: left unset (rebuild falls back)
- *   looking moveUses     {}  (the request's PP says it)
+ *   PP of a Pokémon whose request lists none (own bench, both opposing): the maximum less the uses the tracker counted, so
+ *   what Pressure took beyond one a use, and what Spite or Eerie Spell took, is missing
  *   exact, exactState    never set
  *   own Pokémon under an Illusion: taken from the tracker's active entry (the stream names it as the disguise); the own
  *   Pokémon the disguise is named after is described as not seen, whatever it did before (the tracker's one entry is the disguise's)
@@ -23,7 +24,8 @@ import type { LookingPokemon, OpposingPokemon, PositionDescription, PositionEffe
  *   request's level, IV 31 and EV 84 (the random-battle default), shared with no rule of play but Revival Blessing
  *   own bench Pokémon the tracker has not seen: appeared false, enteredTurn null, zero boosts (only an active one throws; a fainted one
  *   gets appeared false and the HP stand-in above)
- * Silent volatiles the tracker never sees (lockedmove, choicelock, twoturnmove, truant, unburden, stall, ...) are missing
+ *   own choicelock: read from the request (choiceLockOf); under Struggle only, the locked move is the one used most, at 0 PP
+ * Silent volatiles the tracker never sees (lockedmove, the opposing choicelock, twoturnmove, truant, unburden, stall, ...) are missing
  * from the description as well; and `typechange` / `typeadd` leave `types` unset (see EFFECT_IDS).
  */
 
@@ -131,6 +133,23 @@ function hpStatFits(format: PlayerView['format'], own: OwnPokemon, maxHp: number
   return maxHp >= stat(0, 0) && maxHp <= stat(31, 252);
 }
 
+/**
+ * The move an own active Pokémon holding a Choice item is locked into, as its request shows it: every move but one disabled,
+ * or only Struggle offered (the locked move has no PP left; then the request names none, and the move with the most uses
+ * the tracker counted stands for it, with 0 PP). `empty` is the second case. Null when the request shows no lock.
+ */
+function choiceLockOf(view: PlayerView, own: OwnPokemon, tracker: TrackedPokemon | undefined): { move: string; empty: boolean } | null {
+  const listed = view.activeRequest?.moves ?? [];
+  if (!own.active || !own.item.startsWith('choice') || own.moves.length < 2) return null;
+  if (listed.length === 1 && listed[0]?.id === 'struggle') {
+    const uses = tracker?.moveUses ?? {};
+    const most = [...own.moves].sort((a, b) => (uses[b.id] ?? 0) - (uses[a.id] ?? 0))[0];
+    return most === undefined || (uses[most.id] ?? 0) === 0 ? null : { move: most.id, empty: true };
+  }
+  const usable = listed.filter((m) => !m.disabled);
+  return listed.length === own.moves.length && usable.length === 1 && usable[0] !== undefined ? { move: usable[0].id, empty: false } : null;
+}
+
 function lookingPokemon(view: PlayerView, own: OwnPokemon, tracker: TrackedPokemon | undefined): LookingPokemon {
   if (tracker === undefined && own.active) {
     fail(`the tracker has no Pokémon of the name ${own.name} on the ${view.side} side, though it is active`);
@@ -144,6 +163,8 @@ function lookingPokemon(view: PlayerView, own: OwnPokemon, tracker: TrackedPokem
     maxHp = standInMaxHp(view.format, own);
   }
   const activeMoves = own.active ? view.activeRequest?.moves ?? [] : [];
+  // choicelock is silent in the stream; the request shows it (see choiceLockOf).
+  const lock = choiceLockOf(view, own, tracker);
   return {
     name: own.name,
     // As for the opposing side: the request's details keep the base species of a transformed Pokémon.
@@ -159,19 +180,22 @@ function lookingPokemon(view: PlayerView, own: OwnPokemon, tracker: TrackedPokem
     ateBerry: tracker?.ateBerry ?? false,
     ability: own.ability,
     terastallized: own.terastallized,
-    moveUses: {},
+    // The request lists PP only for the active Pokémon's moves; for the bench, rebuild takes the maximum less these uses.
+    moveUses: tracker?.moveUses ?? {},
     lastMove: null,
     transformedInto: tracker?.transformedInto ?? null,
     ...(tracker?.transformedInto != null && { baseSpecies: tracker.firstSpecies }),
     active: own.active,
     enteredTurn: tracker?.enteredTurn ?? null,
     boosts: tracker?.boosts ?? { atk: 0, def: 0, spa: 0, spd: 0, spe: 0, accuracy: 0, evasion: 0 },
-    effects: own.active ? effectsOf(tracker) : [],
+    effects: own.active
+      ? [...effectsOf(tracker).filter((e) => lock === null || e.id !== 'choicelock'), ...(lock === null ? [] : [{ id: 'choicelock', began: null, move: lock.move }])]
+      : [],
     level: own.level,
     gender: own.gender,
     maxHp,
     stats: own.stats,
-    moves: own.moves.map((m) => ({ id: m.id, pp: m.pp ?? activeMoves.find((a) => a.id === m.id)?.pp ?? null })),
+    moves: own.moves.map((m) => ({ id: m.id, pp: lock?.empty === true && lock.move === m.id ? 0 : m.pp ?? activeMoves.find((a) => a.id === m.id)?.pp ?? null })),
     teraType: own.teraType,
   };
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AdapterError, SimulatorError } from '@battlelens/core';
 import type { SideId } from '@battlelens/core';
 import type { PlayerView } from '@battlelens/player-view';
-import { REBUILD_EFFECTS, rebuild, speciesInfo } from '@battlelens/sim-adapter';
+import { REBUILD_EFFECTS, rebuild, requestOf, speciesInfo } from '@battlelens/sim-adapter';
 import { seed4, tierSize } from '@battlelens/testkit';
 import { EFFECT_IDS, describeView } from '../src/describe.js';
 import { play } from './played.js';
@@ -137,6 +137,53 @@ describe('describeView', () => {
     expect(foe).toMatchObject({ lastItem: 'sitrusberry', ateBerry: true, transformedInto: 'Pikachu', baseSpecies: 'Ditto' });
     expect(description.looking.team.find((p) => p.active)).toMatchObject({ lastItem: 'leftovers', ateBerry: false, transformedInto: null });
     expect('baseSpecies' in description.looking.team.find((p) => p.active)!).toBe(false);
+  });
+
+  describe('PP and the Choice lock of the looking side', () => {
+    const { view, sets } = first;
+    const activeIndex = view.team.findIndex((o) => o.active);
+    const active = view.team[activeIndex]!;
+    const trackedIndex = view.tracked.sides[view.side].team.findIndex((p) => p.name === active.name);
+    const holding = (item: string, moves: NonNullable<PlayerView['activeRequest']>['moves'], uses: Record<string, number> = {}): PlayerView => ({
+      ...withSide(view, view.side, (s) => withPokemon(s, trackedIndex, (p) => ({ ...p, moveUses: uses }))),
+      team: view.team.map((o, i) => (i === activeIndex ? { ...o, item } : o)),
+      activeRequest: { ...view.activeRequest!, moves },
+    });
+    const listed = active.moves.map((m, i) => ({ id: m.id, pp: 5, maxPp: 8, disabled: i !== 1 }));
+    const offered = (description: ReturnType<typeof describeView>): { id: string; disabled: boolean }[] =>
+      (JSON.parse(requestOf(rebuild(description), view.side) as string) as { active: { moves: { id: string; disabled: boolean }[] }[] }).active[0]!.moves;
+
+    it('the bench takes the uses the tracker counted, for rebuild to take from the maximum PP', () => {
+      const at = moves.find((p) => p.view.team.some((o) => !o.active && !o.fainted && p.view.tracked.sides[p.view.side].team.some((t) => t.name === o.name)));
+      expect(at).toBeDefined();
+      const own = at!.view;
+      const name = own.team.find((o) => !o.active && !o.fainted && own.tracked.sides[own.side].team.some((t) => t.name === o.name))!.name;
+      const bench = own.tracked.sides[own.side].team.findIndex((p) => p.name === name);
+      const changed = withSide(own, own.side, (s) => withPokemon(s, bench, (p) => ({ ...p, moveUses: { tackle: 2 } })));
+      expect(describeView(changed, at!.sets, SEED).looking.team.find((p) => p.name === name)!.moveUses).toEqual({ tackle: 2 });
+    });
+
+    it('a Choice item holder whose request disables all moves but one is locked into that one', () => {
+      const description = describeView(holding('choicescarf', listed), sets, SEED);
+      expect(description.looking.team.find((p) => p.active)!.effects).toContainEqual({ id: 'choicelock', began: null, move: active.moves[1]!.id });
+      expect(offered(description).map((m) => m.disabled)).toEqual(active.moves.map((_, i) => i !== 1));
+    });
+
+    it('a Choice item holder offered only Struggle is locked into the move it used most, with 0 PP', () => {
+      const used = active.moves[2]!.id;
+      const description = describeView(holding('choicespecs', [{ id: 'struggle', pp: null, maxPp: null, disabled: false }], { [used]: 3 }), sets, SEED);
+      const described = description.looking.team.find((p) => p.active)!;
+      expect(described.effects).toContainEqual({ id: 'choicelock', began: null, move: used });
+      expect(described.moves.find((m) => m.id === used)!.pp).toBe(0);
+      expect(offered(description).map((m) => m.id)).toEqual(['struggle']);
+    });
+
+    it('no lock without a Choice item, or when more than one move is usable', () => {
+      const noItem = describeView(holding('leftovers', listed), sets, SEED).looking.team.find((p) => p.active)!;
+      expect(noItem.effects.some((e) => e.id === 'choicelock')).toBe(false);
+      const free = describeView(holding('choiceband', listed.map((m) => ({ ...m, disabled: false }))), sets, SEED).looking.team.find((p) => p.active)!;
+      expect(free.effects.some((e) => e.id === 'choicelock')).toBe(false);
+    });
   });
 
   it('the stream\'s As One is the set\'s As One ability', () => {
