@@ -15,14 +15,15 @@ gives how a guess is made, the test and its counts, the three lines, and what th
 1. **How a guess is made** (`packages/reasoning-agents/src/belief-max-damage.ts`, `defendersOf`). There is one
    guess for each set still possible, and its weight is the set's weight. The nature, EVs and IVs are the set's.
    - *Item.* If the view shows the item gone, the guess has no item. If the view shows an item held, the guess has
-     that item, whether or not it is the original one; when the belief fits, that equals the set's item. If the
+     that item, whether or not it is the original one; when it is the original one and the belief fits, that
+     equals the set's item. If the
      view has not seen the item, the guess has the set's.
    - *Ability.* If the view shows an ability marked not original, the guess has that one. Otherwise it has the
      set's. An original ability keeps the set's id: As One is shown as `asone` while the set holds
      `asoneglastrier` or `asonespectrier`.
-   - The implementation plan named only the overrides for a not-original item and ability. Taking the held item
-     from the view is a choice of the builder: it changes a guess only when the belief does not fit the view (the
-     Illusion case of decision 0037).
+   - The implementation plan named only the overrides for a not-original item and ability. Taking an original held
+     item from the view is a choice of the builder: it changes a guess only when the belief does not fit the view
+     (the Illusion case of decision 0037).
    - *Which belief.* The belief of the opposing active Pokémon is the one with its name. The tracker's opposing
      team always holds the active Pokémon, so a missing belief cannot come from a real view, and the agent throws
      if it does. With no opposing active Pokémon (a forced switch) no move is scored and no guess is needed.
@@ -32,10 +33,10 @@ gives how a guess is made, the test and its counts, the three lines, and what th
      (decision 0036; the owner's ruling of wave 5). `packages/reasoning-agents/test/agents.test.ts` tests it.
 
 2. **The same-rule test** (test 13 of the specification, `packages/reasoning-agents/test/same-rule.test.ts`). It
-   plays `oracle-max-damage` against `moves-first`, hands each of its decisions to a view of its own side, and at
-   every ordinary move request with two or more plain moves compares the move `oracle-max-damage` chose with the
-   move the rule gives when its only guess is the true set (the belief of the test is computed from the table and
-   the view, with the true set as its only one). The battle seeds are 100 to 100 plus the number of games minus one.
+   plays `oracle-max-damage` against `moves-first`, hands every observation of its side to a view of its own, and
+   at every ordinary move request with two or more plain moves compares the move `oracle-max-damage` chose with
+   the move the rule gives when its only guess is the true set (the belief of the test is made from the set the
+   simulator created the opposing active Pokémon with, as its only set). The battle seeds are 100 to 100 plus the number of games minus one.
    - *The counts.* At the full tier (100 games): 1,841 decisions compared, agreement 1.0, 0 differences, no
      compromised game. At the smoke tier (6 games): 94 compared, 0 differences. The test requires an agreement of
      at least 95%; it held.
@@ -91,8 +92,8 @@ gives how a guess is made, the test and its counts, the three lines, and what th
 
 7. **Pinned hashes.** None changed. The log hash of game 0 (battle seed 300, team seeds 400 and 401) is the same
    for `belief-max-damage` as for `max-damage`, `20f2b368856a35cfb46c44d45740e7baf15fe6023967f575ab8c6a8e1e5d4b17`,
-   since the same moves were chosen in that game; `agents.test.ts` now pins it for both. It is confirmed on
-   Windows only; the claim for Linux waits for CI.
+   since the same moves were chosen in that game; `agents.test.ts` now pins it for both. The pin for
+   `belief-max-damage` is confirmed on Windows only; the claim for Linux waits for CI.
 
 ## Consequences
 

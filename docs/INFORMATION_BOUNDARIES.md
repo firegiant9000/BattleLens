@@ -77,7 +77,7 @@ recorded seeds: nothing is downloaded and no set is written by hand. A program o
 reads it from a file, and tests, `bench/` and `scripts/` load it and pass it in. The table says how often
 the generator gave each set across a sample of teams, which is public information about the format and
 nothing about a particular game. A package's own tests may import any package (section 6).
-`belief-max-damage` (decision 0038) reads only the view it builds from the lines handed to its own side
+`belief-max-damage` (decision 0038) reads only the view it builds from what is handed to its own side (its request and lines)
 and the table passed to it. It takes what the view has seen of the opposing Pokémon's item and ability in
 front of the set's own, and nothing else from outside the view.
 
