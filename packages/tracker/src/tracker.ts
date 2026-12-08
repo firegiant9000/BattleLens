@@ -45,6 +45,8 @@ interface TrackerState {
   /** What `entered` and `statusBegan` held for a name just before its last arrival; an Illusion reveal restores the disguise's. */
   readonly priorEntered: Map<string, number | null>;
   readonly priorStatusBegan: Map<string, number | null>;
+  /** The sides (`p1`/`p2`) whose Terastallization the stream has shown; never cleared, a faint does not give it back. */
+  readonly teraUsed: Set<string>;
   /** The turn each Pokémon's `slp` or `tox` began. */
   readonly statusBegan: Map<string, number>;
   /** The effects on each active Pokémon, by effect id. */
@@ -386,6 +388,7 @@ export function createTracker(): Tracker {
     entered: new Map(),
     priorEntered: new Map(),
     priorStatusBegan: new Map(),
+    teraUsed: new Set(),
     statusBegan: new Map(),
     effects: new Map(),
     conditionBegan: new Map([['p1', new Map()], ['p2', new Map()]]),
@@ -433,6 +436,7 @@ export function feed(tracker: Tracker, lines: readonly string[]): void {
       const before = snapshot(state, args);
       state.battle.add(args, kwArgs);
       noteTurns(state, args, kwArgs as Record<string, unknown>, before);
+      if (args[0] === '-terastallize' && typeof args[1] === 'string') state.teraUsed.add(args[1].slice(0, 2));
       dropRemoved(state);
       noteAdded(state);
       noteField(state, args, kwArgs as Record<string, unknown>);
@@ -676,6 +680,7 @@ function sideOf(side: Side, id: SideId, state: TrackerState): TrackedSide {
     team,
     size: side.totalPokemon,
     faintedCount: team.filter((member) => member.fainted).length,
+    teraUsed: state.teraUsed.has(id),
     // The client deletes a condition when it ends, so every key is in effect. It also files a pending
     // Future Sight or Doom Desire under the user's side; that is no side condition, and is left out.
     conditions,

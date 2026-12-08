@@ -4,6 +4,7 @@ import type { SideId } from '@battlelens/core';
 import type { BattleTruth, EffectsTruth, PokemonTruth } from '@battlelens/sim-adapter';
 import type { TrackedBattle, TrackedPokemon } from '@battlelens/tracker';
 import { EFFECT_IDS, EMPTY_TURN_HISTORY, HAZARD_IDS, TRACKER_CHECKS, extendTurnHistory, trackerMismatches } from '../src/index.js';
+import { teraUsedBy } from '../src/describe-truth.js';
 import type { HistoryPoint, TruthHistory, TurnHistory } from '../src/index.js';
 
 const ZERO = { atk: 0, def: 0, spa: 0, spd: 0, spe: 0, accuracy: 0, evasion: 0 };
@@ -86,6 +87,7 @@ function viewSide(
     team,
     size,
     faintedCount: team.filter((pokemon) => pokemon.fainted).length,
+    teraUsed: false,
     conditions,
     conditionStates: conditions.map((id) => ({ id, layers: 1, began: 0 })),
   };
@@ -120,6 +122,8 @@ interface Overrides {
   readonly truthBench?: Partial<Record<SideId, readonly PokemonTruth[]>>;
   /** The tracker's Pokémon on the bench, after the active one. */
   readonly viewBench?: Partial<Record<SideId, readonly TrackedPokemon[]>>;
+  /** The tracker's `teraUsed` per side; by default what the truth says, so only a test about it differs. */
+  readonly viewTeraUsed?: Partial<Record<SideId, boolean>>;
 }
 
 /** A matching pair: p1 at 211/300 exactly, p2 at truth 100/200 and view 50/100, no weather, no conditions. */
@@ -155,7 +159,11 @@ function pair(o: Overrides = {}): { view: TrackedBattle; truth: BattleTruth } {
       p2: side('p2', mon(truthMon(100, 200, ['thunderbolt', 'surf']), o.truthP2)),
     },
   };
-  return { view, truth };
+  const withTera = (id: SideId): TrackedBattle['sides'][SideId] => ({
+    ...view.sides[id],
+    teraUsed: o.viewTeraUsed?.[id] ?? teraUsedBy(truth.sides[id]),
+  });
+  return { view: { ...view, sides: { p1: withTera('p1'), p2: withTera('p2') } }, truth };
 }
 
 const checks = (r: ReturnType<typeof trackerMismatches>): string[] | undefined => r?.map((m) => m.check);
@@ -184,9 +192,9 @@ describe('trackerMismatches', () => {
     expect(HAZARD_IDS).toEqual(['stealthrock', 'spikes', 'toxicspikes', 'stickyweb']);
   });
 
-  it('TRACKER_CHECKS lists the seven, the eight and then the seven turn checks, in order', () => {
-    expect(TRACKER_CHECKS).toEqual([...SEVEN, ...EIGHT, ...SEVEN_TURN]);
-    expect(TRACKER_CHECKS).toHaveLength(22);
+  it('TRACKER_CHECKS lists the seven, the eight, the seven turn checks and then teraUsed, in order', () => {
+    expect(TRACKER_CHECKS).toEqual([...SEVEN, ...EIGHT, ...SEVEN_TURN, 'teraUsed']);
+    expect(TRACKER_CHECKS).toHaveLength(23);
   });
 
   it('reports all seven first checks, in order, when every one fails', () => {
@@ -729,6 +737,21 @@ describe('trackerMismatches', () => {
       const history: TruthHistory = { ...EMPTY_TURN_HISTORY, firstSpecies: { p1: { Pikachu: 'Pikachu' }, p2: { Pikachu: 'Terapagos-Terastal' } } };
       expect(run({ viewP2: { firstSpecies: 'Terapagos' } }, 'p1', history)).toEqual([]);
       expect(checks(run({ viewP2: { firstSpecies: 'Terapagos-Stellar' } }, 'p1', history))).toEqual(['team']);
+    });
+  });
+
+  describe('teraUsed', () => {
+    it('passes when a side whose Tera user fainted (no terastallized, canTerastallize null) is tracked as used', () => {
+      const gone: Partial<PokemonTruth> = {
+        terastallized: null,
+        canTerastallize: null,
+        created: { ...truthMon(1, 1, []).created, teraType: 'Fire' },
+      };
+      expect(run({ truthP2: gone, viewTeraUsed: { p2: true } })).toEqual([]);
+    });
+    it('fails on a planted wrong value, either way round', () => {
+      expect(checks(run({ viewTeraUsed: { p2: true } }))).toEqual(['teraUsed']);
+      expect(checks(run({ truthP1: { terastallized: 'Fire' }, viewP1: { teraType: 'Fire' }, viewTeraUsed: { p1: false } }))).toEqual(['teraUsed']);
     });
   });
 

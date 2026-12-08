@@ -106,13 +106,6 @@ function conditionsOf(side: Tracked['sides'][SideId]): PositionEffect[] {
   return present(side.conditionStates.map((c) => effect(c.id, c.began, null, c.layers)));
 }
 
-/** Whether the request says its active Pokémon can no longer Terastallize while it has a Tera type. */
-function lookingTeraUsed(view: PlayerView): boolean {
-  if (view.team.some((p) => p.terastallized !== null)) return true;
-  const active = view.team.find((p) => p.active);
-  return view.activeRequest?.canTerastallize == null && active?.teraType != null;
-}
-
 function lookingPokemon(view: PlayerView, own: OwnPokemon, tracker: TrackedPokemon | undefined): LookingPokemon {
   if (tracker === undefined && (own.active || own.fainted)) {
     fail(`the tracker has no Pokémon of the name ${own.name} on the ${view.side} side, though it is ${own.active ? 'active' : 'fainted'}`);
@@ -229,13 +222,13 @@ export function describeView(view: PlayerView, sets: readonly PositionSet[], see
     turn: view.turn,
     seed,
     lookingSide,
-    looking: { team, conditions: conditionsOf(own), slotConditions: [], teraUsed: lookingTeraUsed(view) },
+    looking: { team, conditions: conditionsOf(own), slotConditions: [], teraUsed: view.tracked.sides[lookingSide].teraUsed },
     opposing: {
       team: opposingTeam,
       left: foe.size - foe.faintedCount,
       conditions: conditionsOf(foe),
       slotConditions: [],
-      teraUsed: foe.team.some((p) => p.teraType !== null),
+      teraUsed: foe.teraUsed,
     },
     weather,
     terrain,

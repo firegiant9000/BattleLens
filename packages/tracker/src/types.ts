@@ -100,6 +100,8 @@ export interface TrackedSide {
   readonly size: number;
   /** How many entries of `team` are fainted. */
   readonly faintedCount: number;
+  /** Whether the stream has shown a Pokémon of the side Terastallize; stays true after that Pokémon faints. */
+  readonly teraUsed: boolean;
   /** The ids of the side conditions in effect (entry hazards, screens and the like), sorted. */
   readonly conditions: readonly string[];
   /** The same conditions with their layers and the turn the first layer began, sorted by id; its ids are exactly `conditions`. */

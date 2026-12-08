@@ -43,8 +43,8 @@ describe('tracker', () => {
       terrain: null,
       fieldEffects: [],
       sides: {
-        p1: { active: null, activeIndex: null, team: [], size: 6, faintedCount: 0, conditions: [], conditionStates: [] },
-        p2: { active: null, activeIndex: null, team: [], size: 6, faintedCount: 0, conditions: [], conditionStates: [] },
+        p1: { active: null, activeIndex: null, team: [], size: 6, faintedCount: 0, teraUsed: false, conditions: [], conditionStates: [] },
+        p2: { active: null, activeIndex: null, team: [], size: 6, faintedCount: 0, teraUsed: false, conditions: [], conditionStates: [] },
       },
     });
   });

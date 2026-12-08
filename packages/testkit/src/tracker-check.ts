@@ -1,6 +1,7 @@
 import type { SideId } from '@battlelens/core';
 import type { BattleTruth, EffectTruth, PokemonTruth } from '@battlelens/sim-adapter';
 import type { TrackedBattle, TrackedPokemon } from '@battlelens/tracker';
+import { teraUsedBy } from './describe-truth.js';
 
 export const TRACKER_CHECKS = [
   'ownHp',
@@ -25,6 +26,7 @@ export const TRACKER_CHECKS = [
   'terrain',
   'fieldEffects',
   'weatherBegan',
+  'teraUsed',
 ] as const;
 export type TrackerCheck = (typeof TRACKER_CHECKS)[number];
 export const HAZARD_IDS = ['stealthrock', 'spikes', 'toxicspikes', 'stickyweb'] as const;
@@ -718,6 +720,21 @@ export function trackerMismatches(
       fail('weatherBegan', `weather began tracker ${view.weatherBegan ?? 'none'} truth ${expected ?? 'none'}`);
     }
   }
+
+  // 23. Whether each side has used its Tera: from the truth, a side has when a Pokémon of it is terastallized or
+  // its `canTerastallize` is null while its set names a Tera type (a Tera user that fainted loses `terastallized`).
+  // Named exception: outside a random battle a null `canTerastallize` also means a mega stone or Z-Crystal holder (or a
+  // format of another generation), so truth cannot say a Tera user fainted; there only a terastallized Pokémon the
+  // tracker does not count is a mismatch.
+  const teraProblems: string[] = [];
+  const randomFormat = String(truth.format).includes('random');
+  for (const side of [own, opp]) {
+    const tracked = view.sides[side].teraUsed;
+    const actual = randomFormat ? teraUsedBy(truth.sides[side]) : truth.sides[side].team.some((pokemon) => pokemon.terastallized !== null);
+    const wrong = randomFormat ? tracked !== actual : actual && !tracked;
+    if (wrong) teraProblems.push(`${side} teraUsed tracker ${tracked} truth ${actual}`);
+  }
+  if (teraProblems.length > 0) fail('teraUsed', teraProblems.join('; '));
 
   return out;
 }

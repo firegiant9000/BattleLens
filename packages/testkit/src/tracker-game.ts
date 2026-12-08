@@ -99,6 +99,7 @@ function exercisedAt(truth: BattleTruth, view: TrackedBattle, own: SideId): Reco
     terrain: truth.terrain !== null,
     fieldEffects: Object.keys(truth.field).length > 0,
     weatherBegan: truth.weather !== null,
+    teraUsed: truthMons.some((p) => p.terastallized !== null || p.canTerastallize === null),
   };
 }
 

@@ -138,6 +138,28 @@ describe('describeView', () => {
     if (named !== undefined) expect(named.appeared).toBe(false);
   });
 
+  it('teraUsed of each side is the tracker\'s, whatever the request or the Tera types say', () => {
+    for (const { view, sets } of moves) {
+      const description = describeView(view, sets, SEED);
+      expect(description.looking.teraUsed).toBe(view.tracked.sides[view.side].teraUsed);
+      expect(description.opposing.teraUsed).toBe(view.tracked.sides[other(view.side)].teraUsed);
+    }
+    const { view, sets } = first;
+    const foe = other(view.side);
+    // An opposing Tera user that fainted has no tracked Tera type, and the side has still used its Tera.
+    const fainted = withSide(view, foe, (s) => ({ ...s, teraUsed: true, team: s.team.map((p) => ({ ...p, teraType: null })) }));
+    expect(describeView(fainted, sets, SEED).opposing.teraUsed).toBe(true);
+    const unused = withSide(view, foe, (s) => ({ ...s, teraUsed: false, team: s.team.map((p) => ({ ...p, teraType: 'Fire' })) }));
+    expect(describeView(unused, sets, SEED).opposing.teraUsed).toBe(false);
+    // A locked active (Outrage, a recharge) has no canTerastallize in its request, and has not used its Tera.
+    const locked = {
+      ...withSide(view, view.side, (s) => ({ ...s, teraUsed: false })),
+      team: view.team.map((p) => ({ ...p, terastallized: null, teraType: p.active ? 'Fire' : p.teraType })),
+      activeRequest: { ...view.activeRequest!, canTerastallize: null },
+    } as PlayerView;
+    expect(describeView(locked, sets, SEED).looking.teraUsed).toBe(false);
+  });
+
   it('rebuild accepts it', { timeout: 600_000 }, () => {
     const both = positions.filter((p) => p.bothMove);
     let thrown = 0;
