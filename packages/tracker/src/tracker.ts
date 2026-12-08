@@ -589,6 +589,7 @@ function pokemonOf(pokemon: Pokemon, firstSpecies: string, key: string, state: T
     name: pokemon.name,
     firstSpecies,
     level: pokemon.level,
+    gender: pokemon.gender === 'N' ? '' : pokemon.gender,
     fainted: pokemon.fainted,
     species: pokemon.speciesForme,
     hp: pokemon.hp,

@@ -79,6 +79,7 @@ function exercisedAt(truth: BattleTruth, view: TrackedBattle, own: SideId): Reco
     team: view.sides[own].team.length >= 2 || view.sides[opp].team.length >= 2,
     counts: truthMons.some((p) => p.fainted),
     level: true,
+    gender: tracked.some((p) => p.gender === 'M' || p.gender === 'F'),
     fainted: truthMons.some((p) => p.fainted),
     item: tracked.some((p) => p.item.state !== 'unseen'),
     ability: tracked.some((p) => p.ability !== null),

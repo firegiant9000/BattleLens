@@ -43,7 +43,7 @@ function truthMon(hp: number, maxHp: number, moves: string[]): PokemonTruth {
     switchIns: 1,
     hp,
     maxHp,
-    gender: 'N',
+    gender: '',
     shiny: false,
     transformed: false,
     transformedInto: null,
@@ -56,6 +56,7 @@ function viewMon(hp: number, maxHp: number, moves: string[]): TrackedPokemon {
     name: 'Pikachu',
     firstSpecies: 'Pikachu',
     level: 80,
+    gender: '',
     fainted: false,
     species: 'Pikachu',
     hp,
@@ -192,9 +193,9 @@ describe('trackerMismatches', () => {
     expect(HAZARD_IDS).toEqual(['stealthrock', 'spikes', 'toxicspikes', 'stickyweb']);
   });
 
-  it('TRACKER_CHECKS lists the seven, the eight, the seven turn checks and then teraUsed, in order', () => {
-    expect(TRACKER_CHECKS).toEqual([...SEVEN, ...EIGHT, ...SEVEN_TURN, 'teraUsed']);
-    expect(TRACKER_CHECKS).toHaveLength(23);
+  it('TRACKER_CHECKS lists the seven, the eight, the seven turn checks and then teraUsed and gender, in order', () => {
+    expect(TRACKER_CHECKS).toEqual([...SEVEN, ...EIGHT, ...SEVEN_TURN, 'teraUsed', 'gender']);
+    expect(TRACKER_CHECKS).toHaveLength(24);
   });
 
   it('reports all seven first checks, in order, when every one fails', () => {
@@ -563,6 +564,19 @@ describe('trackerMismatches', () => {
     });
     it('passes for equal levels', () => {
       expect(run({ viewP1: { level: 80 } })).toEqual([]);
+    });
+  });
+
+  describe('gender', () => {
+    it('fails for a gender that is not the truth\'s, on the bench', () => {
+      const result = run({
+        viewBench: { p2: [benchView('Eevee', { gender: '' })] },
+        truthBench: { p2: [benchTruth('Eevee', { gender: 'M' })] },
+      });
+      expect(checks(result)).toEqual(['gender']);
+    });
+    it('passes for equal genders', () => {
+      expect(run({ viewP1: { gender: '' } })).toEqual([]);
     });
   });
 

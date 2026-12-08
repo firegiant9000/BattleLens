@@ -12,7 +12,6 @@ import type { LookingPokemon, OpposingPokemon, PositionDescription, PositionEffe
  *   ateBerry             false
  *   lastMove             null
  *   transformedInto      null (the tracker removes the transform volatile; a Ditto is seen as its copy)
- *   opposing gender      ''
  *   statusSource, statusAttempts, baseSpecies, types, illusion, baseAbility: left unset (rebuild falls back)
  *   looking moveUses     {}  (the request's PP says it)
  *   exact, exactState    never set
@@ -122,13 +121,22 @@ function standInMaxHp(format: PlayerView['format'], own: OwnPokemon): number {
   return Math.floor(((2 * base + 31 + Math.floor(84 / 4)) * own.level) / 100) + own.level + 10;
 }
 
+/** Whether `maxHp` is an HP stat the Pokémon's species can have at its level (IV 0 to 31, EV 0 to 252). */
+function hpStatFits(format: PlayerView['format'], own: OwnPokemon, maxHp: number): boolean {
+  const base = speciesInfo(format, own.species).baseStats.hp;
+  if (base === 1) return maxHp === 1;
+  const stat = (iv: number, ev: number): number => Math.floor(((2 * base + iv + Math.floor(ev / 4)) * own.level) / 100) + own.level + 10;
+  return maxHp >= stat(0, 0) && maxHp <= stat(31, 252);
+}
+
 function lookingPokemon(view: PlayerView, own: OwnPokemon, tracker: TrackedPokemon | undefined): LookingPokemon {
   if (tracker === undefined && own.active) {
     fail(`the tracker has no Pokémon of the name ${own.name} on the ${view.side} side, though it is active`);
   }
   // The tracker's maximum HP belongs to the forme it saw: a Terapagos that Terastallized to Stellar and fainted is back to its base
-  // forme in the request, whose HP stat is another, so the tracker's figure serves only where the forme is the request's.
-  let maxHp = own.maxHp ?? (tracker?.species === own.species ? tracker?.maxHp : undefined);
+  // forme in the request (the tracker's species may be that base forme too), whose HP stat range does not hold the Stellar figure,
+  // so the tracker's figure serves only where the request's species can have it.
+  let maxHp = own.maxHp ?? (tracker !== undefined && hpStatFits(view.format, own, tracker.maxHp) ? tracker.maxHp : undefined);
   if (maxHp === undefined || maxHp === null) {
     if (!own.fainted) fail(`the request gives no maximum HP for ${own.name} and the tracker has none`);
     maxHp = standInMaxHp(view.format, own);
@@ -199,7 +207,7 @@ function opposingPokemon(tracked: TrackedPokemon, set: PositionSet, active: bool
     enteredTurn: tracked.enteredTurn,
     boosts: tracked.boosts,
     effects: active ? effectsOf(tracked) : [],
-    gender: '',
+    gender: tracked.gender,
     set,
   };
 }

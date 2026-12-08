@@ -29,6 +29,8 @@ export interface TrackedPokemon {
   /** The forme the first line that showed it gave. It never changes, whatever the forme becomes. */
   readonly firstSpecies: string;
   readonly level: number;
+  /** `M` or `F`, or empty for a genderless Pokémon (the client's `N` is turned into empty, as the truth and the request hold it). */
+  readonly gender: string;
   readonly fainted: boolean;
   /** The name of the forme the stream shows, for example `Charizard-Mega-Y`. */
   readonly species: string;

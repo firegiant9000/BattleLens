@@ -151,7 +151,7 @@ describe('rebuild fidelity from a tracked view', () => {
     const groups = Object.entries(result.groups).sort((a, b) => b[1].count - a[1].count);
     console.log(
       `view fidelity: ${result.positions} positions, ${result.compared} compared, ${result.identical} identical (${rate.toFixed(1)}%), ` +
-        `left out ${result.leftOut}, throws ${result.errors.length}, set aside ${JSON.stringify(result.setAside)}, request differences ${result.requestDifferences}, ` +
+        `game 0 ${result.game0.identical} of ${result.game0.compared}, left out ${result.leftOut}, throws ${result.errors.length}, set aside ${JSON.stringify(result.setAside)}, request differences ${result.requestDifferences}, ` +
         `by turn: <=5 ${pct(result.byTurn.upTo5)}, <=15 ${pct(result.byTurn.upTo15)}, after ${pct(result.byTurn.after)}`,
     );
     for (const [key, g] of groups) console.log(`  group ${key}: ${g.count}, e.g. ${g.example}`);
@@ -168,7 +168,12 @@ describe('rebuild fidelity from a tracked view', () => {
   });
 
   it('is reproducible: game 0 gives these numbers', () => {
-    // The numbers are not pinned yet: the implementation plan's step 3 (gender and the other stand-in groups) changes them.
-    expect(result.game0.compared).toBeGreaterThan(0);
+    // The numbers change with any stand-in group fixed: update them in the same commit.
+    expect(result.game0).toEqual({ compared: 73, identical: 56 });
+    if (currentTier() === 'smoke') {
+      expect([result.positions, result.compared, result.identical, result.leftOut, result.errors.length, result.requestDifferences]).toEqual([
+        367, 339, 283, 28, 0, 94,
+      ]);
+    }
   });
 });

@@ -27,6 +27,7 @@ export const TRACKER_CHECKS = [
   'fieldEffects',
   'weatherBegan',
   'teraUsed',
+  'gender',
 ] as const;
 export type TrackerCheck = (typeof TRACKER_CHECKS)[number];
 export const HAZARD_IDS = ['stealthrock', 'spikes', 'toxicspikes', 'stickyweb'] as const;
@@ -735,6 +736,15 @@ export function trackerMismatches(
     if (wrong) teraProblems.push(`${side} teraUsed tracker ${tracked} truth ${actual}`);
   }
   if (teraProblems.length > 0) fail('teraUsed', teraProblems.join('; '));
+
+  // 24. Gender: `M`, `F` or empty (genderless), as the switch line's details gave it and as the truth holds it.
+  // Named exception: an entry an Illusion user is shown under takes the gender the disguise's details gave, so it may
+  // match any holder (see `eachTracked`).
+  eachTracked('gender', (_side, tracked, actual, holders) =>
+    holders.some((holder) => holder.gender === tracked.gender)
+      ? null
+      : `gender tracker ${tracked.gender} truth ${actual.gender}`,
+  );
 
   return out;
 }
