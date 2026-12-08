@@ -101,6 +101,8 @@ export function readRequest(requestText: string): OwnRequest {
   }
   const root = object(parsed, 'request');
   const side = object(root.side, 'side');
+  const sideId = string(side.id, 'side.id');
+  if (sideId !== 'p1' && sideId !== 'p2') fail('side.id', `is not p1 or p2: ${sideId}`);
   const kind: RequestKind = root.teamPreview === true
     ? 'preview'
     : root.forceSwitch !== undefined
@@ -116,6 +118,7 @@ export function readRequest(requestText: string): OwnRequest {
     const ident = string(p.ident, `${path}.ident`);
     const colon = ident.indexOf(': ');
     if (colon < 0) fail(`${path}.ident`, `has no side prefix: ${ident}`);
+    if (ident.slice(0, 2) !== sideId) fail(`${path}.ident`, `is not on side ${sideId}: ${ident}`);
     const d = details(string(p.details, `${path}.details`), `${path}.details`);
     const c = condition(string(p.condition, `${path}.condition`), `${path}.condition`);
     const stats = object(p.stats, `${path}.stats`);
@@ -153,5 +156,5 @@ export function readRequest(requestText: string): OwnRequest {
       active,
     };
   });
-  return { kind, team, activeRequest: own };
+  return { kind, side: sideId, team, activeRequest: own };
 }

@@ -19,6 +19,9 @@ export function createPlayerView(start: GameStart): (observation: PlayerObservat
     }
     // The request is read first: one that cannot be read throws before the tracker has taken any line.
     const own = readRequest(observation.request);
+    if (own.side !== start.side) {
+      throw new Error(`the request is for side ${own.side}, the game is ${start.side}`);
+    }
     feed(tracker, observation.newLines);
     const tracked = viewOf(tracker);
     const view: PlayerView = {

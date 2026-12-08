@@ -271,4 +271,19 @@ describe('S2-14: the player view', () => {
     expect(() => view({ ...steps[0]!.observation, side: other })).toThrow(/^the observation is for side /);
     expect(() => view({ ...steps[0]!.observation, format: toFormatId('gen9ou') })).toThrow(/^the observation is for format /);
   });
+
+  it('the other side\'s request under this side\'s label throws and leaves the tracker unfed', { timeout: 120_000 }, () => {
+    const { side, steps } = games()[0]!;
+    const view = createPlayerView({ format: FORMAT, side, seed: 1 });
+    const other: SideId = side === 'p1' ? 'p2' : 'p1';
+    // The same request as the other side's own would read: its side id and every ident carry the other side.
+    const request = JSON.parse(steps[0]!.observation.request) as { side: { id: string; pokemon: { ident: string }[] } };
+    request.side.id = other;
+    for (const p of request.side.pokemon) p.ident = other + p.ident.slice(2);
+    expect(() => view({ ...steps[0]!.observation, request: JSON.stringify(request) })).toThrow(
+      new RegExp(`^the request is for side ${other}, the game is ${side}`),
+    );
+    // Nothing was fed: the correct observation still gives the view it gave before.
+    expect(view(steps[0]!.observation)).toEqual(steps[0]!.view);
+  });
 });

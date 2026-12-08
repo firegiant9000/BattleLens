@@ -202,6 +202,23 @@ describe('readRequest', () => {
     expect(() => readRequest(JSON.stringify(missing))).toThrow(/condition/);
   });
 
+  it('the side the request is for is returned, and a missing or invalid side.id throws', () => {
+    expect(readRequest(request(randomBattle(), 'p1')).side).toBe('p1');
+    expect(readRequest(request(randomBattle(), 'p2')).side).toBe('p2');
+    const missing = JSON.parse(request(randomBattle(), 'p1'));
+    delete missing.side.id;
+    expect(() => readRequest(JSON.stringify(missing))).toThrow(/side\.id/);
+    const invalid = JSON.parse(request(randomBattle(), 'p1'));
+    invalid.side.id = 'p3';
+    expect(() => readRequest(JSON.stringify(invalid))).toThrow(/side\.id/);
+  });
+
+  it('an ident on another side than side.id throws and names the path', () => {
+    const parsed = JSON.parse(request(randomBattle(), 'p1'));
+    parsed.side.pokemon[1].ident = 'p2' + parsed.side.pokemon[1].ident.slice(2);
+    expect(() => readRequest(JSON.stringify(parsed))).toThrow(/side\.pokemon\[1\]\.ident/);
+  });
+
   it('a missing teraType or terastallized throws and names the field', () => {
     const noTera = JSON.parse(request(randomBattle(), 'p1'));
     delete noTera.side.pokemon[0].teraType;

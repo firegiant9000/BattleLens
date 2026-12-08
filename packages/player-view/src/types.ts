@@ -55,6 +55,8 @@ export type RequestKind = 'move' | 'switch' | 'preview' | 'wait';
 
 export interface OwnRequest {
   readonly kind: RequestKind;
+  /** The side the request is for (`side.id`). */
+  readonly side: SideId;
   readonly team: readonly OwnPokemon[];
   readonly activeRequest: ActiveRequest | null;
 }
