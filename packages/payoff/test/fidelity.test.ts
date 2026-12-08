@@ -40,6 +40,7 @@ interface Result {
   compared: number;
   identical: number;
   leftOut: number;
+  leftOutIllusion: number;
   setAside: Record<string, number>;
   requestDifferences: number;
   game0: { compared: number; identical: number };
@@ -54,6 +55,7 @@ function run(): Result {
     compared: 0,
     identical: 0,
     leftOut: 0,
+    leftOutIllusion: 0,
     setAside: {},
     requestDifferences: 0,
     game0: { compared: 0, identical: 0 },
@@ -85,8 +87,14 @@ function run(): Result {
           const foe = actions.p2;
           const tracked = seen.tracked.sides.p2.team.map((p) => p.name);
           const target = foe !== undefined && foe.kind === 'switch' ? p2.side.pokemon[foe.slot - 1]?.ident.replace(/^p2: /, '') : undefined;
+          const trackedSide = seen.tracked.sides.p2;
+          const shownActive = trackedSide.activeIndex === null ? undefined : trackedSide.team[trackedSide.activeIndex]?.name;
           if (target !== undefined && !tracked.includes(target)) {
             result.leftOut++;
+          } else if (target !== undefined && target === shownActive && truthOf(battle).sides.p2.active?.illusion === target) {
+            // The active Pokémon is an Illusion user shown as the Pokémon the opponent switches to, so the view takes
+            // that one to be active already: the choice involves a Pokémon (the Illusion user) that has not appeared.
+            result.leftOutIllusion++;
           } else {
             try {
               const truth = truthOf(battle).sides.p2.team;
@@ -151,7 +159,7 @@ describe('rebuild fidelity from a tracked view', () => {
     const groups = Object.entries(result.groups).sort((a, b) => b[1].count - a[1].count);
     console.log(
       `view fidelity: ${result.positions} positions, ${result.compared} compared, ${result.identical} identical (${rate.toFixed(1)}%), ` +
-        `game 0 ${result.game0.identical} of ${result.game0.compared}, left out ${result.leftOut}, throws ${result.errors.length}, set aside ${JSON.stringify(result.setAside)}, request differences ${result.requestDifferences}, ` +
+        `game 0 ${result.game0.identical} of ${result.game0.compared}, left out ${result.leftOut} (+ ${result.leftOutIllusion} behind an Illusion), throws ${result.errors.length}, set aside ${JSON.stringify(result.setAside)}, request differences ${result.requestDifferences}, ` +
         `by turn: <=5 ${pct(result.byTurn.upTo5)}, <=15 ${pct(result.byTurn.upTo15)}, after ${pct(result.byTurn.after)}`,
     );
     for (const [key, g] of groups) console.log(`  group ${key}: ${g.count}, e.g. ${g.example}`);
@@ -171,8 +179,8 @@ describe('rebuild fidelity from a tracked view', () => {
     // The numbers change with any stand-in group fixed: update them in the same commit.
     expect(result.game0).toEqual({ compared: 73, identical: 64 });
     if (currentTier() === 'smoke') {
-      expect([result.positions, result.compared, result.identical, result.leftOut, result.errors.length, result.requestDifferences]).toEqual([
-        367, 339, 298, 28, 0, 90,
+      expect([result.positions, result.compared, result.identical, result.leftOut, result.leftOutIllusion, result.errors.length, result.requestDifferences]).toEqual([
+        367, 339, 298, 28, 0, 0, 90,
       ]);
     }
   });
