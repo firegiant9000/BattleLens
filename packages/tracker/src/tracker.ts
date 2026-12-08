@@ -68,6 +68,7 @@ const ITEM_SOURCES: ReadonlySet<string> = new Set([
   'pickpocket',
   'magician',
   'bestow',
+  'pickup',
 ]);
 // An ability that arrives by one of these is not the one the Pokémon began with.
 const ABILITY_SOURCES: ReadonlySet<string> = new Set([
@@ -271,9 +272,7 @@ function noteTurns(
     if (args[2] === 'slp' || args[2] === 'tox') state.statusBegan.set(key, turn);
     else state.statusBegan.delete(key);
   } else if (type === '-curestatus') {
-    const status = args[2];
     state.statusBegan.delete(key);
-    if (!['brn', 'par', 'frz', 'tox', 'psn', 'slp'].includes(status as string)) effects.get(key)?.delete('confusion');
   } else if (type === '-cureteam') {
     dropSide(state.statusBegan, key.slice(0, 2));
   } else if (type === '-start') {

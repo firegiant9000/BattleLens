@@ -538,6 +538,11 @@ describe('tracker', () => {
       expect(p1(tracker).active!.item).toEqual({ state: 'held', id: 'leftovers', original: false });
     });
 
+    it('an item that came by Pickup is held and not original', () => {
+      const tracker = started('|-item|p2a: Caterpie|Leftovers|[from] ability: Pickup');
+      expect(p2(tracker).active!.item).toEqual({ state: 'held', id: 'leftovers', original: false });
+    });
+
     it('an item that came by Thief is not original for the thief, and is gone for the victim', () => {
       const tracker = started('|-item|p2a: Caterpie|Leftovers|[from] move: Thief|[of] p1a: Blissey');
       expect(p2(tracker).active!.item).toEqual({ state: 'held', id: 'leftovers', original: false });

@@ -64,7 +64,8 @@ export interface TrackedPokemon {
   /**
    * The turn the stream was at when it showed the Pokémon come in (switch or drag), the last time it did;
    * `null` for one the stream showed without a switch. A lead has turn 0. An Illusion reveal is not a
-   * new arrival, and neither is a Baton Pass or Shed Tail.
+   * new arrival. A Baton Pass or Shed Tail switch is one too, so the turn is that of the last `switch` or
+   * `drag` line that brought it in, whichever move or item made the switch.
    */
   readonly enteredTurn: number | null;
   /** For `slp` and `tox`, the turn of the line that gave the status; `null` for any other status or none. */
