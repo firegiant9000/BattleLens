@@ -31,6 +31,12 @@ export interface TrackedPokemon {
   readonly level: number;
   /** `M` or `F`, or empty for a genderless Pokémon (the client's `N` is turned into empty, as the truth and the request hold it). */
   readonly gender: string;
+  /** The item id it last ate or used up itself (not one knocked off or taken); empty for none, and after Harvest or Recycle. */
+  readonly lastItem: string;
+  /** Whether it has eaten a berry, its own or one taken with Bug Bite or Pluck; never reset. */
+  readonly ateBerry: boolean;
+  /** The forme it shows while transformed (Transform, Imposter), else null; ends when it switches out or faints. */
+  readonly transformedInto: string | null;
   readonly fainted: boolean;
   /** The name of the forme the stream shows, for example `Charizard-Mega-Y`. */
   readonly species: string;

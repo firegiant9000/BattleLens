@@ -57,6 +57,9 @@ function viewMon(hp: number, maxHp: number, moves: string[]): TrackedPokemon {
     firstSpecies: 'Pikachu',
     level: 80,
     gender: '',
+    lastItem: '',
+    ateBerry: false,
+    transformedInto: null,
     fainted: false,
     species: 'Pikachu',
     hp,
@@ -194,8 +197,8 @@ describe('trackerMismatches', () => {
   });
 
   it('TRACKER_CHECKS lists the seven, the eight, the seven turn checks and then teraUsed and gender, in order', () => {
-    expect(TRACKER_CHECKS).toEqual([...SEVEN, ...EIGHT, ...SEVEN_TURN, 'teraUsed', 'gender']);
-    expect(TRACKER_CHECKS).toHaveLength(24);
+    expect(TRACKER_CHECKS).toEqual([...SEVEN, ...EIGHT, ...SEVEN_TURN, 'teraUsed', 'gender', 'lastItem', 'ateBerry', 'transformedInto']);
+    expect(TRACKER_CHECKS).toHaveLength(27);
   });
 
   it('reports all seven first checks, in order, when every one fails', () => {
@@ -564,6 +567,33 @@ describe('trackerMismatches', () => {
     });
     it('passes for equal levels', () => {
       expect(run({ viewP1: { level: 80 } })).toEqual([]);
+    });
+  });
+
+  describe('lastItem, ateBerry and transformedInto', () => {
+    it('fails for a last item that is not the truth\'s', () => {
+      const result = run({
+        viewBench: { p2: [benchView('Eevee', { lastItem: 'sitrusberry' })] },
+        truthBench: { p2: [benchTruth('Eevee', { lastItem: '' })] },
+      });
+      expect(checks(result)).toEqual(['lastItem']);
+    });
+    it('fails for a berry the truth did not eat', () => {
+      const result = run({
+        viewBench: { p2: [benchView('Eevee', { ateBerry: true })] },
+        truthBench: { p2: [benchTruth('Eevee', { ateBerry: false })] },
+      });
+      expect(checks(result)).toEqual(['ateBerry']);
+    });
+    it('fails for a transform the truth does not have', () => {
+      const result = run({
+        viewBench: { p2: [benchView('Eevee', { transformedInto: 'Pikachu' })] },
+        truthBench: { p2: [benchTruth('Eevee', { transformedInto: null })] },
+      });
+      expect(checks(result)).toEqual(['transformedInto']);
+    });
+    it('passes for equal values', () => {
+      expect(run({ viewP1: { lastItem: 'sitrusberry', ateBerry: true, transformedInto: 'Pikachu' }, truthP1: { lastItem: 'sitrusberry', ateBerry: true, transformedInto: 'Pikachu' } })).toEqual([]);
     });
   });
 

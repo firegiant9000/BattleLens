@@ -47,6 +47,10 @@ interface TrackerState {
   readonly priorStatusBegan: Map<string, number | null>;
   /** The sides (`p1`/`p2`) whose Terastallization the stream has shown; never cleared, a faint does not give it back. */
   readonly teraUsed: Set<string>;
+  /** The item id each Pokémon (keyed `p1|Name`) last ate or used up itself, as the truth's `lastItem` holds it; absent for none. */
+  readonly lastItem: Map<string, string>;
+  /** The names (keyed `p1|Name`) that ate a berry; never cleared. */
+  readonly ateBerry: Set<string>;
   /** The turn each Pokémon's `slp` or `tox` began. */
   readonly statusBegan: Map<string, number>;
   /** The effects on each active Pokémon, by effect id. */
@@ -99,6 +103,9 @@ function effectId(text: unknown): string {
   return typeof text === 'string' ? idOf(text.replace(/^[^:]*:\s*/, '')) : '';
 }
 
+/** The sources of an `-enditem` line after which the holder did not consume its item. */
+const NOT_CONSUMED: ReadonlySet<string> = new Set(['knockoff', 'incinerate', 'corrosivegas', 'thief', 'covet', 'trick', 'switcheroo']);
+
 /**
  * Notes what the client does not keep: where an item or ability came from, and the moves used. Called
  * once the client has taken the line.
@@ -113,7 +120,21 @@ function noteCarried(state: TrackerState, args: readonly unknown[], kwArgs: Reco
       // Transform ends when the Pokémon leaves, and its own ability is then the one it showed.
       if (state.transformGuess.delete(key)) state.abilityGuessed.delete(key);
     }
+  } else if (type === '-enditem') {
+    // What the truth's `lastItem` and `ateBerry` hold: the item its holder ate or used up (a berry eaten, a gem,
+    // Fling), not one knocked off, burned or taken by Bug Bite or Pluck (the thief eats it: `[of]`).
+    if (key === null) return;
+    if (from === 'stealeat') {
+      const eater = keyOf(kwArgs.of);
+      if (eater !== null) state.ateBerry.add(eater);
+    } else if (!NOT_CONSUMED.has(from) && effectId(args[2]) !== 'airballoon') {
+      // A popped Air Balloon is removed without being used up: the truth's `lastItem` stays as it was.
+      state.lastItem.set(key, effectId(args[2]));
+      if (kwArgs.eat || kwArgs.weaken) state.ateBerry.add(key);
+    }
   } else if (type === '-item') {
+    // Harvest and Recycle give the item back, and the truth empties `lastItem` then.
+    if (key !== null && (from === 'harvest' || from === 'recycle')) state.lastItem.delete(key);
     if (key !== null && ITEM_SOURCES.has(from)) state.itemTaken.add(key);
   } else if (type === 'detailschange') {
     // The client gives the new forme its first listed ability, which is a guess when the forme has several.
@@ -389,6 +410,8 @@ export function createTracker(): Tracker {
     priorEntered: new Map(),
     priorStatusBegan: new Map(),
     teraUsed: new Set(),
+    lastItem: new Map(),
+    ateBerry: new Set(),
     statusBegan: new Map(),
     effects: new Map(),
     conditionBegan: new Map([['p1', new Map()], ['p2', new Map()]]),
@@ -590,6 +613,9 @@ function pokemonOf(pokemon: Pokemon, firstSpecies: string, key: string, state: T
     firstSpecies,
     level: pokemon.level,
     gender: pokemon.gender === 'N' ? '' : pokemon.gender,
+    lastItem: state.lastItem.get(key) ?? '',
+    ateBerry: state.ateBerry.has(key),
+    transformedInto: pokemon.volatiles.transform ? pokemon.speciesForme : null,
     fainted: pokemon.fainted,
     species: pokemon.speciesForme,
     hp: pokemon.hp,

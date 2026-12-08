@@ -48,6 +48,13 @@ const SAMPLES: readonly Sample[] = [
     teams: (g) => ({ p1: randomTeam(RANDOM, 90000 + 2 * g), p2: randomTeam(RANDOM, 90001 + 2 * g) }),
   },
   {
+    // The team of seed 22 holds an Imposter Ditto, so the transformedInto check has something to get wrong.
+    name: 'random battle, Imposter Ditto',
+    format: RANDOM,
+    games: 6,
+    teams: () => ({ p1: randomTeam(RANDOM, 22), p2: randomTeam(RANDOM, 1022) }),
+  },
+  {
     name: 'ou',
     format: OU,
     games: tierSize({ smoke: 10, full: 20 }),

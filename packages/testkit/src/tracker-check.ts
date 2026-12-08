@@ -28,6 +28,9 @@ export const TRACKER_CHECKS = [
   'weatherBegan',
   'teraUsed',
   'gender',
+  'lastItem',
+  'ateBerry',
+  'transformedInto',
 ] as const;
 export type TrackerCheck = (typeof TRACKER_CHECKS)[number];
 export const HAZARD_IDS = ['stealthrock', 'spikes', 'toxicspikes', 'stickyweb'] as const;
@@ -744,6 +747,27 @@ export function trackerMismatches(
     holders.some((holder) => holder.gender === tracked.gender)
       ? null
       : `gender tracker ${tracked.gender} truth ${actual.gender}`,
+  );
+
+  // 25. The item it last ate or used up. Named exception: an Illusion user's entry may match any holder.
+  eachTracked('lastItem', (_side, tracked, actual, holders) =>
+    holders.some((holder) => holder.lastItem === tracked.lastItem)
+      ? null
+      : `lastItem tracker ${tracked.lastItem} truth ${actual.lastItem}`,
+  );
+
+  // 26. Whether it has eaten a berry.
+  eachTracked('ateBerry', (_side, tracked, actual, holders) =>
+    holders.some((holder) => holder.ateBerry === tracked.ateBerry)
+      ? null
+      : `ateBerry tracker ${tracked.ateBerry} truth ${actual.ateBerry}`,
+  );
+
+  // 27. The forme it shows while transformed, or null.
+  eachTracked('transformedInto', (_side, tracked, actual, holders) =>
+    holders.some((holder) => holder.transformedInto === tracked.transformedInto)
+      ? null
+      : `transformedInto tracker ${tracked.transformedInto} truth ${actual.transformedInto}`,
   );
 
   return out;
