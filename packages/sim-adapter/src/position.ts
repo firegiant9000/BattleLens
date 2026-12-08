@@ -30,6 +30,10 @@ export interface PositionExactState {
   readonly baseSpecies: string;
   /** The name of the Pokémon an Illusion shows it as, or null. */
   readonly illusion: string | null;
+  /** Its stored stats before stage and other modifiers; the copied ones when it has transformed. */
+  readonly stats: BattleStats;
+  /** Its ability before any change, as the simulator stores it. */
+  readonly baseAbility: string;
 }
 
 export interface PositionPokemon {
@@ -56,6 +60,8 @@ export interface PositionPokemon {
   readonly moveUses: Readonly<Record<string, number>>;
   /** The id of the last move it used, or null. */
   readonly lastMove: string | null;
+  /** The name of what it copied with Transform or Imposter (the `-transform` line shows it), or null. */
+  readonly transformedInto: string | null;
   readonly active: boolean;
   readonly enteredTurn: number | null;
   readonly boosts: BoostTable;

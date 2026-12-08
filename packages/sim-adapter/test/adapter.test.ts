@@ -620,6 +620,7 @@ describe('truthOf', () => {
       status: '',
       gender: 'F',
       transformed: false,
+      transformedInto: null,
       // Pikachu's base stats 55, 40, 50, 50, 90 at level 50 with this set; Jolly raises Speed and lowers Sp. Atk.
       stats: { atk: 107, def: 61, spa: 49, spd: 70, spe: 156 },
     });

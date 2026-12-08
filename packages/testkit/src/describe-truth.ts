@@ -42,7 +42,7 @@ function fieldEffectOf(truth: ({ readonly id: string } & EffectTruth) | null): P
  * terastallized, or when any Pokémon has no `canTerastallize` while its created set names a Tera type.
  */
 function teraUsedBy(side: SideTruth): boolean {
-  // `canTerastallize === false` (temporarily unable, after transforming) is not "used": only null counts.
+  // `canTerastallize === false` means "temporarily cannot" (a transformed Ogerpon or Terapagos copy), not use: only null counts.
   return side.team.some(
     (pokemon) => pokemon.terastallized !== null || (pokemon.canTerastallize === null && pokemon.created.teraType !== null),
   );
@@ -69,6 +69,7 @@ function positionPokemon(pokemon: PokemonTruth, active: boolean, turn: number): 
     terastallized: pokemon.terastallized,
     moveUses,
     lastMove: pokemon.lastMove,
+    transformedInto: pokemon.transformedInto,
     active,
     enteredTurn: active ? turn - pokemon.activeTurns : null,
     boosts: pokemon.boosts,
@@ -81,6 +82,8 @@ function positionPokemon(pokemon: PokemonTruth, active: boolean, turn: number): 
       types: pokemon.types,
       baseSpecies: pokemon.baseSpecies,
       illusion: pokemon.illusion,
+      stats: pokemon.stats,
+      baseAbility: pokemon.baseAbility,
     },
   };
 }
@@ -111,11 +114,11 @@ function looking(side: SideTruth, request: Json, turn: number): PositionDescript
     }
     const active = side.active !== null && pokemon.name === side.active.name;
     const slotMoves = (own['moves'] as string[]).map((id) => {
-      // The active Pokémon's PP is what its request lists, and a locked move lists none (null). A bench Pokémon's
-      // request lists no PP at all, so its PP is read from ground truth, which is the same number the simulator holds.
-      const pp = active
-        ? (activeMoves.find((move) => move.id === id)?.pp ?? null)
-        : (pokemon.moves.find((move) => move.id === id)?.pp ?? null);
+      // The active Pokémon's PP is what its request lists. Under a lock (rampage, charge, recharge, Struggle only) the
+      // request lists one entry without PP, and a bench Pokémon's request lists none at all; both read ground truth,
+      // which holds the same number the simulator does.
+      const listed = active ? activeMoves.find((move) => move.id === id)?.pp : undefined;
+      const pp = listed ?? pokemon.moves.find((move) => move.id === id)?.pp ?? null;
       return { id, pp };
     });
     return {

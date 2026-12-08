@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { toFormatId } from '@battlelens/core';
 import type { SideId } from '@battlelens/core';
 import { create, logOf, requestOf, statusOf, step, truthOf } from '@battlelens/sim-adapter';
-import type { PokemonTruth, PositionDescription, PositionEffect, PositionPokemon, SimBattle } from '@battlelens/sim-adapter';
+import type { LookingPokemon, PokemonTruth, PositionDescription, PositionEffect, PositionPokemon, SimBattle } from '@battlelens/sim-adapter';
 import { describeTruth, fixtureTeam, mulberry32, randomActions, randomTeam, seed4, tierSize } from '../src/index.js';
 
 const RANDOM = toFormatId('gen9randombattle');
@@ -47,6 +47,12 @@ function effectsFrom(exact: Readonly<Record<string, object>>): PositionEffect[] 
   });
 }
 
+function fieldFrom(truth: ({ readonly id: string } & object) | null): PositionEffect | null {
+  if (truth === null) return null;
+  const { id, ...rest } = truth as { id: string };
+  return effectsFrom({ [id]: rest })[0] as PositionEffect;
+}
+
 function sidesOf(description: PositionDescription): { looking: PositionDescription['looking']; opposing: PositionDescription['opposing'] } {
   return { looking: description.looking, opposing: description.opposing };
 }
@@ -88,6 +94,7 @@ describe('describeTruth', () => {
       let withEffects = 0;
       let withBoosts = 0;
       let lostItem = 0;
+      let benchSpent = 0;
       for (let game = 0; game < games; game++) {
         play(game, (battle) => {
           const truth = truthOf(battle);
@@ -97,8 +104,8 @@ describe('describeTruth', () => {
             const opposingSide: SideId = lookingSide === 'p1' ? 'p2' : 'p1';
             expect(description.format).toBe(truth.format);
             expect(description.turn).toBe(turn);
-            expect(description.weather?.id).toBe(truth.weather?.id);
-            expect(description.terrain?.id).toBe(truth.terrain?.id);
+            expect(description.weather).toEqual(fieldFrom(truth.weather));
+            expect(description.terrain).toEqual(fieldFrom(truth.terrain));
             expect(description.field).toEqual(effectsFrom(truth.field));
             const mine = truth.sides[lookingSide];
             const theirs = truth.sides[opposingSide];
@@ -139,7 +146,10 @@ describe('describeTruth', () => {
                   types: t.types,
                   baseSpecies: t.baseSpecies,
                   illusion: t.illusion,
+                  stats: t.stats,
+                  baseAbility: t.baseAbility,
                 });
+                expect(p.transformedInto).toBe(t.transformedInto);
                 if (p.active) {
                   expect(p.enteredTurn).toBe(turn - t.activeTurns);
                   expect(p.effects).toEqual(effectsFrom(t.volatiles));
@@ -156,6 +166,24 @@ describe('describeTruth', () => {
             description.opposing.team.forEach((p, i) => {
               expect(p.set).toEqual((theirs.team[i] as PokemonTruth).created);
             });
+            // The looking side's own request gives its stats and moves; PP is the truth's.
+            const request = JSON.parse(requestOf(battle, lookingSide) as string) as {
+              side: { pokemon: { stats: Record<string, number>; moves: string[] }[] };
+            };
+            description.looking.team.forEach((p, i) => {
+              const own = request.side.pokemon[i] as { stats: Record<string, number>; moves: string[] };
+              const t = mine.team[i] as PokemonTruth;
+              expect(p.moves.map((m) => m.id)).toEqual(own.moves);
+              p.moves.forEach((m) => {
+                expect(m.pp).toBe(t.moves.find((move) => move.id === m.id)?.pp);
+              });
+              expect(p.stats).toEqual(own.stats);
+              expect(p.level).toBe(t.level);
+              expect(p.gender).toBe(t.gender);
+              expect(p.maxHp).toBe(t.maxHp);
+              expect(p.teraType).toBe(t.created.teraType);
+              if (!p.active && t.moves.some((move) => move.pp < move.maxPp)) benchSpent++;
+            });
             compared++;
           }
         });
@@ -166,8 +194,29 @@ describe('describeTruth', () => {
       expect(withEffects).toBeGreaterThan(0);
       expect(withBoosts).toBeGreaterThan(0);
       expect(lostItem).toBeGreaterThan(0);
+      expect(benchSpent).toBeGreaterThan(0);
     },
   );
+
+  it('at a locked position the active Pokémon has its PP from ground truth', { timeout: 60_000 }, () => {
+    let locked = 0;
+    for (let game = 0; game < tierSize({ smoke: 40, full: 80 }) && locked === 0; game++) {
+      play(game, (battle) => {
+        const truth = truthOf(battle);
+        const description = describeTruth(battle, 'p1', seed4(game));
+        const active = truth.sides.p1.active;
+        if (active === null || !('lockedmove' in active.volatiles || 'mustrecharge' in active.volatiles)) return;
+        locked++;
+        const described = description.looking.team.find((p) => p.active) as LookingPokemon;
+        expect(described.moves.length).toBeGreaterThan(0);
+        for (const m of described.moves) {
+          expect(m.pp).toBe(active.moves.find((move) => move.id === m.id)?.pp);
+          expect(m.pp).not.toBeNull();
+        }
+      });
+    }
+    expect(locked).toBeGreaterThan(0);
+  });
 
   it('the looking side is described by the stats and moves of its own request', () => {
     const battle = newBattle(2);
@@ -233,7 +282,7 @@ describe('describeTruth', () => {
     expect(found).toBe(true);
   });
 
-  it('teraUsed is true on a side whose Tera user has fainted and lost its Terastallization', () => {
+  it('teraUsed is true on a side whose Tera user has fainted and lost its Terastallization', { timeout: 60_000 }, () => {
     let afterFaint = 0;
     for (let game = 0; game < tierSize({ smoke: 40, full: 80 }) && afterFaint === 0; game++) {
       play(game, (battle) => {

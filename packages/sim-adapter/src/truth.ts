@@ -170,6 +170,11 @@ export interface PokemonTruth {
   /** Whether it has taken another Pokémon's appearance and stats with Transform or Imposter. */
   readonly transformed: boolean;
   /**
+   * The species name it copied, or null when not transformed. The simulator keeps no reference to the Pokémon it
+   * copied, so this is the species it took, which is the target's name only when the target was not nicknamed.
+   */
+  readonly transformedInto: string | null;
+  /**
    * Its stats before stat stages and other modifiers, as the simulator stores them. For a transformed
    * Pokémon they are the copied ones, which its own level, set and species do not give.
    */
@@ -336,6 +341,7 @@ function pokemonTruth(pokemon: Pokemon): PokemonTruth {
     maxHp: pokemon.maxhp,
     gender: pokemon.gender,
     transformed: pokemon.transformed,
+    transformedInto: pokemon.transformed ? pokemon.species.name : null,
     stats: {
       atk: pokemon.storedStats.atk,
       def: pokemon.storedStats.def,
