@@ -110,7 +110,9 @@ const FULL_LENGTH: Readonly<Record<string, FullLength>> = {
  *
  * Choices where the description is silent (decision 0040 lists them):
  * - Opposing HP is `numerator` when `denominator` is the rebuilt Pokémon's maximum HP, else
- *   `max(1, floor(maxHp * numerator / denominator))`; a fainted Pokémon has 0. The looking side's maximum HP is given.
+ *   the middle of the integers in ((numerator-1)*maxHp/denominator, numerator*maxHp/denominator] (the display shows
+ *   ceil(100*hp/maxhp), so the shown percent bounds hp from both sides; at least 1; supersedes the earlier top-of-range
+ *   floor(maxHp * numerator / denominator)); a fainted Pokémon has 0. The looking side's maximum HP is given.
  * - Without `statusExact`, a bad poison's stage is the number of turns since the later of `statusBegan` and
  *   `enteredTurn` (0 when `statusBegan` is null); a sleep's length is drawn from a generator started at a fixed offset of
  *   `description.seed`, conditional on the tries to move made so far: `statusAttempts` where given, else the turns slept
@@ -486,7 +488,12 @@ function setPokemon(battle: Battle, p: Pokemon, d: Described, teraUsed: boolean,
   } else if (denominator === p.maxhp) {
     p.hp = numerator;
   } else {
-    p.hp = Math.min(p.maxhp, Math.max(1, Math.floor((p.maxhp * numerator) / denominator)));
+    // The shown percent is ceil(100 * hp / maxhp) (99 at most while hp < maxhp), so a shown p/D means hp lies in
+    // ((p-1)*M/D, p*M/D]. Take the middle of the integers in that range.
+    const hi = Math.min(p.maxhp, Math.floor((p.maxhp * numerator) / denominator));
+    // A full display (100/100) is only shown at full HP, so that range is just the maximum.
+    const lo = numerator === denominator ? hi : Math.max(1, Math.floor((p.maxhp * (numerator - 1)) / denominator) + 1);
+    p.hp = Math.max(1, lo > hi ? hi : Math.floor((lo + hi) / 2));
   }
 
   // Items, ability and the other described state.

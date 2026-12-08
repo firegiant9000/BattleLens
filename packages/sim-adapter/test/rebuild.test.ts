@@ -316,7 +316,15 @@ describe('rebuild', () => {
       team(rebuilt, other(description.lookingSide)).forEach((p, i) => {
         const most = maxHp[i] as number;
         expect(p.maxHp).toBe(most);
-        expect(p.hp).toBe(Math.max(1, Math.floor((most * numerator) / denominator)));
+        const hi = Math.floor((most * numerator) / denominator);
+        const lo = numerator === denominator ? hi : Math.max(1, Math.floor((most * (numerator - 1)) / denominator) + 1);
+        expect(p.hp).toBe(Math.max(1, lo > hi ? hi : Math.floor((lo + hi) / 2)));
+        if (numerator === denominator) expect(p.hp).toBe(most);
+        if (numerator === 99 && denominator === 100) expect(p.hp).toBeLessThan(most);
+        if (numerator === 37 && denominator === 100 && most >= 100) {
+          // Shown again as 37% by the display rule.
+          expect(Math.ceil((100 * p.hp) / most)).toBe(37);
+        }
         expect(p.hp).toBeGreaterThan(0);
         expect(p.fainted).toBe(false);
       });
