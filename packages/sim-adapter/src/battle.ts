@@ -166,6 +166,16 @@ export function statusOf(battle: SimBattle): BattleStatus {
   return { turn: sim.turn, ended: sim.ended, winner: winnerOf(sim) };
 }
 
+/**
+ * True when either side's active Pokémon has fainted and the battle has not ended: the position after the last listed
+ * opposing Pokémon of a rebuilt battle faints, where the simulator asks for a switch (decision 0040, point 12).
+ */
+export function hasFaintedActive(battle: SimBattle): boolean {
+  const sim = unwrap(battle);
+  if (sim.ended) return false;
+  return SIDE_IDS.some((id) => sim.getSide(id).active.some((pokemon) => pokemon.fainted));
+}
+
 function winnerOf(sim: Battle): SideId | 'tie' | null {
   if (!sim.ended) return null;
   if (!sim.winner) return 'tie';

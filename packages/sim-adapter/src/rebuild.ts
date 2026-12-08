@@ -140,11 +140,19 @@ function unsupported(what: string): never {
   throw new SimulatorError(`rebuild cannot set ${what} yet`);
 }
 
-function checkEffects(effects: readonly PositionEffect[], allowed: readonly string[], what: string, where?: string): void {
+/** A turn number the description gives (`began`, `statusBegan`, `enteredTurn`) is a whole turn from 0 to the current turn, or null. */
+function checkTurnNumber(value: number | null, turn: number, what: string): void {
+  if (value !== null && (!Number.isInteger(value) || value < 0 || value > turn)) {
+    throw new SimulatorError(`${what} is ${value}; it is a whole turn from 0 to the current turn ${turn}`);
+  }
+}
+
+function checkEffects(effects: readonly PositionEffect[], allowed: readonly string[], what: string, turn: number, where?: string): void {
   if (new Set(effects.map((effect) => effect.id)).size !== effects.length) {
     unsupported(`${what} listed twice${where === undefined ? '' : ` on ${where}`}`);
   }
   for (const effect of effects) {
+    checkTurnNumber(effect.began, turn, `the turn ${what} ${effect.id}${where === undefined ? '' : ` on ${where}`} began`);
     if (!allowed.includes(effect.id) || !REBUILD_EFFECTS.includes(effect.id)) {
       unsupported(`${what} ${effect.id}${where === undefined ? '' : ` on ${where}`}`);
     }
@@ -159,15 +167,15 @@ function validate(description: PositionDescription, format: SimFormat): Record<S
   if (!Number.isInteger(description.turn) || description.turn < 1) {
     throw new SimulatorError(`the turn is ${description.turn}; a move request needs a whole turn from 1`);
   }
-  if (description.weather !== null) checkEffects([description.weather], WEATHER_IDS, 'weather');
-  if (description.terrain !== null) checkEffects([description.terrain], TERRAIN_IDS, 'terrain');
-  checkEffects(description.field, FIELD_EFFECT_IDS, 'the field effect');
+  if (description.weather !== null) checkEffects([description.weather], WEATHER_IDS, 'weather', description.turn);
+  if (description.terrain !== null) checkEffects([description.terrain], TERRAIN_IDS, 'terrain', description.turn);
+  checkEffects(description.field, FIELD_EFFECT_IDS, 'the field effect', description.turn);
 
   const ordered = {} as Record<SideId, readonly Described[]>;
   for (const id of SIDE_IDS) {
     const side = sideOf(description, id);
-    checkEffects(side.conditions, SIDE_CONDITION_IDS, 'the side condition', id);
-    checkEffects(side.slotConditions, SLOT_CONDITION_IDS, 'the slot condition', id);
+    checkEffects(side.conditions, SIDE_CONDITION_IDS, 'the side condition', description.turn, id);
+    checkEffects(side.slotConditions, SLOT_CONDITION_IDS, 'the slot condition', description.turn, id);
     for (const effect of side.conditions) {
       const layers = effect.layers ?? effect.exact?.layers;
       const most = effect.id === 'spikes' ? 3 : effect.id === 'toxicspikes' ? 2 : 1;
@@ -240,7 +248,9 @@ function validatePokemon(dex: Dex, side: SideId, pokemon: Described, turn: numbe
   }
   if (!pokemon.active && pokemon.transformedInto !== null) throw new SimulatorError(`${who} is not active but has transformed into ${pokemon.transformedInto}`);
   if (!pokemon.active && pokemon.effects.length > 0) throw new SimulatorError(`${who} is not active but has the effect ${pokemon.effects[0]?.id}`);
-  checkEffects(pokemon.effects, VOLATILE_IDS, 'the effect', who);
+  checkEffects(pokemon.effects, VOLATILE_IDS, 'the effect', turn, who);
+  checkTurnNumber(pokemon.statusBegan, turn, `the turn the status of ${who} began`);
+  checkTurnNumber(pokemon.enteredTurn, turn, `the turn ${who} entered`);
   for (const effect of pokemon.effects) {
     const move = effect.move ?? effect.exact?.move;
     if (NEEDS_MOVE.includes(effect.id) && !dex.moves.get(move ?? '').exists) throw new SimulatorError(`${effect.id} on ${who} names no move`);
@@ -624,7 +634,7 @@ function setStatus(battle: Battle, p: Pokemon, d: Described, turn: number, stand
   }
   if (d.status === 'slp' && (state.time === undefined || state.startTime === undefined)) {
     // Each attempt takes one off a length of 2 to 4, and it is still asleep, so at most 3 attempts have been made.
-    const k = Math.min(3, d.statusBegan === null ? 0 : Math.max(0, turn - d.statusBegan));
+    const k = Math.min(3, d.statusBegan === null ? 0 : turn - d.statusBegan);
     const startTime = stand.random(Math.max(2, k + 1), 5);
     state.startTime = startTime;
     state.time = startTime - k;
@@ -650,7 +660,7 @@ function draw(stand: Stand, from: number, to: number): number {
 
 /** The turns an effect has been through: 0 when the turn it began is not known. */
 function elapsed(effect: PositionEffect, turn: number): number {
-  return effect.began === null ? 0 : Math.max(0, turn - effect.began);
+  return effect.began === null ? 0 : turn - effect.began;
 }
 
 const NUMBERS = ['time', 'startTime', 'stage', 'trueDuration', 'counter', 'hp', 'bestStat'] as const;

@@ -121,5 +121,7 @@ describe('rebuild fidelity from ground truth', () => {
 
   it('is reproducible: game 0 gives these numbers', () => {
     expect(result.game0).toEqual({ positions: 53, identical: 53 });
+    // The smoke tier's totals (the one set aside is a Palafin-Hero message); the full tier's are in decision 0041.
+    if (currentTier() === 'smoke') expect({ positions: result.positions, identical: result.identical }).toEqual({ positions: 350, identical: 349 });
   });
 });

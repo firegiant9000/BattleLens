@@ -101,7 +101,7 @@ export function requestWithoutCounter(battle: SimBattle, side: SideId): unknown 
 
 /**
  * Plays the same next turn on a copy of the real battle and on the rebuilt one (`rebuilt`, or `rebuild(description)`), and classifies
- * the lines each logged and the looking side's request afterwards.
+ * the lines each logged and both sides' requests afterwards.
  */
 export function nextTurn(real: SimBattle, description: PositionDescription, looking: SideId, game: number, rebuilt: SimBattle = rebuild(description)): Classification {
   const copy = restore(snapshot(real));
@@ -113,8 +113,12 @@ export function nextTurn(real: SimBattle, description: PositionDescription, look
   const got = withoutClock(logOf(rebuilt).slice(before.rebuilt));
   const result = classify(want, got, heroIdents(description));
   if ('unexplained' in result) return result;
-  const wantRequest = JSON.stringify(requestWithoutCounter(copy, looking));
-  const gotRequest = JSON.stringify(requestWithoutCounter(rebuilt, looking));
-  if (wantRequest !== gotRequest) return { unexplained: `request: real ${wantRequest}, rebuilt ${gotRequest}` };
+  for (const side of [looking, looking === 'p1' ? 'p2' : 'p1'] as const) {
+    const wantRequest = JSON.stringify(requestWithoutCounter(copy, side));
+    const gotRequest = JSON.stringify(requestWithoutCounter(rebuilt, side));
+    if (wantRequest !== gotRequest) {
+      return { unexplained: `${side === looking ? 'request' : 'opposing request'}: real ${wantRequest}, rebuilt ${gotRequest}` };
+    }
+  }
   return result;
 }

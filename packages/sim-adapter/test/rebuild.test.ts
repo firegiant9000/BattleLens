@@ -3,6 +3,7 @@ import { SimulatorError, toFormatId, toSeed } from '@battlelens/core';
 import type { Seed, SideId } from '@battlelens/core';
 import {
   create,
+  hasFaintedActive,
   importTeam,
   legalActions,
   logOf,
@@ -378,6 +379,9 @@ describe('rebuild', () => {
     expect(team(rebuilt, opposing).every((p) => p.fainted)).toBe(true);
     expect(statusOf(rebuilt).ended).toBe(false);
     expect(truthOf(rebuilt).sides[opposing].pokemonLeft).toBe(3);
+    // The leaf: the last listed Pokémon has fainted with others left, so the position holds a fainted active.
+    expect(hasFaintedActive(rebuilt)).toBe(true);
+    expect(hasFaintedActive(rebuild(description))).toBe(false);
   });
 
   it('the same description gives the same next turn, and a JSON copy of it does too', { timeout: 60_000 }, () => {
@@ -446,6 +450,14 @@ describe('rebuild', () => {
         opposing: { ...description.opposing, team: [] },
       });
       expect(idents).toEqual(['p2: Palafin']);
+      // A benched, appeared Pokémon of another species is not listed; the opposing side's appeared benched Palafin-Hero is.
+      const mixed = heroIdents({
+        ...description,
+        lookingSide: 'p2',
+        looking: { ...description.looking, team: [{ ...first as PositionPokemon, species: 'Blissey', name: 'Blissey', active: false, appeared: true } as never, { ...second as PositionPokemon, active: true } as never] },
+        opposing: { ...description.opposing, team: [{ ...pokemon(third as PositionPokemon), active: false, appeared: true } as never] },
+      });
+      expect(mixed).toEqual(['p1: Palafin']);
     });
   });
 
@@ -698,6 +710,20 @@ describe('rebuild', () => {
       expect(nextTurnDifference(real, description, 'p1', 3)?.line).toBeUndefined();
     });
 
+    it('a transformed Pokémon that has Terastallized keeps its Tera type as its apparent type', () => {
+      const real = scripted(lines('Ditto @ Leftovers', ['Ability: Imposter', 'Tera Type: Fire'], ['Transform']), blissey);
+      step(real, { p1: { kind: 'move', slot: 1 }, p2: { kind: 'move', slot: 1 } });
+      step(real, { p1: { kind: 'move', slot: 1, modifier: 'terastallize' }, p2: { kind: 'move', slot: 1 } });
+      const description = describeTruth(real, 'p1', prngSeedOf(real));
+      expect(description.looking.team[0]?.transformedInto).toBe('Blissey');
+      expect(description.looking.team[0]?.terastallized).toBe('Fire');
+      const rebuilt = rebuild(description);
+      const apparent = (b: SimBattle) => unwrap(b).getSide('p1').active[0]?.apparentType;
+      expect(apparent(real)).toBe('Fire');
+      expect(apparent(rebuilt)).toBe(apparent(real));
+      expect(nextTurnDifference(real, description, 'p1', 3)?.line).toBeUndefined();
+    });
+
     it('a species the format does not have throws SimulatorError', () => {
       const d = startOf(3).description;
       const bad = { ...d, looking: { ...d.looking, team: d.looking.team.map((p) => (p.active ? { ...p, species: 'Notamon' } : p)) } };
@@ -900,6 +926,24 @@ describe('rebuild', () => {
       const tailwind = rebuild({ ...w, looking: { ...w.looking, conditions: [{ id: 'tailwind', began: null, exact: { duration: 3 } }] } });
       expect(truthOf(tailwind).sides.p1.conditions['tailwind']?.duration).toBe(3);
       expect(volatiles(tailwind, 'p1')['charge']).toBeUndefined();
+    });
+
+    it('a description with a turn from the future is refused', () => {
+      const d = at6(startOf(3).description);
+      const tailwind = { ...d, looking: { ...d.looking, conditions: [bare('tailwind', d.turn + 3)] } };
+      expect(() => rebuild(tailwind)).toThrow(/tailwind.*began/);
+      const poisoned = (statusBegan: number | null, enteredTurn?: number): PositionDescription => ({
+        ...d,
+        looking: {
+          ...d.looking,
+          team: d.looking.team.map((p) => (p.active ? { ...p, status: 'tox', statusBegan, ...(enteredTurn === undefined ? {} : { enteredTurn }) } : p)),
+        },
+      });
+      expect(() => rebuild(poisoned(d.turn + 2))).toThrow(/status.*began/);
+      expect(() => rebuild(poisoned(1, d.turn + 1))).toThrow(/entered/);
+      expect(() => rebuild(poisoned(-1))).toThrow(/status.*began/);
+      const delayed = { ...d, opposing: { ...d.opposing, slotConditions: [bare('futuremove', d.turn + 1, { move: 'futuresight' })] } };
+      expect(() => rebuild(delayed)).toThrow(/futuremove.*began/);
     });
 
     it('turns left without exact numbers are the full length less the turns since the effect began', () => {
