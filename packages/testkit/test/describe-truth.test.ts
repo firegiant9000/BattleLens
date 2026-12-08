@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { toFormatId } from '@battlelens/core';
 import type { SideId } from '@battlelens/core';
-import { create, logOf, requestOf, statusOf, step, truthOf } from '@battlelens/sim-adapter';
+import { create, importTeam, logOf, requestOf, statusOf, step, truthOf } from '@battlelens/sim-adapter';
 import type { LookingPokemon, PokemonTruth, PositionDescription, PositionEffect, PositionPokemon, SimBattle } from '@battlelens/sim-adapter';
 import { describeTruth, fixtureTeam, mulberry32, randomActions, randomTeam, seed4, tierSize } from '../src/index.js';
 
@@ -280,6 +280,40 @@ describe('describeTruth', () => {
       }
     }
     expect(found).toBe(true);
+  });
+
+  it('a Ditto that copied an Ogerpon reports the copied species and stats, still has Tera unused, and clears the copy on switching out', () => {
+    const lines = (headline: string, details: string[], moves: string[]) => [headline, ...details, ...moves.map((m) => `- ${m}`)].join('\n');
+    const ditto = lines('Ditto', ['Ability: Imposter', 'Tera Type: Normal'], ['Transform']);
+    const blissey = lines('Blissey', ['Ability: Natural Cure'], ['Soft-Boiled']);
+    const ogerpon = lines('Ogerpon', ['Ability: Defiant', 'Tera Type: Grass'], ['Ivy Cudgel']);
+    const battle = create({
+      format: toFormatId('gen9nationaldexag'),
+      seed: seed4(5),
+      teams: { p1: importTeam(`${ditto}\n\n${blissey}`), p2: importTeam(ogerpon) },
+    });
+    step(battle, { p1: { kind: 'default' }, p2: { kind: 'default' } });
+
+    const before = truthOf(battle);
+    const copy = before.sides.p1.team[0]!;
+    const original = before.sides.p2.team[0]!;
+    expect(copy.transformed).toBe(true);
+    expect(copy.transformedInto).toBe('Ogerpon');
+    expect(copy.stats).toEqual(original.stats);
+    expect(copy.canTerastallize).toBe(false);
+    const looking = describeTruth(battle, 'p1', seed4(1)).looking;
+    const asDitto = looking.team[0]!;
+    expect(looking.teraUsed).toBe(false);
+    expect(asDitto.transformedInto).toBe('Ogerpon');
+    expect(asDitto.exactState?.stats).toEqual(original.stats);
+    // The opposing view of the same side carries the copy too.
+    const seenByOpponent = describeTruth(battle, 'p2', seed4(1)).opposing.team[0]!;
+    expect(seenByOpponent.transformedInto).toBe('Ogerpon');
+
+    step(battle, { p1: { kind: 'switch', slot: 2 }, p2: { kind: 'move', slot: 1 } });
+    const after = describeTruth(battle, 'p1', seed4(1)).looking.team.find((p) => p.species === 'Ditto')!;
+    expect(after.transformedInto).toBeNull();
+    expect(truthOf(battle).sides.p1.team[0]!.transformedInto).toBeNull();
   });
 
   it('teraUsed is true on a side whose Tera user has fainted and lost its Terastallization', { timeout: 60_000 }, () => {

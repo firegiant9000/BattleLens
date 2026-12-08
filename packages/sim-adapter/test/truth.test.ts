@@ -242,8 +242,8 @@ describe('truthOf: S2-27 fields', () => {
     const battle = started(ND_AG, team(dragonite), team(BLISSEY));
     step(battle, { p1: MOVE_1, p2: MOVE_1 });
     const locked = truthOf(battle).sides.p1.team[0]!.volatiles['lockedmove']!;
-    expect(locked.trueDuration).toBeGreaterThanOrEqual(2);
-    expect(locked.trueDuration).toBeLessThanOrEqual(3);
+    // The post-residual value for this seed: the lock's residual has already counted this turn off the draw.
+    expect(locked.trueDuration).toBe(3);
   });
 
   it('a confusing move gives volatiles.confusion.time, and no startTime', () => {
@@ -251,9 +251,8 @@ describe('truthOf: S2-27 fields', () => {
     const battle = started(ND_AG, team(confuser), team(BLISSEY));
     step(battle, { p1: MOVE_1, p2: MOVE_1 });
     const confusion = truthOf(battle).sides.p2.team[0]!.volatiles['confusion']!;
-    // The simulator starts confusion at 2..5; the turn it began in may already have counted one down.
-    expect(confusion.time).toBeGreaterThanOrEqual(1);
-    expect(confusion.time).toBeLessThanOrEqual(5);
+    // The exact countdown this seed gives, as read after the turn the confusion began in.
+    expect(confusion.time).toBe(2);
     expect(confusion).not.toHaveProperty('startTime');
   });
 

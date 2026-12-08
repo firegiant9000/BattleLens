@@ -48,11 +48,11 @@ export interface PositionPokemon {
   /** What it holds now; '' for nothing. */
   readonly item: string;
   /**
-   * The item it last consumed (eaten or used up); '' for none. A describer must not put a knocked-off or traded
-   * item here: Knock Off, Trick and theft leave it empty.
+   * The item it last ate or used up; '' when it has none or Harvest or Recycle returned it. A describer must not put a
+   * knocked-off or traded item here: Knock Off, Trick and theft leave it unchanged.
    */
   readonly lastItem: string;
-  /** Whether it has eaten a berry since the battle began (its own, or one taken with Bug Bite or Pluck; Cud Chew sets it too); never reset. */
+  /** Whether it has eaten a berry since the battle began (its own, one taken with Bug Bite or Pluck, or one flung at it; Cud Chew sets it too); never reset. */
   readonly ateBerry: boolean;
   /** The ability it has now. */
   readonly ability: string;
@@ -60,7 +60,7 @@ export interface PositionPokemon {
   readonly moveUses: Readonly<Record<string, number>>;
   /** The id of the last move it used, or null. */
   readonly lastMove: string | null;
-  /** The name of what it copied with Transform or Imposter (the `-transform` line shows it), or null. */
+  /** The species name of the Pokémon it copied with Transform or Imposter, or null. */
   readonly transformedInto: string | null;
   readonly active: boolean;
   readonly enteredTurn: number | null;

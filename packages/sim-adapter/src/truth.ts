@@ -131,9 +131,9 @@ export interface PokemonTruth {
   readonly activeTurns: number;
   /** The move actions it has taken since it last switched in (`activeMoveActions`). */
   readonly activeMoveActions: number;
-  /** The id of the item it last consumed (eaten or used up); '' after Knock Off, Trick or a theft, and for none. */
+  /** The item it last ate or used up; unchanged by Knock Off, Trick or a theft; '' when it has none or Harvest or Recycle returned it. */
   readonly lastItem: string;
-  /** Whether it has eaten a berry since the battle began (its own, or one taken with Bug Bite or Pluck; Cud Chew sets it too); never reset. */
+  /** Whether it has eaten a berry since the battle began (its own, one taken with Bug Bite or Pluck, or one flung at it; Cud Chew sets it too); never reset. */
   readonly ateBerry: boolean;
   /** The simulator's flag; it is set only in generation 4 and earlier, so it is always false in gen9. */
   readonly itemKnockedOff: boolean;
@@ -169,10 +169,7 @@ export interface PokemonTruth {
   readonly gender: string;
   /** Whether it has taken another Pokémon's appearance and stats with Transform or Imposter. */
   readonly transformed: boolean;
-  /**
-   * The species name it copied, or null when not transformed. The simulator keeps no reference to the Pokémon it
-   * copied, so this is the species it took, which is the target's name only when the target was not nicknamed.
-   */
+  /** The species name it copied with Transform or Imposter; null when not transformed. */
   readonly transformedInto: string | null;
   /**
    * Its stats before stat stages and other modifiers, as the simulator stores them. For a transformed
