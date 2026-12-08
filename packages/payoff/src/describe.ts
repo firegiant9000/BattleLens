@@ -18,8 +18,9 @@ import type { LookingPokemon, OpposingPokemon, PositionDescription, PositionEffe
  *   exact, exactState    never set
  *   own Pokémon under an Illusion: taken from the tracker's active entry (the stream names it as the disguise); the own
  *   Pokémon the disguise is named after is described as not seen, whatever it did before (the tracker's one entry is the disguise's)
- *   own fainted Pokémon with no maximum HP in the request or the tracker: the HP stat from the species' base HP, the request's
- *   level, IV 31 and EV 84 (the random-battle default), shared with no rule of play but Revival Blessing
+ *   own fainted Pokémon with no maximum HP in the request, and none from the tracker or one that does not fit the request species'
+ *   HP stat range (Terapagos, whose tracked maximum is that of another forme): the HP stat from the species' base HP, the
+ *   request's level, IV 31 and EV 84 (the random-battle default), shared with no rule of play but Revival Blessing
  *   own bench Pokémon the tracker has not seen: appeared false, enteredTurn null, zero boosts (only an active one throws; a fainted one
  *   gets appeared false and the HP stand-in above)
  * Silent volatiles the tracker never sees (lockedmove, choicelock, twoturnmove, truant, unburden, stall, ...) are missing
@@ -139,7 +140,7 @@ function lookingPokemon(view: PlayerView, own: OwnPokemon, tracker: TrackedPokem
   // so the tracker's figure serves only where the request's species can have it.
   let maxHp = own.maxHp ?? (tracker !== undefined && hpStatFits(view.format, own, tracker.maxHp) ? tracker.maxHp : undefined);
   if (maxHp === undefined || maxHp === null) {
-    if (!own.fainted) fail(`the request gives no maximum HP for ${own.name} and the tracker has none`);
+    if (!own.fainted) fail(`the request gives no maximum HP for ${own.name} and the tracker has none, or its figure does not fit the species`);
     maxHp = standInMaxHp(view.format, own);
   }
   const activeMoves = own.active ? view.activeRequest?.moves ?? [] : [];

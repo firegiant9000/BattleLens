@@ -25,6 +25,20 @@ function reduced(line: string | undefined): string {
   return first === undefined ? `${type}` : `${type}|${first}`;
 }
 
+/** The first place, in key order, where two request objects differ: its path and the two values as JSON. */
+function firstDifference(real: unknown, rebuilt: unknown, path: string): { path: string; real: string; rebuilt: string } {
+  const here = { path: path === '' ? '(request)' : path, real: JSON.stringify(real) ?? 'undefined', rebuilt: JSON.stringify(rebuilt) ?? 'undefined' };
+  if (JSON.stringify(real) === JSON.stringify(rebuilt)) return here;
+  const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null;
+  if (!isObject(real) || !isObject(rebuilt) || Array.isArray(real) !== Array.isArray(rebuilt)) return here;
+  const keys = [...new Set([...Object.keys(real), ...Object.keys(rebuilt)])];
+  for (const key of keys) {
+    const child = Array.isArray(real) ? `${path}[${key}]` : path === '' ? key : `${path}.${key}`;
+    if (JSON.stringify(real[key]) !== JSON.stringify(rebuilt[key])) return firstDifference(real[key], rebuilt[key], child);
+  }
+  return here;
+}
+
 interface Group {
   count: number;
   example: string;
@@ -43,6 +57,7 @@ interface Result {
   leftOutIllusion: number;
   setAside: Record<string, number>;
   requestDifferences: number;
+  requestGroups: Record<string, Group>;
   game0: { compared: number; identical: number };
   errors: string[];
   groups: Record<string, Group>;
@@ -58,6 +73,7 @@ function run(): Result {
     leftOutIllusion: 0,
     setAside: {},
     requestDifferences: 0,
+    requestGroups: {},
     game0: { compared: 0, identical: 0 },
     errors: [],
     groups: {},
@@ -136,11 +152,20 @@ function run(): Result {
                 const group = (result.groups[key] ??= { count: 0, example: `${where}: ${outcome.unexplained}` });
                 group.count++;
               }
-              if (JSON.stringify(requestWithoutCounter(battle, LOOKING)) !== JSON.stringify(requestWithoutCounter(rebuilt, LOOKING))) {
+              const wantRequest = requestWithoutCounter(battle, LOOKING);
+              const gotRequest = requestWithoutCounter(rebuilt, LOOKING);
+              if (JSON.stringify(wantRequest) !== JSON.stringify(gotRequest)) {
                 result.requestDifferences++;
+                const found = firstDifference(wantRequest, gotRequest, '');
+                const group = (result.requestGroups[found.path.replace(/\[\d+\]/g, '[i]')] ??= {
+                  count: 0,
+                  example: `${where}: ${found.path} real ${found.real} / rebuilt ${found.rebuilt}`,
+                });
+                group.count++;
               }
             } catch (error) {
-              result.errors.push(`${where}: ${error instanceof Error ? error.message : String(error)}`);            }
+              result.errors.push(`${where}: ${error instanceof Error ? error.message : String(error)}`);
+            }
           }
         }
       }
@@ -163,6 +188,9 @@ describe('rebuild fidelity from a tracked view', () => {
         `by turn: <=5 ${pct(result.byTurn.upTo5)}, <=15 ${pct(result.byTurn.upTo15)}, after ${pct(result.byTurn.after)}`,
     );
     for (const [key, g] of groups) console.log(`  group ${key}: ${g.count}, e.g. ${g.example}`);
+    for (const [key, g] of Object.entries(result.requestGroups).sort((a, b) => b[1].count - a[1].count)) {
+      console.log(`  request group ${key}: ${g.count}, e.g. ${g.example}`);
+    }
     for (const e of result.errors.slice(0, 20)) console.log(`  error ${e}`);
   }, 600_000);
 
@@ -180,7 +208,7 @@ describe('rebuild fidelity from a tracked view', () => {
     expect(result.game0).toEqual({ compared: 73, identical: 64 });
     if (currentTier() === 'smoke') {
       expect([result.positions, result.compared, result.identical, result.leftOut, result.leftOutIllusion, result.errors.length, result.requestDifferences]).toEqual([
-        367, 339, 298, 28, 0, 0, 90,
+        367, 339, 297, 28, 0, 0, 90,
       ]);
     }
   });

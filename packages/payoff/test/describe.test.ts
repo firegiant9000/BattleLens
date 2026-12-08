@@ -60,7 +60,9 @@ describe('describeView', () => {
       description.opposing.team.forEach((p, i) => {
         expect(p.set).toBe(sets[i]);
         // A benched Regenerator holder is shown healed (its own test below), so it is left out here.
-        if (p.ability !== 'regenerator') expect(p.hp).toEqual({ numerator: foe.team[i]!.hp, denominator: foe.team[i]!.maxHp });
+        const theirs = foe.team[i]!;
+        const healed = p.ability === 'regenerator' && !p.active && !p.fainted && theirs.hp < theirs.maxHp;
+        if (!healed) expect(p.hp).toEqual({ numerator: theirs.hp, denominator: theirs.maxHp });
         expect(p.lastItem).toBe(foe.team[i]!.lastItem);
         expect(p.ateBerry).toBe(foe.team[i]!.ateBerry);
         expect(p.transformedInto).toBe(foe.team[i]!.transformedInto);
