@@ -61,9 +61,24 @@ what is left as a gap, and which tests changed.
      `syrupTriggered` and `heroMessageDisplayed`: the first is at least 1, and each of the others is set only when its
      ability is the Pokémon's base ability (Intrepid Sword, Dauntless Shield, Supersweet Syrup) or, for the Hero
      message, when it is a Palafin-Hero.
-   - `exactState` (exact-only): `activeMoveActions`, `itemKnockedOff`, `abilityState`, `timesAttacked`, `types`,
-     `baseSpecies`, `illusion`, `stats` and `baseAbility`. The opposing side's own stats are computed from its set;
-     `exactState.stats` is used for a Pokémon that has transformed, and for nothing else on that side.
+   - `baseSpecies`, `baseAbility`, `types` and `illusion` (optional, top-level fields of a described Pokémon, not
+     part of `exactState`). A player's view shows each of them, so a description made from a view can fill them, and
+     the rebuild is wrong without them. `baseSpecies` is the species before a transformation or an in-battle forme
+     change (the switch-in details show it); when it is given the Pokémon is packed as that species, so its base
+     stats, its HP and the looking side's spread search use the right one, and it is then made the described species
+     as before. `types` are the current types (a type change, Protean, Libero, Soak, Burn Up and Terastallization
+     show them). `illusion` is the name of the same-side Pokémon an Illusion shows it as; it is on any described
+     Pokémon, because the looking side knows its own disguise and describeTruth keeps the opposing one too.
+     `baseAbility` is the ability before any change: it moved out of `exactState` after the first draft because a
+     player sees an Imposter's base ability in its own request, and without it the request of a transformed Ditto
+     could not be reproduced from a view. Unset, `baseSpecies` is `species`, `types` are the species' own, `illusion`
+     is none and `baseAbility` is the set's ability.
+   - `statusSource` and `statusAttempts` (optional, on a status). `statusSource` is the id of the move that caused
+     the status where the log names it (`rest`, from `[from] move: Rest`). `statusAttempts` is the number of times a
+     sleeper has tried to move since it fell asleep (point 7).
+   - `exactState` (exact-only): `activeMoveActions`, `itemKnockedOff`, `abilityState`, `timesAttacked` and `stats`.
+     The opposing side's own stats are computed from its set; `exactState.stats` is used for a Pokémon that has
+     transformed, and for nothing else on that side.
    - On each effect: `began` (the turn it began, or null) is required; `exact` (the numbers ground truth holds) is
      exact-only; `move` and `layers` can come from a view.
    - On a status: `statusBegan` is required, `statusExact` is exact-only.
@@ -120,6 +135,9 @@ what is left as a gap, and which tests changed.
    - *The primal weathers.* Setting one needs an ability as its source.
    - *Any id not in the list,* including an effect of another format, and an id of one kind listed as another. One
      unknown id among known ones still throws: nothing is left out.
+   - *A turn from the future.* `began` of any effect, `statusBegan` and `enteredTurn` must each be null or a whole
+     turn from 0 to the current turn; one after the turn, or negative or fractional, throws. A `statusAttempts`
+     that is negative or not whole, and a `types` entry that is not a type, throw too.
    - *A forced switch.* An active Pokémon that has fainted is not a move request. So is a side with no active
      Pokémon or two.
    - *A species, move, item or ability the format lacks,* and a format that is not singles.
@@ -130,7 +148,7 @@ what is left as a gap, and which tests changed.
      maximum HP, a stat or a PP the dex does not allow; opposing `left` below the Pokémon listed not fainted, or
      above six less those listed fainted, or other than the unfainted count when six are listed; spike layers
      outside 1 to 3, Toxic Spikes outside 1 to 2, any other layered condition above 1; an effect listed twice; an
-     effect on a Pokémon that is not active; a Transform target that is not on the other side, or a transformed
+     effect on a Pokémon that is not active; a sleeper that would already have woken (point 7); a Transform target that is not on the other side, or a transformed
      Pokémon that is not active; and a move-tied effect without its move (choice lock, locked move, two-turn move,
      Encore, Disable, a delayed move, partial trapping).
    - *A Pokémon the stat search cannot fit* (point 8).
@@ -140,7 +158,7 @@ what is left as a gap, and which tests changed.
    side conditions then slot conditions for each side; then the volatiles of each active Pokémon in ascending
    `exact.order` (the description's order where it is absent); then the described boosts again, because starting an
    effect, or copying with Transform, can change them. Last, every active Pokémon's species, volatile ids and
-   (where `exactState` gives them) types are checked against the description, and any difference throws.
+   (where the description gives them) types are checked against the description, and any difference throws.
    - *Volatiles* are started with the simulator's own starter, with the opposing active Pokémon as source for a
      foe's effect (Taunt, Encore, Disable, Leech Seed, partial trapping and the like) and the Pokémon itself
      otherwise, and then the described numbers are written over what the starter set. Those whose starter throws
@@ -163,7 +181,7 @@ what is left as a gap, and which tests changed.
    - *Transform* copies from the other side's Pokémon whose current or base species is `transformedInto`, the
      active one first, with the simulator's own copy. The target's ability is assigned before the copy so that its
      start does not run. Then the ability and ability state are written, and the times attacked and, only where
-     `exactState` carries them, the stats and types (otherwise the copied ones stay); a Pokémon that is not
+     `exactState` carries them, the stats, and where the description gives them, the types (otherwise the copied ones stay); a Pokémon that is not
      Terastallized takes its types as its apparent type. PP is the maximum less the uses. The Pokémon's own base stats and maximum HP stay its own. Where the simulator
      refuses the copy, what it would have copied is assigned.
    - *Order.* Effects are set in ascending `exact.order`; the simulator numbers them as they start, which keeps the
@@ -175,9 +193,18 @@ what is left as a gap, and which tests changed.
    in the order of the rebuild (the status of each Pokémon in team order, then the effects in the order they are
    set). It is made before the final reseed, which discards every draw of the battle's own. Each draw is conditional on what the player did count: the turns since the effect began, `k`, taken as
    0 when `began` is null.
-   - *Sleep.* The simulator draws a length of 2 to 4 (`random(2, 5)`) and takes one at each move attempt. With `k`
-     capped at 3 the stand-in draws `startTime = random(max(2, k + 1), 5)` and sets `time = startTime - k`. A length
-     of 1 would wake every sleeper at the next turn.
+   - *Sleep.* The simulator draws a length of 2 to 4 (`random(2, 5)`) for a sleep. Each attempt to move while asleep
+     (the `cant|slp` line, a Sleep Talk turn included) takes 1 off `time`, or 2 for a holder of Early Bird, and the
+     sleeper wakes when `time` is 0 or less, so a sleeper at a request has `time` of at least 1. Rest sets `time` and
+     `startTime` to 3. Let `k` be the tries made: `statusAttempts` where the description has it, otherwise the turns
+     since `statusBegan`, at most 3 (2 for Rest), taken as 0 when `statusBegan` is null; the drop is `k`, or `2k` with
+     Early Bird. A sleep whose `statusSource` is `rest` has `startTime` 3. Any other sleep draws
+     `startTime = random(max(2, drop + 1), 5)` (4 when the drop is already 4 or more), and `time = startTime - drop`.
+     A description whose `time` would be below 1 (for example `statusAttempts` of 3 on a Rest) throws: that sleeper
+     would have woken. A length of 1 would wake every sleeper at the next turn. describeTruth cannot fill
+     `statusSource`, because ground truth keeps no source effect on a status (only the Pokémon that caused it), so a
+     Rest in a description made from ground truth is carried by `statusExact`; it fills `statusAttempts` as
+     `startTime - time` (halved for Early Bird, and left unset if that does not divide).
    - *Confusion.* `time = random(max(2, k + 1), 6) - k`, the simulator's 2 to 5.
    - *A rampage* (`lockedmove`). `trueDuration = max(1, random(max(2, k + 1), 4) - k)`, the simulator's 2 or 3.
    - *Partial trapping,* only when `began` is known and `exact.duration` is not: `random(max(5, k + 1), 7) - k`
@@ -231,7 +258,7 @@ what is left as a gap, and which tests changed.
      details are plain fields, set from the description. The details string keeps the base species for a forme that
      is not permanent. Only Ogerpon and Aegislash are played by name in a rebuild test. Morpeko is set by the same
      code; no test names it, though the seeded random games can draw it. The rest follow from the simulator's code.
-   - *Illusion.* The impersonated Pokémon is a same-side Pokémon named in `exactState.illusion`; the rebuild sets it,
+   - *Illusion.* The impersonated Pokémon is a same-side Pokémon named in `illusion`; the rebuild sets it,
      since the new battle's own switch-in would pick another. The Pokémon's own `apparentType` stays its own.
    - *Transform.* Set (point 6). A transformed looking Pokémon's description lists its moves as the request does,
      which are the copied ones, so its own base moves are lost and it would take the target's moves back on
@@ -294,7 +321,8 @@ what is left as a gap, and which tests changed.
     the new battle, so it reaches a move request. When the last listed opposing Pokémon faints while the side has
     more left, the battle does not end and nothing asks for a switch: the battle goes on with a fainted active
     Pokémon and a move request for both sides, the fainted one's side included. That position is not playable, and
-    a look-ahead must treat it as a leaf. The simulator ends a battle on `pokemonLeft`, and offers a switch only to
+    a look-ahead must treat it as a leaf. `hasFaintedActive(battle)` (exported from the package index) names it: it is
+    true when the battle has not ended and either side's active Pokémon has fainted. The simulator ends a battle on `pokemonLeft`, and offers a switch only to
     Pokémon in `side.pokemon`, which holds only those listed.
 
 13. **Tests that changed, and why.**
@@ -313,7 +341,8 @@ what is left as a gap, and which tests changed.
 14. **The next-turn comparison inside the rebuild tests** (`packages/sim-adapter/test/rebuild.test.ts`, run at the
     full tier as well as the smoke tier). At each decision point of seeded random-battle games the test makes a
     description from ground truth, rebuilds it, plays the same random choices on a copy of the real battle and on
-    the rebuilt one, and compares what each logged (clock lines left out) and then the looking side's request. A
+    the rebuilt one, and compares what each logged (clock lines left out) and then both sides' requests (the request
+    counter is left out, and no other field is set aside). A
     difference is named only if it is a line of a known kind present in one log more often than in the other: the
     Illusion hint (in either log) and the Palafin Hero message (only when the real log holds more of them than the
     rebuilt one). That one line is set aside and the comparison resumes. The test asserts that every group named is
@@ -322,7 +351,9 @@ what is left as a gap, and which tests changed.
     that the fixed-length effects have the turns left the real battle shows; an effect a replacement's switch-in
     starts after the turn's residual shows one more turn than `began` and the table give, and is counted and set
     aside rather than asserted, as are effects with an extending item or Persistent. The rate of identical next
-    turns is decision 0041's.
+    turns is decision 0041's. That pass checks the rebuild of a view-shaped description, not its next turn: how a
+    description made from a player's view plays the next turn at scale is measured by the second half of spec test 7
+    in the next wave.
 
 15. **The arena.** `rebuild` throws `SimulatorError`, which carries no adapter reason, so the arena's
     `ADAPTER_REASONS` list (`packages/arena/src/game.ts`) is unchanged. An agent that lets one escape from its choose
