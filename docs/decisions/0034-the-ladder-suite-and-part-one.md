@@ -112,3 +112,4 @@ Decision 0025 is the record of the baseline suite, whose form the ladder follows
   files and 1225 tests (55 and 1185 at `38ecc47`, the end of wave 3), 88 preserved files matching, 128
   files passing the boundary check (116 before).
 - The next free decision number is 0035.
+- Corrected by decision 0039: the seed-range test no longer plays a game on the reporting seeds.

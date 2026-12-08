@@ -294,10 +294,10 @@ The CI runs behind this table:
   66 test files and 1348 tests (1347 passed, 1 skipped: the exact rebuild of the set table, which runs in the
   full tier only) against 66 and 1335 at the end of wave 6 (13 tests more, no new test file), 88 preserved
   files matching, 143 files passing the boundary check (unchanged). The tests added are in
-  `bench/test/ladder.test.ts`, `bench/test/sets.test.ts`, `packages/beliefs/test/beliefs.test.ts`,
-  `packages/beliefs/test/table.test.ts`, `packages/player-view/test/request.test.ts`,
-  `packages/player-view/test/view.test.ts`, `packages/testkit/test/tracker-check.test.ts` and
-  `packages/tracker/test/tracker.test.ts`. The fixes add no command.
+  `packages/beliefs/test/beliefs.test.ts`, `packages/beliefs/test/table.test.ts`,
+  `packages/player-view/test/request.test.ts`, `packages/player-view/test/view.test.ts`,
+  `packages/testkit/test/tracker-check.test.ts` and `packages/tracker/test/tracker.test.ts`;
+  `bench/test/ladder.test.ts` and `bench/test/sets.test.ts` changed existing tests. The fixes add no command.
 
 The three verifications the specification asks for on both systems are in that CI run: `npm ci`
 from the committed lockfile leaves `package-lock.json` unchanged; `npm run repro` and

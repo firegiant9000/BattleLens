@@ -18,7 +18,7 @@ counts. Wave 7 starts at decision 0040.
    focusenergy, laserfocus) and the one-turn effects (`|-singleturn|`: Protect, Roost, Endure and the like)
    never reached the view, and check 18 (`effects`) passed, because it looked only from the tracker to the truth.
    - *The tracker.* `noteAdded` now adds, after each line, every volatile the client holds on an active Pokémon
-     that the tracker lacks, dated with the client's turn. Four are left out: `formechange`, `transform` and
+     that the tracker lacks, dated with the client's turn. Five are left out: `formechange`, `transform` and
      `terastallize` (the view holds them in the species and the Tera type) and the client's item marks
      `itemremoved` and `airballoon` (the item field holds them).
    - *Check 18.* It also looks the other way: a volatile in the truth that some `EFFECT_IDS` row targets must be
@@ -90,15 +90,15 @@ counts. Wave 7 starts at decision 0040.
 
 ## Consequences
 
-- Decisions 0030, 0031 and 0032 each end with a note that this record corrects or extends them.
+- Decisions 0030, 0031, 0032 and 0034 each end with a note that this record corrects or extends them.
 - Pinned hashes did not change.
 - Counts. `npm run repro` on the development machine (Windows) at `fe43ab3`, the last code commit (clean tree):
   `repro: OK, 4 steps passed`, 66 test files and 1348 tests (1347 passed, 1 skipped: the exact rebuild of the
   set table, which runs in the full tier only) against 66 and 1335 at the end of wave 6 (13 tests more, no new
   test file), 88 preserved files matching, 143 files passing the boundary check (unchanged). The seeded tracker
   test also passes at the full tier (9 tests, 60 random-battle games). The tests added are in
-  `bench/test/ladder.test.ts`, `bench/test/sets.test.ts`, `packages/beliefs/test/beliefs.test.ts`,
-  `packages/beliefs/test/table.test.ts`, `packages/player-view/test/request.test.ts`,
-  `packages/player-view/test/view.test.ts`, `packages/testkit/test/tracker-check.test.ts` and
-  `packages/tracker/test/tracker.test.ts`.
+  `packages/beliefs/test/beliefs.test.ts`, `packages/beliefs/test/table.test.ts`,
+  `packages/player-view/test/request.test.ts`, `packages/player-view/test/view.test.ts`,
+  `packages/testkit/test/tracker-check.test.ts` and `packages/tracker/test/tracker.test.ts`;
+  `bench/test/ladder.test.ts` and `bench/test/sets.test.ts` changed existing tests.
 - The next free decision number is 0040.

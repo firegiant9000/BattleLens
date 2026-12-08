@@ -145,7 +145,7 @@ actions as the observation lists them, and the `TrackedBattle` of the side's own
 active request are read from the request text by `readRequest`, which also reads the request's `side.id`
 and refuses a Pokémon whose ident is on the other side; `createPlayerView` refuses a request for another
 side before the tracker takes a line (decision 0039). The opposing side comes from a `tracker`
-fed the observation's new lines, which also shows every volatile the stream starts (decision 0039). It exports `createPlayerView`, `readRequest` and the types `PlayerView`,
+fed the observation's new lines, which also shows the volatiles the client holds on an active Pokémon, except those the view holds elsewhere (the species, the Tera type, the item) (decision 0039). It exports `createPlayerView`, `readRequest` and the types `PlayerView`,
 `OwnPokemon`, `OwnMove`, `OwnRequest`, `ActiveRequest` and `RequestKind`. The request does not give a
 benched Pokémon's PP, a locked move's PP, the stats in effect of a transformed Pokémon or a fainted
 Pokémon's maximum HP. The view holds `null` for the PP and the maximum HP, and for a transformed Pokémon
