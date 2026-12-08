@@ -482,6 +482,13 @@ describe('tracker', () => {
       expect(p2(back).team.map((member) => [member.name, member.fainted])).toEqual([['Caterpie', false], ['Morpeko', false]]);
     });
 
+    it('keeps the side Tera use after the Terastallized Pokemon faints', () => {
+      const tracker = started('|-terastallize|p2a: Caterpie|Water', '|-damage|p2a: Caterpie|0 fnt', '|faint|p2a: Caterpie');
+      expect(p2(tracker).teraUsed).toBe(true);
+      expect(p1(tracker).teraUsed).toBe(false);
+      expect(p2(tracker).faintedCount).toBe(1);
+    });
+
     it('keeps the Tera type of the live Pokemon when a fainted entry of its name came before it', () => {
       const tracker = started(
         '|switch|p2a: Morpeko|Morpeko, L81, M|90/100',

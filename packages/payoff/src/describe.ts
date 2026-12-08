@@ -20,7 +20,8 @@ import type { LookingPokemon, OpposingPokemon, PositionDescription, PositionEffe
  *   Pokémon the disguise is named after is described as not seen, whatever it did before (the tracker's one entry is the disguise's)
  *   own fainted Pokémon with no maximum HP in the request or the tracker: the HP stat from the species' base HP, the request's
  *   level, IV 31 and EV 84 (the random-battle default), shared with no rule of play but Revival Blessing
- *   own bench Pokémon the tracker has not seen: appeared false, enteredTurn null, zero boosts (only an active or fainted one throws)
+ *   own bench Pokémon the tracker has not seen: appeared false, enteredTurn null, zero boosts (only an active one throws; a fainted one
+ *   gets appeared false and the HP stand-in above)
  * Silent volatiles the tracker never sees (lockedmove, choicelock, twoturnmove, truant, unburden, stall, ...) are missing
  * from the description as well; and `typechange` / `typeadd` leave `types` unset (see EFFECT_IDS).
  */
@@ -205,7 +206,7 @@ function opposingPokemon(tracked: TrackedPokemon, set: PositionSet, active: bool
  * A description of the position a player is deciding in, from what it knows: its own request, the tracked stream, and a
  * set for each opposing Pokémon the stream has shown. `sets[i]` is the set of the i-th Pokémon of the opposing side's
  * tracked team. Throws `AdapterError('position-exception')` for a request that is not an ordinary move request, sets of the
- * wrong length, an own Pokémon the tracker has not seen that is active or fainted, an opposing active with no turn it came
+ * wrong length, an own Pokémon the tracker has not seen that is active, an opposing active with no turn it came
  * in, and an effect with no row in EFFECT_IDS. It never sets `exact` or `exactState`, and it does not call `rebuild`.
  */
 export function describeView(view: PlayerView, sets: readonly PositionSet[], seed: Seed): PositionDescription {

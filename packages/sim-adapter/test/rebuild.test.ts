@@ -766,6 +766,23 @@ describe('rebuild', () => {
         expect(() => rebuild(noTries({ statusBegan: 0, enteredTurn: 0 }))).toThrow(/woken/);
       });
 
+      it('an ordinary sleeper that switched in after it fell asleep has its first try on the turn after it came in, so 3 tries are accepted and 4 refused', () => {
+        const real = scripted(sleeper, blissey);
+        step(real, { p1: { kind: 'move', slot: 2 }, p2: { kind: 'move', slot: 2 } });
+        step(real, { p1: { kind: 'move', slot: 1 }, p2: { kind: 'move', slot: 2 } });
+        const ordinary = (turn: number): PositionDescription => {
+          const d = asleep(real, { status: 'slp', statusBegan: 0, enteredTurn: 1 });
+          const { statusAttempts: _statusAttempts, statusSource: _statusSource, ...rest } = d.looking.team[0] as LookingPokemon;
+          return { ...d, turn, looking: { ...d.looking, team: [rest as LookingPokemon, ...d.looking.team.slice(1)] } };
+        };
+        // Turn 5 is 4 turns after it came in: 3 tries, so it is still asleep with 1 or 2 turns left.
+        const accepted = team(rebuild(ordinary(5)), 'p1')[0]?.statusState;
+        expect(accepted?.time).toBeGreaterThanOrEqual(1);
+        expect([4, 5]).toContain(accepted?.startTime);
+        // Turn 6 is 5 turns after it came in: 4 tries, so it would have woken.
+        expect(() => rebuild(ordinary(6))).toThrow(/woken/);
+      });
+
       it('a Rest that has been tried once has 2 turns left; more tries than it can have are refused', () => {
         const real = scripted(sleeper, blissey);
         step(real, { p1: { kind: 'move', slot: 2 }, p2: { kind: 'move', slot: 2 } });
