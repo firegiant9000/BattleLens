@@ -145,7 +145,7 @@ export interface PokemonTruth {
    * (on every Pokémon of that side).
    */
   readonly canTerastallize: string | false | null;
-  /** The name of its base species (`Mimikyu` for `Mimikyu-Busted`). */
+  /** The name of its base species: the forme it was packed as, which a permanent forme change replaces (`Mimikyu-Busted` once busted). */
   readonly baseSpecies: string;
   /** Its types as the simulator stores them (not the event-driven `getTypes`). */
   readonly types: readonly string[];

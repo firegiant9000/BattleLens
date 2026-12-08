@@ -29,9 +29,10 @@ what is left as a gap, and which tests changed.
      state, the forme), and so are the weather, the terrain, the effects the field holds, the side conditions and
      the slot conditions. The format's rules, which sit among the field's entries but are not conditions (the sleep
      clause), stay. The action queue is emptied.
-   - *Each Pokémon, then each side's counts.* Forme and details; the looking side's stats and maximum HP; HP; item,
-     last item and ate-berry flag; ability and its state; boosts; last move; types and an Illusion; Tera; turns
-     active; move slots and PP; major status and its state. Per side: `pokemonLeft` and `totalFainted`.
+   - *Each side's counts, then each Pokémon.* Per side, first: `pokemonLeft` and `totalFainted`. Then, per Pokémon:
+     forme and details; the looking side's stats and maximum HP; HP; item, last item and ate-berry flag; ability and
+     its state; boosts; last move; types and an Illusion; Tera; turns active; move slots and PP; major status and its
+     state.
    - *The turn*, then the effects (point 6), then the pass the simulator runs at the end of each turn to set
      disabled moves and trapping from what is in force, then the move request for both sides.
    - *The random numbers last.* The battle is reseeded from the description's seed as the final step, so every draw
@@ -56,7 +57,10 @@ what is left as a gap, and which tests changed.
    - `gender` (required on the opposing side; the looking side has it), `shiny` (required). The switch details show
      both, and a wrong gender changes the `|switch|` line and Attract and Rivalry.
    - `appeared` (required): whether the Pokémon has been active at some point of the battle. Every listed opposing
-     Pokémon has. The once-per-battle flags (point 9) are set for it.
+     Pokémon has. The once-per-battle flags are set for it: `previouslySwitchedIn`, `swordBoost`, `shieldBoost`,
+     `syrupTriggered` and `heroMessageDisplayed`: the first is at least 1, and each of the others is set only when its
+     ability is the Pokémon's base ability (Intrepid Sword, Dauntless Shield, Supersweet Syrup) or, for the Hero
+     message, when it is a Palafin-Hero.
    - `exactState` (exact-only): `activeMoveActions`, `itemKnockedOff`, `abilityState`, `timesAttacked`, `types`,
      `baseSpecies`, `illusion`, `stats` and `baseAbility`. The opposing side's own stats are computed from its set;
      `exactState.stats` is used for a Pokémon that has transformed, and for nothing else on that side.
@@ -107,7 +111,8 @@ what is left as a gap, and which tests changed.
    - *Terrain:* electricterrain, grassyterrain, mistyterrain, psychicterrain.
    - *Field effects:* fairylock, gravity, iondeluge, magicroom, mudsport, trickroom, watersport, wonderroom.
 
-   Every id seen in 7,195 positions of 120 random-battle games is in the list.
+   The rebuild test rebuilds every position of the seeded random-battle games (`tierSize({ smoke: 14, full: 70 })`
+   games), so an id seen in any of them that is not in the list would throw there.
 
 5. **What `rebuild` refuses**, each with a `SimulatorError` that names the cause.
    - *Stockpile, Bide, Uproar and Rollout.* Their state (layers and the stat changes they made, damage stored, turns
@@ -142,7 +147,8 @@ what is left as a gap, and which tests changed.
      or refuses on a new battle are assigned instead: attract, charge, choicelock, commanded, nightmare, octolock,
      protosynthesis, quarkdrive, smackdown, twoturnmove and the sixteen volatiles of two-turn moves. A starter that
      throws would leave the battle inside an event, so no starter that throws is run. A starter that returns false
-     leaves a state that is assigned too. A two-turn move without its own volatile in the description is given it.
+     leaves a state that is assigned too. A two-turn move (`twoturnmove`) of Fly, Dig, Dive, Bounce, Phantom Force or Shadow Force without its own volatile in
+     the description is given it; the other listed two-turn volatiles are not added.
    - *Weather, terrain, field effects and side conditions are assigned,* not started, so their change events do not
      fire: starting one lets listeners change state the description has already set (an Eiscue in snow, a Wind Power
      Pokémon under Tailwind). The weather, terrain and field effects take the looking side's active Pokémon as
@@ -156,16 +162,18 @@ what is left as a gap, and which tests changed.
      neither `exact` nor `began` throws. Healing Wish, Lunar Dance and Revival Blessing are set by id.
    - *Transform* copies from the other side's Pokémon whose current or base species is `transformedInto`, the
      active one first, with the simulator's own copy. The target's ability is assigned before the copy so that its
-     start does not run. Then the described stats, types, ability, ability state and times attacked are written, and
-     PP is the maximum less the uses. The Pokémon's own base stats and maximum HP stay its own. Where the simulator
+     start does not run. Then the ability and ability state are written, and the times attacked and, only where
+     `exactState` carries them, the stats and types (otherwise the copied ones stay); a Pokémon that is not
+     Terastallized takes its types as its apparent type. PP is the maximum less the uses. The Pokémon's own base stats and maximum HP stay its own. Where the simulator
      refuses the copy, what it would have copied is assigned.
    - *Order.* Effects are set in ascending `exact.order`; the simulator numbers them as they start, which keeps the
      relative order the handlers depend on. `battle.effectOrder` itself is not set.
 
 7. **Values a player cannot count, and the stand-in for each.** Each stand-in is drawn from a generator made from the
-   description's seed with a fixed offset added to each of its four words, so it is deterministic, independent of the
-   order of the rebuild, and not the next turn's first rolls. It is made before the final reseed, which discards
-   every draw. Each draw is conditional on what the player did count: the turns since the effect began, `k`, taken as
+   description's seed, each of its four words moved by `0x9e37 * (i + 1)` and kept to 16 bits, so it is deterministic,
+   separate from the battle's own generator and not the next turn's first rolls. It is one sequential generator, drawn
+   in the order of the rebuild (the status of each Pokémon in team order, then the effects in the order they are
+   set). It is made before the final reseed, which discards every draw of the battle's own. Each draw is conditional on what the player did count: the turns since the effect began, `k`, taken as
    0 when `began` is null.
    - *Sleep.* The simulator draws a length of 2 to 4 (`random(2, 5)`) and takes one at each move attempt. With `k`
      capped at 3 the stand-in draws `startTime = random(max(2, k + 1), 5)` and sets `time = startTime - k`. A length
@@ -210,8 +218,9 @@ what is left as a gap, and which tests changed.
      types. Protosynthesis and Quark Drive hold their best stat (and `fromBooster`, a guess, point 11). Gorilla Tactics
      holds a move, Disguise and Ice Face a `busted` flag, and Gluttony, Unnerve, Anger Shell, Berserk and Ripen their
      own keys. The truth carries the primitive keys, the rebuild writes them back (`abilityState`).
-   - *Mimikyu.* A busted Mimikyu is the busted forme as both its species and its base species, with the ability's
-     `busted` flag; it is set from the description's species and ability state.
+   - *Mimikyu.* A busted Mimikyu is the busted forme as its species, and also as its base species, because a permanent
+     forme change sets `baseSpecies` to the new forme; with the ability's `busted` flag, it is set from the
+     description's species and ability state.
    - *Terapagos and Ogerpon.* A Terastallized Ogerpon, Terapagos-Stellar or Morpeko-Hangry is packed as the forme it
      had before (`battleOnly`), then given its current forme and base species, details and `formeRegression`, as the
      simulator's own Tera leaves them. The looking side's packed set carries the earlier forme's first ability,
@@ -220,8 +229,8 @@ what is left as a gap, and which tests changed.
      Palafin-Hero, Wishiwashi-School, Minior, Meloetta, Darmanitan, Cramorant, Eiscue, Morpeko, Greninja and the crowned
      Zacian and Zamazenta follow one rule: current species, base species, ability and base ability, types and
      details are plain fields, set from the description. The details string keeps the base species for a forme that
-     is not permanent. Only Ogerpon, Aegislash and Morpeko were played in a rebuild test; the rest follow from the
-     simulator's code.
+     is not permanent. Only Ogerpon and Aegislash are played in a rebuild test; Morpeko is set by the same code but
+     no test plays it, and the rest follow from the simulator's code.
    - *Illusion.* The impersonated Pokémon is a same-side Pokémon named in `exactState.illusion`; the rebuild sets it,
      since the new battle's own switch-in would pick another. The Pokémon's own `apparentType` stays its own.
    - *Transform.* Set (point 6). A transformed looking Pokémon's description lists its moves as the request does,
@@ -234,7 +243,8 @@ what is left as a gap, and which tests changed.
 
 10. **Durations.** An effect with `exact.duration` has it. A rampage and Protect's counter hold 1 at a request when no
     exact value is given: the simulator sets 2 at each use and a turn's end takes one off. A charging move's
-    `twoturnmove` and its own volatile hold 1, for the same reason. Without `exact`, and with `began` known, the turns left
+    `twoturnmove` and the own volatile of Fly, Dig, Dive, Bounce, Phantom Force and Shadow Force hold 1, for the same
+    reason; the other listed two-turn volatiles keep the duration their condition gives. Without `exact`, and with `began` known, the turns left
     are `full - (turn - began)`, with these full lengths, taken from the simulator's data:
     - hail, rain, sandstorm, snow, sun: 5 (8 with the extending item); the four terrains: 5 (8); reflect, light
       screen, aurora veil: 5 (8).
@@ -254,7 +264,8 @@ what is left as a gap, and which tests changed.
       A description without `exact` cannot know, so its turns left can be one short.
 
 11. **The named gaps.** Each is something the description cannot carry or a guess the code makes. None is silently
-    hidden: the first four are the differences the next-turn test sets aside or counts.
+    hidden. The next-turn test sets aside only two of them, the `battle.hints` (Illusion) hint and the benched
+    Palafin-Hero message; the others are named here only.
     - *`battle.hints`.* The simulator prints a hint once per battle (the Illusion level hint is the one seen). A
       rebuilt battle may print it where the real one already had, or the reverse.
     - *A benched Palafin-Hero that has not yet come back.* The simulator clears its Zero to Hero message flag when
