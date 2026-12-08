@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { toFormatId } from '@battlelens/core';
 import type { FormatId } from '@battlelens/core';
-import { create, playerLogOf, statusOf, step, truthOf } from '@battlelens/sim-adapter';
+import { create, generateTeam, playerLogOf, statusOf, step, truthOf } from '@battlelens/sim-adapter';
 import { createTracker, feed, viewOf } from '@battlelens/tracker';
 import {
   TRACKER_CHECKS,
@@ -52,7 +52,7 @@ const SAMPLES: readonly Sample[] = [
     name: 'random battle, Imposter Ditto',
     format: RANDOM,
     games: 6,
-    teams: () => ({ p1: randomTeam(RANDOM, 22), p2: randomTeam(RANDOM, 1022) }),
+    teams: () => ({ p1: generateTeam(RANDOM, seed4(22)), p2: generateTeam(RANDOM, seed4(1022)) }),
   },
   {
     name: 'ou',
