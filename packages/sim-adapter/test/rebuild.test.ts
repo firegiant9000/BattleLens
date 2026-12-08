@@ -181,14 +181,20 @@ interface Difference {
   readonly line: string;
   /** The first differing line of the real log and of the rebuilt one; null for a request difference. */
   readonly logLines: readonly [string | undefined, string | undefined] | null;
+  /** True when the only difference is the Illusion Level Mod hint printed in one log and not the other. */
+  readonly illusionHintOnly: boolean;
 }
 
+/** The hint the simulator prints (once per battle) the first time an Illusion user's level is hidden (abilities.js, Illusion). */
+const ILLUSION_LEVEL_HINT = "|-hint|Illusion Level Mod is active, so this Pokémon's true level was hidden.";
+
 /**
- * Differences the description cannot carry, each named. `-hint`: `battle.hints` is a per-battle set and a hint prints the
- * first time only, so a rebuilt battle may print one the real battle already showed (or the reverse).
+ * Differences the description cannot carry, each named. `illusion-level-mod-hint`: `battle.hints` is a per-battle set and
+ * that hint prints the first time only, so a rebuilt battle may print it when the real battle already showed it (or the
+ * reverse). Only that one line is set aside; every other line and the request must still be identical.
  */
 const KNOWN_GROUPS: readonly { readonly name: string; readonly matches: (difference: Difference) => boolean }[] = [
-  { name: '-hint', matches: (d) => d.logLines !== null && d.logLines.some((line) => line?.startsWith('|-hint|') === true) },
+  { name: 'illusion-level-mod-hint', matches: (d) => d.illusionHintOnly },
 ];
 
 function nextTurnDifference(real: SimBattle, description: PositionDescription, looking: SideId, game: number): Difference | null {
@@ -198,16 +204,26 @@ function nextTurnDifference(real: SimBattle, description: PositionDescription, l
   const actions = randomActions(copy, mulberry32(game * 101 + statusOf(copy).turn));
   step(copy, actions);
   step(rebuilt, actions);
-  const want = withoutClock(logOf(copy).slice(before.copy));
-  const got = withoutClock(logOf(rebuilt).slice(before.rebuilt));
+  const want = [...withoutClock(logOf(copy).slice(before.copy))];
+  const got = [...withoutClock(logOf(rebuilt).slice(before.rebuilt))];
+  let hintSetAside = false;
   for (let i = 0; i < Math.max(want.length, got.length); i++) {
-    if (want[i] !== got[i]) {
-      return { line: `log line ${i}: real ${JSON.stringify(want[i])}, rebuilt ${JSON.stringify(got[i])}`, logLines: [want[i], got[i]] };
+    if (want[i] === got[i]) continue;
+    // The one line that may be present in only one log: remove it from that log and go on comparing from the same place.
+    if (want[i] === ILLUSION_LEVEL_HINT) {
+      want.splice(i--, 1);
+      hintSetAside = true;
+    } else if (got[i] === ILLUSION_LEVEL_HINT) {
+      got.splice(i--, 1);
+      hintSetAside = true;
+    } else {
+      return { line: `log line ${i}: real ${JSON.stringify(want[i])}, rebuilt ${JSON.stringify(got[i])}`, logLines: [want[i], got[i]], illusionHintOnly: false };
     }
   }
   const wantRequest = JSON.stringify(requestWithoutCounter(copy, looking));
   const gotRequest = JSON.stringify(requestWithoutCounter(rebuilt, looking));
-  return wantRequest === gotRequest ? null : { line: `request: real ${wantRequest}, rebuilt ${gotRequest}`, logLines: null };
+  if (wantRequest !== gotRequest) return { line: `request: real ${wantRequest}, rebuilt ${gotRequest}`, logLines: null, illusionHintOnly: false };
+  return hintSetAside ? { line: 'the Illusion Level Mod hint in one log only', logLines: null, illusionHintOnly: true } : null;
 }
 
 /** A team as the importer reads it. */
@@ -464,7 +480,7 @@ describe('rebuild', () => {
     expect(unexplained).toEqual([]);
     expect(positions).toBeGreaterThan(tierSize({ smoke: 40, full: 200 }));
     // Pinned at smoke size: the sample is seeded, so these are exact (the full tier prints its own counts).
-    if (tierSize({ smoke: 1, full: 0 }) === 1) expect({ positions, identical, groups }).toEqual({ positions: 470, identical: 465, groups: { '-hint': 5 } });
+    if (tierSize({ smoke: 1, full: 0 }) === 1) expect({ positions, identical, groups }).toEqual({ positions: 470, identical: 465, groups: { 'illusion-level-mod-hint': 5 } });
     expect(identical + Object.values(groups).reduce((a, b) => a + b, 0)).toBe(positions);
   });
 
@@ -490,13 +506,17 @@ describe('rebuild', () => {
       if (!hasMoveRequest(copy, looking) || !hasMoveRequest(rebuilt, looking)) return;
       if (!hasMoveRequest(copy, other(looking)) || !hasMoveRequest(rebuilt, other(looking))) return;
       if (legalActions(copy, looking, 'omniscient').every((a) => a.kind !== 'switch') || slotOf(copy, looking, active) < 1) return;
-      for (const battle of [copy, rebuilt]) {
+      // Both battles must agree: both refuse the switch back in (skip the position), or both take it. One refusing is a failure.
+      const refused = [copy, rebuilt].map((battle) => {
         try {
           turn(battle, active);
+          return false;
         } catch {
-          return;
+          return true;
         }
-      }
+      });
+      if (refused[0] === true && refused[1] === true) return;
+      expect(refused).toEqual([false, false]);
       checked++;
       expect(namesOf(rebuilt, looking).sort((a, b) => String(a.ident).localeCompare(String(b.ident)))).toEqual(
         namesOf(copy, looking).sort((a, b) => String(a.ident).localeCompare(String(b.ident))),

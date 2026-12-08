@@ -260,11 +260,6 @@ function build(description: PositionDescription, ordered: Record<SideId, readonl
       }
       setPokemon(battle, simPokemon, pokemon, described.teraUsed, description.turn, stand);
     });
-    // What an Illusion user's type shows as is the shown Pokémon's (the simulator compares it at each turn's end).
-    for (const simPokemon of side.pokemon) {
-      const shown = simPokemon.illusion;
-      if (shown) simPokemon.apparentType = shown.terastallized ? shown.terastallized : shown.types.join('/');
-    }
   }
   battle.turn = description.turn;
   disableAndTrap(battle);
@@ -361,8 +356,9 @@ function setPokemon(battle: Battle, p: Pokemon, d: Described, teraUsed: boolean,
   p.timesAttacked = exact?.timesAttacked ?? 0;
   // Once-per-battle flags the simulator sets on a Pokémon's first entry or first trigger and never resets, so a Pokémon that
   // has appeared has them (Battle Bond's `bondTriggered` is set by a first knock-out, which the description does not say, so it is not set).
-  // `heroMessageDisplayed` is cleared when Palafin switches out as Zero and set at its next entry, so a benched Hero that has
-  // not yet come back has it false; the description cannot tell that one apart, and one that has come back is the likelier.
+  // `heroMessageDisplayed` is reset to false when Palafin switches out as Zero (abilities.js, Zero to Hero) and set at its next
+  // entry, so a benched Hero not yet back has it false. The description cannot carry that: a known gap, named in the decision
+  // with Battle Bond's `bondTriggered`. An appeared Hero is given it set.
   p.previouslySwitchedIn = d.appeared ? Math.max(1, p.previouslySwitchedIn) : p.previouslySwitchedIn;
   p.swordBoost = d.appeared && p.baseAbility === 'intrepidsword';
   p.shieldBoost = d.appeared && p.baseAbility === 'dauntlessshield';
@@ -404,14 +400,21 @@ function setPokemon(battle: Battle, p: Pokemon, d: Described, teraUsed: boolean,
 const SPREAD_STATS = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'] as const;
 type SpreadStat = (typeof SPREAD_STATS)[number];
 
-/** EVs in the order tried: 85, 84, then 252 down to 0. */
+/**
+ * EVs in the order tried: 85, 84, then 252 down to 0. With IVs tried 31, 0, ... the first candidates are the random-battle
+ * spreads 85/31 and 85/0. Where the current forme differs from the base species, the search is among the spreads that give
+ * the current forme's stats; if several do and they would disagree on the base forme, the 85/31-or-0 one is taken, else the
+ * first found (this order), since the description holds no base-forme stat to tell them apart.
+ */
 const EV_ORDER = [85, 84, ...Array.from({ length: 253 }, (_, i) => 252 - i).filter((ev) => ev !== 85 && ev !== 84)];
 /** IVs in the order tried: 31, 0, then 30 down to 1. */
 const IV_ORDER = [31, 0, ...Array.from({ length: 30 }, (_, i) => 30 - i)];
 
 /**
  * A spread (with the neutral nature the set is packed with) whose stats, by the simulator's own formula, are the looking
- * Pokémon's described ones for `species` at its level. Throws when a stat has none.
+ * Pokémon's described ones for `species` at its level. Throws when a stat has none. Neutral nature only, so a Pokémon whose
+ * stat needs a boosting nature throws (other formats). At low levels several spreads give one stat; the first in the order
+ * above is taken, which may differ from the real one (the stat is the same, a later recompute of another forme may not be).
  */
 export function findSpread(
   battle: Battle,
@@ -528,7 +531,7 @@ function disableAndTrap(battle: Battle): void {
     pokemon.trapped = pokemon.maybeTrapped = false;
     battle.runEvent('TrapPokemon', pokemon);
     if (!pokemon.knownType || battle.dex.getImmunity('trapped', pokemon)) battle.runEvent('MaybeTrapPokemon', pokemon);
-    maybeTrappedByFoes(battle, pokemon);
+    if (battle.gen > 2) maybeTrappedByFoes(battle, pokemon);
   }
 }
 
