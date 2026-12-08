@@ -104,7 +104,7 @@ function effectId(text: unknown): string {
 }
 
 /** The sources of an `-enditem` line after which the holder did not consume its item. */
-const NOT_CONSUMED: ReadonlySet<string> = new Set(['knockoff', 'incinerate', 'corrosivegas', 'thief', 'covet', 'trick', 'switcheroo']);
+const NOT_CONSUMED: ReadonlySet<string> = new Set(['knockoff', 'incinerate', 'corrosivegas', 'thief', 'covet', 'trick', 'switcheroo', 'pickpocket']);
 
 /**
  * Notes what the client does not keep: where an item or ability came from, and the moves used. Called
@@ -127,8 +127,9 @@ function noteCarried(state: TrackerState, args: readonly unknown[], kwArgs: Reco
     if (from === 'stealeat') {
       const eater = keyOf(kwArgs.of);
       if (eater !== null) state.ateBerry.add(eater);
-    } else if (!NOT_CONSUMED.has(from) && effectId(args[2]) !== 'airballoon') {
-      // A popped Air Balloon is removed without being used up: the truth's `lastItem` stays as it was.
+    } else if (!NOT_CONSUMED.has(from) && effectId(args[2]) !== 'airballoon' && !(effectId(args[2]) === 'micleberry' && !kwArgs.eat)) {
+      // A popped Air Balloon is removed without being used up: the truth's `lastItem` stays as it was. Micle
+      // Berry's boost ending prints an untagged line with the berry (the eating printed `[eat]` earlier).
       state.lastItem.set(key, effectId(args[2]));
       if (kwArgs.eat || kwArgs.weaken) state.ateBerry.add(key);
     }

@@ -547,6 +547,15 @@ describe('tracker', () => {
       expect(p2(tracker).active!.item).toEqual({ state: 'gone', id: 'sitrusberry', original: true });
     });
 
+    it('lastItem follows what its holder used up, not what was taken from it', () => {
+      const tracker = started('|-enditem|p2a: Caterpie|Sitrus Berry|[eat]');
+      expect(p2(tracker).active!.lastItem).toBe('sitrusberry');
+      const taken = started('|-enditem|p2a: Caterpie|Leftovers|[silent]|[from] ability: Pickpocket|[of] p2a: Caterpie');
+      expect(p2(taken).active!.lastItem).toBe('');
+      const micle = started('|-enditem|p2a: Caterpie|Micle Berry');
+      expect(p2(micle).active!.lastItem).toBe('');
+    });
+
     it('an item that came by Trick is held and not original', () => {
       const tracker = started(
         '|-activate|p2a: Caterpie|move: Trick|[of] p1a: Blissey',
