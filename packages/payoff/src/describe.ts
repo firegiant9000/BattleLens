@@ -15,6 +15,9 @@ import type { LookingPokemon, OpposingPokemon, PositionDescription, PositionEffe
  *   statusSource, statusAttempts, baseSpecies, types, illusion, baseAbility: left unset (rebuild falls back)
  *   looking moveUses     {}  (the request's PP says it)
  *   exact, exactState    never set
+ *   own Pokémon under an Illusion: taken from the tracker's active entry (the stream names it as the disguise); the own
+ *   Pokémon the disguise is named after is described as not seen, whatever it did before (the tracker's one entry is the disguise's)
+ *   own bench Pokémon the tracker has not seen: appeared false, enteredTurn null, zero boosts (only an active or fainted one throws)
  * Silent volatiles the tracker never sees (lockedmove, choicelock, twoturnmove, truant, unburden, stall, ...) are missing
  * from the description as well; and `typechange` / `typeadd` leave `types` unset (see EFFECT_IDS).
  */
@@ -147,6 +150,16 @@ function lookingPokemon(view: PlayerView, own: OwnPokemon, tracker: TrackedPokem
   };
 }
 
+/**
+ * The tracked ability, else the set's. The stream names Calyrex's ability `asone` (its message), which is no ability of the
+ * simulator: the set's `asoneglastrier` or `asonespectrier` stands for it.
+ */
+function abilityOf(tracked: TrackedPokemon, set: PositionSet): string {
+  const id = tracked.ability?.id;
+  if (id === undefined) return set.ability;
+  return id === 'asone' && set.ability.startsWith('asone') ? set.ability : id;
+}
+
 function opposingPokemon(tracked: TrackedPokemon, set: PositionSet, active: boolean): OpposingPokemon {
   if (active && tracked.enteredTurn === null) fail(`the opposing active ${tracked.name} has no turn it came in`);
   const item = tracked.item;
@@ -162,7 +175,7 @@ function opposingPokemon(tracked: TrackedPokemon, set: PositionSet, active: bool
     item: item.state === 'gone' ? '' : item.state === 'held' ? item.id : set.item,
     lastItem: '',
     ateBerry: false,
-    ability: tracked.ability?.id ?? set.ability,
+    ability: abilityOf(tracked, set),
     terastallized: tracked.teraType,
     moveUses: tracked.moveUses,
     lastMove: null,
@@ -193,7 +206,18 @@ export function describeView(view: PlayerView, sets: readonly PositionSet[], see
   const foe = view.tracked.sides[foeSide];
   if (sets.length !== foe.team.length) fail(`${sets.length} sets were given for ${foe.team.length} opposing Pokémon`);
 
-  const team = view.team.map((pokemon) => lookingPokemon(view, pokemon, own.team.find((t) => t.name === pokemon.name)));
+  // An own Pokémon under an Illusion is shown by the stream under the name it imitates, which may be another Pokémon of the own
+  // team (the last one of the party). The request's active Pokémon, when the tracker has no entry of its name, is then the
+  // tracker's active entry, and the Pokémon named like that entry is described as not yet seen (its entry is the disguise's).
+  const requested = view.team.find((p) => p.active);
+  const disguise =
+    requested !== undefined && own.active !== null && own.active.name !== requested.name && !own.team.some((t) => t.name === requested.name)
+      ? own.active
+      : undefined;
+  const team = view.team.map((pokemon) => {
+    if (disguise === undefined) return lookingPokemon(view, pokemon, own.team.find((t) => t.name === pokemon.name));
+    return lookingPokemon(view, pokemon, pokemon.active ? disguise : pokemon.name === disguise.name ? undefined : own.team.find((t) => t.name === pokemon.name));
+  });
   const opposingTeam = foe.team.map((pokemon, i) => opposingPokemon(pokemon, sets[i] as PositionSet, foe.activeIndex === i));
   const weather = view.tracked.weather === null ? null : effect(view.tracked.weather, view.tracked.weatherBegan ?? view.turn);
   const terrain = view.tracked.terrain === null ? null : effect(view.tracked.terrain.id, view.tracked.terrain.began);
