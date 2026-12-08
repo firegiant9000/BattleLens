@@ -373,8 +373,9 @@ describe('rebuild', () => {
       opposing: {
         ...description.opposing,
         team: description.opposing.team.map((p) => (p.active ? p : { ...p, fainted: true, hp: { numerator: 0, denominator: 100 } })),
+        left: 1,
       },
-      };
+    };
     for (const p of team(rebuild(fainted), other(description.lookingSide))) {
       expect(p.hp === 0).toBe(p.fainted);
     }
@@ -605,6 +606,26 @@ describe('rebuild', () => {
     );
     expect(() => rebuild({ ...description, opposing: { ...description.opposing, left: 5 } })).toThrow(SimulatorError);
     expect(() => rebuild({ ...description, opposing: { ...description.opposing, left: 7 } })).toThrow(SimulatorError);
+    // A malformed description is a SimulatorError, not a TypeError.
+    expect(() => rebuild({ ...description, looking: undefined } as unknown as PositionDescription)).toThrow(SimulatorError);
+    const onActive = (change: Record<string, unknown>) => ({
+      ...description,
+      looking: { ...description.looking, team: description.looking.team.map((p) => (p.active ? { ...p, ...change } : p)) },
+    });
+    const active = description.looking.team.find((p) => p.active) as (typeof description.looking.team)[number];
+    expect(() => rebuild(onActive({ status: 'sleeping' }))).toThrow(/status/);
+    expect(() => rebuild(onActive({ terastallized: 'Fire' }))).toThrow(/Tera/);
+    expect(() => rebuild(onActive({ lastMove: 'notamove' }))).toThrow(/notamove/);
+    expect(() => rebuild(onActive({ lastItem: 'notanitem' }))).toThrow(/notanitem/);
+    expect(() => rebuild(onActive({ item: 'notanitem' }))).toThrow(/notanitem/);
+    expect(() => rebuild(onActive({ boosts: { ...active.boosts, atk: 7 } }))).toThrow(/atk/);
+    expect(() => rebuild(onActive({ boosts: { ...active.boosts, atk: 1.5 } }))).toThrow(/atk/);
+    expect(() => rebuild(onActive({ moves: active.moves.map((m, i) => (i === 0 ? { ...m, pp: 999 } : m)) }))).toThrow(/PP/);
+    // `left` cannot exceed what the fainted ones leave, and a full listing must match it.
+    const fainted = opposingTeam.map((p) => (p.active ? p : { ...p, fainted: true, hp: { numerator: 0, denominator: p.hp.denominator } }));
+    if (fainted.length > 1) {
+      expect(() => rebuild({ ...description, opposing: { ...description.opposing, team: fainted, left: 6 } })).toThrow(SimulatorError);
+    }
     expect(() =>
       rebuild({
         ...description,

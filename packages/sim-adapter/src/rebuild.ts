@@ -44,8 +44,8 @@ export function rebuild(description: PositionDescription): SimBattle {
   if (format.gameType !== 'singles') {
     throw new SimulatorError(`format ${format.id} is ${format.gameType}; only singles is handled`);
   }
-  const ordered = validate(description, format);
-  return simulate('rebuilding the position', () => wrap(build(description, ordered, format)));
+  // Validation runs inside `simulate` so that a malformed description (a missing field, a wrong type) is a SimulatorError too.
+  return simulate('rebuilding the position', () => wrap(build(description, validate(description, format), format)));
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -89,21 +89,43 @@ function validate(description: PositionDescription, format: SimFormat): Record<S
     if (new Set(team.map((pokemon) => pokemon.name)).size !== team.length) {
       throw new SimulatorError(`${id} lists two Pokémon with the same name`);
     }
-    for (const pokemon of team) validatePokemon(dex, id, pokemon, description.turn);
+    for (const pokemon of team) validatePokemon(dex, id, pokemon, description.turn, side.teraUsed);
     ordered[id] = [lead, ...team.filter((pokemon) => pokemon !== lead)];
   }
   const opposing = description.opposing;
   const unfainted = opposing.team.filter((pokemon) => !pokemon.fainted).length;
-  if (!Number.isInteger(opposing.left) || opposing.left < unfainted || opposing.left > FULL_TEAM) {
+  const fainted = opposing.team.length - unfainted;
+  if (!Number.isInteger(opposing.left) || opposing.left < unfainted || opposing.left > FULL_TEAM - fainted) {
     throw new SimulatorError(
-      `the opposing side has ${opposing.left} left; it lists ${unfainted} that have not fainted, and a side has at most ${FULL_TEAM}`,
+      `the opposing side has ${opposing.left} left; it lists ${unfainted} that have not fainted and ${fainted} that have, and a side has ${FULL_TEAM}`,
     );
+  }
+  if (opposing.team.length === FULL_TEAM && opposing.left !== unfainted) {
+    throw new SimulatorError(`the opposing side lists all ${FULL_TEAM} Pokémon, ${unfainted} not fainted, but has ${opposing.left} left`);
   }
   return ordered;
 }
 
-function validatePokemon(dex: Dex, side: SideId, pokemon: Described, turn: number): void {
+const STATUSES = ['', 'brn', 'par', 'slp', 'frz', 'psn', 'tox'];
+const BOOST_KEYS = ['atk', 'def', 'spa', 'spd', 'spe', 'accuracy', 'evasion'] as const;
+
+function validatePokemon(dex: Dex, side: SideId, pokemon: Described, turn: number, teraUsed: boolean): void {
   const who = `${pokemon.name} of ${side}`;
+  if (!STATUSES.includes(pokemon.status)) throw new SimulatorError(`${who} has the status ${JSON.stringify(pokemon.status)}`);
+  if (pokemon.terastallized !== null) {
+    if (!dex.types.get(pokemon.terastallized).exists) throw new SimulatorError(`${who} is Terastallized as ${JSON.stringify(pokemon.terastallized)}, not a type`);
+    if (!teraUsed) throw new SimulatorError(`${who} is Terastallized but its side has not used Tera`);
+  }
+  for (const key of BOOST_KEYS) {
+    const stage = pokemon.boosts[key];
+    if (!Number.isInteger(stage) || stage < -6 || stage > 6) throw new SimulatorError(`${who} has ${key} stage ${stage}`);
+  }
+  if (pokemon.lastMove !== null && !dex.moves.get(pokemon.lastMove).exists) {
+    throw new SimulatorError(`the format has no move ${JSON.stringify(pokemon.lastMove)} (the last move of ${who})`);
+  }
+  if (pokemon.lastItem !== '' && !dex.items.get(pokemon.lastItem).exists) {
+    throw new SimulatorError(`the format has no item ${JSON.stringify(pokemon.lastItem)} (the last item of ${who})`);
+  }
   if (pokemon.effects.length > 0) unsupported(`the effect ${pokemon.effects[0]?.id} on ${who}`);
   if (pokemon.transformedInto !== null) unsupported(`${who} having transformed into ${pokemon.transformedInto}`);
   const species = [pokemon.species, pokemon.exactState?.baseSpecies].filter((name): name is string => name !== undefined);
@@ -136,6 +158,13 @@ function validatePokemon(dex: Dex, side: SideId, pokemon: Described, turn: numbe
   if (isLooking(pokemon)) {
     if (!Number.isInteger(pokemon.maxHp) || pokemon.maxHp < 1) throw new SimulatorError(`${who} has maximum HP ${pokemon.maxHp}`);
     if (pokemon.maxHp < numerator && denominator === pokemon.maxHp) throw new SimulatorError(`${who} has more HP than its maximum`);
+    for (const move of pokemon.moves) {
+      const data = dex.moves.get(move.id);
+      const maxpp = data.noPPBoosts ? data.pp : Math.floor((data.pp * 8) / 5);
+      if (move.pp !== null && (!Number.isInteger(move.pp) || move.pp < 0 || move.pp > maxpp)) {
+        throw new SimulatorError(`${who} has ${move.pp} PP for ${move.id}, which has at most ${maxpp}`);
+      }
+    }
     for (const key of STAT_KEYS) {
       if (!Number.isInteger(pokemon.stats[key]) || pokemon.stats[key] < 1) throw new SimulatorError(`${who} has ${key} ${pokemon.stats[key]}`);
     }
@@ -332,12 +361,13 @@ function setPokemon(battle: Battle, p: Pokemon, d: Described, teraUsed: boolean,
   p.timesAttacked = exact?.timesAttacked ?? 0;
   // Once-per-battle flags the simulator sets on a Pokémon's first entry or first trigger and never resets, so a Pokémon that
   // has appeared has them (Battle Bond's `bondTriggered` is set by a first knock-out, which the description does not say, so it is not set).
-  // `heroMessageDisplayed` is cleared when Palafin switches out as Zero, so only the active Hero has it.
+  // `heroMessageDisplayed` is cleared when Palafin switches out as Zero and set at its next entry, so a benched Hero that has
+  // not yet come back has it false; the description cannot tell that one apart, and one that has come back is the likelier.
   p.previouslySwitchedIn = d.appeared ? Math.max(1, p.previouslySwitchedIn) : p.previouslySwitchedIn;
   p.swordBoost = d.appeared && p.baseAbility === 'intrepidsword';
   p.shieldBoost = d.appeared && p.baseAbility === 'dauntlessshield';
   p.syrupTriggered = d.appeared && p.baseAbility === 'supersweetsyrup';
-  p.heroMessageDisplayed = d.appeared && d.active && p.species.name === 'Palafin-Hero';
+  p.heroMessageDisplayed = d.appeared && p.species.name === 'Palafin-Hero';
   p.boosts = { ...d.boosts };
   p.lastMove = d.lastMove === null ? null : dex.getActiveMove(d.lastMove);
   if (exact !== undefined) p.types = [...exact.types];
@@ -455,7 +485,7 @@ function setStatus(battle: Battle, p: Pokemon, d: Described, turn: number, stand
       state.stage = 0;
     } else {
       const entered = d.enteredTurn ?? 0;
-      const byOrb = d.item === 'toxicorb' && d.statusBegan >= entered ? 1 : 0;
+      const byOrb = toId(d.item) === 'toxicorb' && d.statusBegan >= entered ? 1 : 0;
       state.stage = Math.min(15, Math.max(0, turn - Math.max(d.statusBegan, entered) - byOrb));
     }
   }
@@ -470,6 +500,16 @@ function setStatus(battle: Battle, p: Pokemon, d: Described, turn: number, stand
 
 /** The pass the simulator runs at the end of each turn, which sets disabled moves and trapping from what is in force. */
 function disableAndTrap(battle: Battle): void {
+  // A turn's end clears these two on every Pokémon, but turn 1's does not run for a new battle, and its start-up
+  // Intimidate or Download sets them; past turn 1 the described position has had a turn's end.
+  if (battle.turn > 1) {
+    for (const side of battle.sides) {
+      for (const pokemon of side.pokemon) {
+        pokemon.statsLoweredThisTurn = false;
+        pokemon.statsRaisedThisTurn = false;
+      }
+    }
+  }
   for (const side of battle.sides) {
     const pokemon = side.active[0];
     if (pokemon === undefined) throw new SimulatorError(`${side.id} has no active Pokémon`);
@@ -488,5 +528,25 @@ function disableAndTrap(battle: Battle): void {
     pokemon.trapped = pokemon.maybeTrapped = false;
     battle.runEvent('TrapPokemon', pokemon);
     if (!pokemon.knownType || battle.dex.getImmunity('trapped', pokemon)) battle.runEvent('MaybeTrapPokemon', pokemon);
+    maybeTrappedByFoes(battle, pokemon);
+  }
+}
+
+/** The end-of-turn pass that lets a foe's possible abilities (Shadow Tag, Arena Trap, Magnet Pull) mark `pokemon` as maybe trapped (battle.js, `endTurn`). */
+function maybeTrappedByFoes(battle: Battle, pokemon: Pokemon): void {
+  for (const source of pokemon.foes()) {
+    const species = (source.illusion || source).species;
+    if (!species.abilities) continue;
+    for (const abilitySlot in species.abilities) {
+      const abilityName = species.abilities[abilitySlot as keyof typeof species.abilities];
+      if (abilityName === source.ability) continue;
+      const rules = battle.ruleTable;
+      if ((rules.has('+hackmons') || !rules.has('obtainableabilities')) && !battle.format.team) continue;
+      if (abilitySlot === 'H' && species.unreleasedHidden) continue;
+      const ability = battle.dex.abilities.get(abilityName);
+      if (rules.has(`-ability:${ability.id}`)) continue;
+      if (pokemon.knownType && !battle.dex.getImmunity('trapped', pokemon)) continue;
+      battle.singleEvent('FoeMaybeTrapPokemon', ability, {}, pokemon, source);
+    }
   }
 }
