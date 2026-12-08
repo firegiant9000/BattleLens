@@ -299,8 +299,8 @@ The CI runs behind this table:
   `packages/testkit/test/tracker-check.test.ts` and `packages/tracker/test/tracker.test.ts`;
   `bench/test/ladder.test.ts` and `bench/test/sets.test.ts` changed existing tests. The fixes add no command.
 - Stage 2 wave 7 (branch `stage2/rebuild`, decisions 0040 and 0041, tasks S2-26 to S2-31): measured with
-  `npm run repro` on the development machine (Windows) at `0aa7a51` (clean tree; `42b6ac3` is the last code
-  commit): `repro: OK, 4 steps passed`, 69 test files and 1417 tests (1416 passed, 1 skipped: the exact rebuild
+  `npm run repro` on the development machine (Windows) at `03cee76`, the last code commit (clean tree):
+  `repro: OK, 4 steps passed`, 69 test files and 1431 tests (1430 passed, 1 skipped: the exact rebuild
   of the set table, which runs in the full tier only) against 66 and 1348 at the end of the review fixes, 88
   preserved files matching, 150 files passing the boundary check (143 before). The new test files are
   `packages/sim-adapter/test/rebuild.test.ts`, `packages/sim-adapter/test/rebuild-fidelity.test.ts` and
