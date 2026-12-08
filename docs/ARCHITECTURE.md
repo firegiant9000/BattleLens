@@ -24,9 +24,9 @@ Stage 1. This document notes those changes where they apply.
 
 | Folder | What it holds |
 | --- | --- |
-| `packages/` | The eleven workspace packages: six from Stage 0, `agents`, `arena` and `oracle-agents` from Stage 1, `player-view` and `reasoning-agents` from Stage 2 (npm workspaces, source only; decision 0003). |
-| `fixtures/` | `teams/` (four handwritten fixture teams) and `golden/` (recorded expected values). |
-| `bench/` | The throughput benchmark (`bench/suites/throughput/`), the baseline suite (`bench/suites/baseline/`), the ladder suite (`bench/suites/ladder/`), the seed ranges they share (`bench/suites/shared/seeds.ts`) and their tests (`bench/test/`). Each run writes new dated folders, under `bench/results/` unless another results folder is named on the command line. |
+| `packages/` | The twelve workspace packages: six from Stage 0, `agents`, `arena` and `oracle-agents` from Stage 1, `player-view`, `reasoning-agents` and `beliefs` from Stage 2 (npm workspaces, source only; decision 0003). |
+| `fixtures/` | `teams/` (four handwritten fixture teams) `golden/` (recorded expected values) and `sets/` (the committed set table, decision 0035). |
+| `bench/` | The throughput benchmark (`bench/suites/throughput/`), the baseline suite (`bench/suites/baseline/`), the ladder suite (`bench/suites/ladder/`), the set table program (`bench/suites/sets/`), the belief measurement (`bench/suites/beliefs/`), the seed ranges they share (`bench/suites/shared/seeds.ts`) and their tests (`bench/test/`). Each run writes new dated folders, under `bench/results/` unless another results folder is named on the command line. |
 | `scripts/` | Node programs: `repro.mjs`, `repro-historical.mjs` with `historical-normalize.mjs`, `check-boundaries.mjs`, `verify-preserved.mjs`, `write-format-support.mjs`. Tests of the first four are in `scripts/test/`. |
 | `research/` | The research track. `research/ml/` holds one Python replication of a round-2 result. Isolated from everything else. |
 | `models/` | `registry.json`, an empty list. |
@@ -167,7 +167,30 @@ guess `FIXED_GUESS`. It keeps nothing between games. It exports `FIXED_GUESS`, `
 refuses, throws, and the arena compromises the game (section 3).
 
 Third-party imports: none. It imports `core`, `calc-adapter` and `player-view` (section 2), and the
-row also lists `beliefs` and `payoff`, two packages that later waves add; the check accepts the row.
+row also lists `beliefs` and `payoff`; `beliefs` exists since wave 5, `payoff` is added by a later wave,
+and the check accepts a row that names a package that is not there.
+
+### `packages/beliefs`
+
+What a player may believe about the opposing team (decisions 0035 to 0037). `table.ts` holds the set table
+as a value: `SetTable` (the format, the simulator version, the number of teams, the first seed, and for each
+species the sets that the generator gave it, with their counts, largest first, then by `setKey`), `setKey`
+(one text per distinct set), `setTableHash`, `makeSetTable` (adds the hash and the id
+`sets-<format>-<first 16 characters of the hash>`) and `parseSetTable`, a strict parser. `beliefs.ts` holds
+`beliefsOf(view, table)`, which gives each Pokémon of the opposing tracked team the sets it may have and
+their weights (the counts, less the sets that disagree with the moves, an original item or ability, or a
+Tera type the view shows); `startBelief`, the same with no evidence; and `sampleSets`, which draws one set
+for each belief. A first-shown Greninja, Rockruff, Terapagos or Minior stands for every table key it can be
+(decision 0036). When no set fits, the belief is the start with `fits: false`. A species the table does not
+list throws `AdapterError('unlisted-species')` (section 3). The package reads no file and no ground truth:
+the table is passed in.
+
+Third-party imports: none (`node:crypto` for the hash). It imports `core` and `player-view` (section 2).
+
+The table is built by a program outside `packages/`, `bench/suites/sets/` (`npm run bench:sets`): it
+generates 200,000 teams from recorded seeds with the simulator's own generator and counts, for each species,
+the set each Pokémon was created with. The result is committed as `fixtures/sets/gen9randombattle.json`
+(decision 0035). Tests, `bench/` and `scripts/` load it and hand it to the beliefs.
 
 ### `packages/testkit`
 
@@ -262,6 +285,17 @@ detail. It writes `player/` and `oracle/` folders as the baseline suite does, ea
 `games.jsonl` and `summary.json`. `suite.ts` has the code and `run.ts` the command line (options `--seeds`,
 `--pairs`, `--matches`, `--results-dir`, `--stamp`, `--salt`). The command is in `docs/REPRODUCING.md`.
 
+### The set table program and the belief measurement (`bench/suites/sets/`, `bench/suites/beliefs/`)
+
+Stage 2 wave 5, decisions 0035 and 0037. Also in `bench/`, so the import table does not cover them.
+`npm run bench:sets` builds the set table (`build.ts` the code, `run.ts` the command line; options include
+`--replace` to overwrite the committed file). `npm run bench:beliefs` plays 1,000 games of the measurement
+seeds, `max-damage` against `max-damage`, with an oracle side that, at every decision, compares what
+`beliefsOf` gives each opposing Pokémon with the set the truth created it with, and counts the cases by turn
+and the cause of every miss. It writes `oracle/<stamp>-beliefs/` with `manifest.json`, `games.jsonl` and
+`summary.json` (options `--games`, `--results-dir`, `--stamp`, `--salt`). `suite.ts` has the code. The
+commands are in `docs/REPRODUCING.md`.
+
 ## 2. Import rules
 
 `scripts/check-boundaries.mjs` (`npm run check:boundaries`) reads every `.ts`, `.mts`, `.cts`, `.js`,
@@ -294,6 +328,7 @@ packages it may import are:
 | `agents` | `core` |
 | `arena` | `core`, `formats`, `sim-adapter` |
 | `oracle-agents` | `core`, `sim-adapter`, `calc-adapter`, `arena` |
+| `beliefs` | `core`, `player-view` |
 | `reasoning-agents` | `core`, `calc-adapter`, `player-view`, `beliefs`, `payoff` |
 
 The last three rows were added in Stage 1 (decisions 0020 and 0023); the boundary check covered 88
@@ -304,7 +339,8 @@ which the table does not cover. A package's own tests may import any of them.
 The `player-view` row came in Stage 2 wave 3 (decision 0032), after which the check covered 116 files
 (`docs/REPRODUCING.md`).
 The `reasoning-agents` row came in Stage 2 wave 4 (decision 0034), after which the check covered 128
-files. `beliefs` and `payoff` do not exist yet; a row may name a package that is not there.
+files. The `beliefs` row came in wave 5 (decisions 0035 to 0037), after which the check covered
+140 files. `payoff` does not exist yet; a row may name a package that is not there.
 A package folder that has no row in the table is a finding (`UNKNOWN-PACKAGE`), so a new package
 needs a row in the same change. The table keeps ground truth out of `tracker` and keeps `testkit` out of everything else.
 
@@ -417,7 +453,7 @@ supported on Linux only.
 - **Golden files**, `fixtures/golden/`: recorded expected values that tests compare against
   (`calc-unsupported.json`, `clone-fidelity.json`, `known-mismatches.json`).
 - **Benchmark**, `bench/`: the throughput benchmark, run with `npm run bench:throughput`, and the
-  baseline suite, run with `npm run bench:baseline`, and the ladder suite, run with `npm run bench:ladder`. Each run writes new dated folders under
+  baseline suite, run with `npm run bench:baseline`, the ladder suite, run with `npm run bench:ladder`, the set table program, run with `npm run bench:sets`, and the belief measurement, run with `npm run bench:beliefs`. Each run writes new dated folders under
   `bench/results/` and refuses to write into an existing one (decisions 0010 and 0025).
 - **Reproduction**: `npm run repro` runs the type-check, the smoke tests, `verify:preserved` and
   `check:boundaries`, and exits non-zero if any step failed. `npm run repro:historical` re-runs five

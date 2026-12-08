@@ -24,8 +24,8 @@
     "bench:throughput": "node --import tsx bench/suites/throughput/run.ts",
     "bench:baseline": "node --import tsx bench/suites/baseline/run.ts",
     "bench:ladder": "node --import tsx bench/suites/ladder/run.ts",
+    "bench:sets": "node --import tsx bench/suites/sets/run.ts",
     "bench:beliefs": "node --import tsx bench/suites/beliefs/run.ts",
-    "bench:sets":"node --import tsx bench/suites/sets/run.ts",
     "docs:formats": "node --import tsx scripts/write-format-support.mjs"
   },
   "devDependencies": {
