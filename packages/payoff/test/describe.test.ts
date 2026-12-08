@@ -59,7 +59,11 @@ describe('describeView', () => {
       expect(description.opposing.team.map((p) => p.name)).toEqual(foe.team.map((p) => p.name));
       description.opposing.team.forEach((p, i) => {
         expect(p.set).toBe(sets[i]);
-        expect(p.hp).toEqual({ numerator: foe.team[i]!.hp, denominator: foe.team[i]!.maxHp });
+        // A benched Regenerator holder is shown healed (its own test below), so it is left out here.
+        if (p.ability !== 'regenerator') expect(p.hp).toEqual({ numerator: foe.team[i]!.hp, denominator: foe.team[i]!.maxHp });
+        expect(p.lastItem).toBe(foe.team[i]!.lastItem);
+        expect(p.ateBerry).toBe(foe.team[i]!.ateBerry);
+        expect(p.transformedInto).toBe(foe.team[i]!.transformedInto);
         expect(p.active).toBe(foe.activeIndex === i);
         expect(p.appeared).toBe(true);
         expect('exact' in p).toBe(false);
@@ -96,6 +100,41 @@ describe('describeView', () => {
     expect(describeView(held, sets, SEED).opposing.team[0]!.item).toBe('leftovers');
     const unseen = withSide(view, foe, (s) => withPokemon(s, 0, (p) => ({ ...p, item: { state: 'unseen' } })));
     expect(describeView(unseen, sets, SEED).opposing.team[0]!.item).toBe(sets[0]!.item);
+  });
+
+  it('a benched, hurt opposing Regenerator holder is described healed by a third, an active or fainted or full one is not', () => {
+    const found = moves.find((p) => {
+      const foe = p.view.tracked.sides[other(p.view.side)];
+      return foe.team.some((_, i) => foe.activeIndex !== i);
+    }) as Position;
+    expect(found).toBeDefined();
+    const { view, sets } = found;
+    const foeId = other(view.side);
+    const foe = view.tracked.sides[foeId];
+    const bench = foe.team.findIndex((_, i) => foe.activeIndex !== i);
+    const shown = (change: Partial<TrackedPokemon>) =>
+      describeView(withSide(view, foeId, (s) => withPokemon(s, bench, (p) => ({ ...p, hp: 40, maxHp: 100, fainted: false, ability: { id: 'regenerator', original: true }, ...change }))), sets, SEED).opposing.team[bench]!;
+    expect(shown({}).hp).toEqual({ numerator: 73, denominator: 100 });
+    expect(shown({ hp: 80 }).hp).toEqual({ numerator: 100, denominator: 100 });
+    expect(shown({ hp: 100 }).hp).toEqual({ numerator: 100, denominator: 100 });
+    expect(shown({ fainted: true, hp: 0 }).hp.numerator).toBe(0);
+    expect(shown({ ability: { id: 'pressure', original: true } }).hp.numerator).toBe(40);
+  });
+
+  it('the tracker\'s lastItem, ateBerry and transformedInto are described for both sides, with the first species as the base species', () => {
+    const { view, sets } = first;
+    const foeId = other(view.side);
+    const foeIndex = 0;
+    const changed = withSide(
+      withSide(view, foeId, (s) => withPokemon(s, foeIndex, (p) => ({ ...p, lastItem: 'sitrusberry', ateBerry: true, transformedInto: 'Pikachu', firstSpecies: 'Ditto' }))),
+      view.side,
+      (s) => withPokemon(s, s.team.findIndex((p) => p.name === (view.team.find((o) => o.active) as { name: string }).name), (p) => ({ ...p, lastItem: 'leftovers', ateBerry: false })),
+    );
+    const description = describeView(changed, sets, SEED);
+    const foe = description.opposing.team[foeIndex]!;
+    expect(foe).toMatchObject({ lastItem: 'sitrusberry', ateBerry: true, transformedInto: 'Pikachu', baseSpecies: 'Ditto' });
+    expect(description.looking.team.find((p) => p.active)).toMatchObject({ lastItem: 'leftovers', ateBerry: false, transformedInto: null });
+    expect('baseSpecies' in description.looking.team.find((p) => p.active)!).toBe(false);
   });
 
   it('the stream\'s As One is the set\'s As One ability', () => {

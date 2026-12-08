@@ -8,11 +8,12 @@ import type { LookingPokemon, OpposingPokemon, PositionDescription, PositionEffe
  * What a player's view cannot give, and what describeView puts there instead (decision 0042 copies this list):
  *   slotConditions       []  on both sides (the tracker never sees Wish and drops Future Sight and Doom Desire)
  *   shiny                false (the request's details are not parsed for ', shiny'; it changes no rule of play)
- *   lastItem             ''  (the tracker does not say what an item that was used up was)
- *   ateBerry             false
  *   lastMove             null
- *   transformedInto      null (the tracker removes the transform volatile; a Ditto is seen as its copy)
- *   statusSource, statusAttempts, baseSpecies, types, illusion, baseAbility: left unset (rebuild falls back)
+ *   opposing benched Pokémon that are not fainted and have the ability regenerator (tracked, else the set's) and are below full
+ *   HP: the numerator is raised by floor(maxHp / 3) of the display (at most the whole), as the silent heal on switching out did
+ *   (the real figure after it is that or one more: an approximation)
+ *   lastItem, ateBerry, transformedInto, and baseSpecies (the first species seen) when transformed: from the tracker
+ *   statusSource, statusAttempts, types, illusion, baseAbility: left unset (rebuild falls back)
  *   looking moveUses     {}  (the request's PP says it)
  *   exact, exactState    never set
  *   own Pokémon under an Illusion: taken from the tracker's active entry (the stream names it as the disguise); the own
@@ -152,13 +153,14 @@ function lookingPokemon(view: PlayerView, own: OwnPokemon, tracker: TrackedPokem
     status: own.status,
     statusBegan: tracker?.statusBegan ?? null,
     item: own.item,
-    lastItem: '',
-    ateBerry: false,
+    lastItem: tracker?.lastItem ?? '',
+    ateBerry: tracker?.ateBerry ?? false,
     ability: own.ability,
     terastallized: own.terastallized,
     moveUses: {},
     lastMove: null,
-    transformedInto: null,
+    transformedInto: tracker?.transformedInto ?? null,
+    ...(tracker?.transformedInto != null && { baseSpecies: tracker.firstSpecies }),
     active: own.active,
     enteredTurn: tracker?.enteredTurn ?? null,
     boosts: tracker?.boosts ?? { atk: 0, def: 0, spa: 0, spd: 0, spe: 0, accuracy: 0, evasion: 0 },
@@ -186,23 +188,28 @@ function abilityOf(tracked: TrackedPokemon, set: PositionSet): string {
 function opposingPokemon(tracked: TrackedPokemon, set: PositionSet, active: boolean): OpposingPokemon {
   if (active && tracked.enteredTurn === null) fail(`the opposing active ${tracked.name} has no turn it came in`);
   const item = tracked.item;
+  const ability = abilityOf(tracked, set);
+  // A benched Regenerator holder healed a third of its HP silently when it switched out; the tracked HP is the one shown before.
+  const healed = !active && !tracked.fainted && ability === 'regenerator' && tracked.hp < tracked.maxHp;
+  const numerator = healed ? Math.min(tracked.maxHp, tracked.hp + Math.floor(tracked.maxHp / 3)) : tracked.hp;
   return {
     name: tracked.name,
     species: tracked.species,
-    hp: { numerator: tracked.hp, denominator: tracked.maxHp },
+    hp: { numerator, denominator: tracked.maxHp },
     fainted: tracked.fainted,
     shiny: false,
     appeared: true,
     status: tracked.status,
     statusBegan: tracked.statusBegan,
     item: item.state === 'gone' ? '' : item.state === 'held' ? item.id : set.item,
-    lastItem: '',
-    ateBerry: false,
-    ability: abilityOf(tracked, set),
+    lastItem: tracked.lastItem,
+    ateBerry: tracked.ateBerry,
+    ability,
     terastallized: tracked.teraType,
     moveUses: tracked.moveUses,
     lastMove: null,
-    transformedInto: null,
+    transformedInto: tracked.transformedInto,
+    ...(tracked.transformedInto !== null && { baseSpecies: tracked.firstSpecies }),
     active,
     enteredTurn: tracked.enteredTurn,
     boosts: tracked.boosts,
