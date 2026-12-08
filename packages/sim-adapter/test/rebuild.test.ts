@@ -6,6 +6,7 @@ import {
   importTeam,
   legalActions,
   logOf,
+  REBUILD_EFFECTS,
   rebuild,
   requestOf,
   restore,
@@ -14,7 +15,7 @@ import {
   step,
   truthOf,
 } from '@battlelens/sim-adapter';
-import type { PokemonTruth, PositionDescription, PositionPokemon, SimBattle, StepActions } from '@battlelens/sim-adapter';
+import type { EffectTruth, PokemonTruth, PositionDescription, PositionEffect, PositionPokemon, SimBattle, StepActions } from '@battlelens/sim-adapter';
 import { describeTruth, mulberry32, randomActions, randomTeam, seed4, tierSize } from '@battlelens/testkit';
 import { unwrap } from '../src/handle.js';
 import { findSpread } from '../src/rebuild.js';
@@ -78,7 +79,6 @@ function eachPlain(games: number, visit: (real: SimBattle, description: Position
     play(game, (real) => {
       const looking = SIDES[positionCounter++ % 2] as SideId;
       const description = describeTruth(real, looking, prngSeedOf(real));
-      if (!plain(description)) return;
       count++;
       visit(real, description, looking);
     });
@@ -207,13 +207,15 @@ function nextTurnDifference(real: SimBattle, description: PositionDescription, l
   const want = [...withoutClock(logOf(copy).slice(before.copy))];
   const got = [...withoutClock(logOf(rebuilt).slice(before.rebuilt))];
   let hintSetAside = false;
+  // The hint may be set aside only when exactly one log holds it; when both do, any difference is a real one.
+  const bothHaveHint = want.includes(ILLUSION_LEVEL_HINT) && got.includes(ILLUSION_LEVEL_HINT);
   for (let i = 0; i < Math.max(want.length, got.length); i++) {
     if (want[i] === got[i]) continue;
     // The one line that may be present in only one log: remove it from that log and go on comparing from the same place.
-    if (want[i] === ILLUSION_LEVEL_HINT) {
+    if (!bothHaveHint && want[i] === ILLUSION_LEVEL_HINT) {
       want.splice(i--, 1);
       hintSetAside = true;
-    } else if (got[i] === ILLUSION_LEVEL_HINT) {
+    } else if (!bothHaveHint && got[i] === ILLUSION_LEVEL_HINT) {
       got.splice(i--, 1);
       hintSetAside = true;
     } else {
@@ -480,7 +482,7 @@ describe('rebuild', () => {
     expect(unexplained).toEqual([]);
     expect(positions).toBeGreaterThan(tierSize({ smoke: 40, full: 200 }));
     // Pinned at smoke size: the sample is seeded, so these are exact (the full tier prints its own counts).
-    if (tierSize({ smoke: 1, full: 0 }) === 1) expect({ positions, identical, groups }).toEqual({ positions: 470, identical: 465, groups: { 'illusion-level-mod-hint': 5 } });
+    if (tierSize({ smoke: 1, full: 0 }) === 1) expect({ positions, identical, groups }).toEqual({ positions: 754, identical: 751, groups: { 'illusion-level-mod-hint': 3 } });
     expect(identical + Object.values(groups).reduce((a, b) => a + b, 0)).toBe(positions);
   });
 
@@ -585,24 +587,199 @@ describe('rebuild', () => {
     });
   });
 
-  it('an effect in the description is refused until rebuild can set it', () => {
-    const { description } = startOf(3);
-    const effect = { id: 'confusion', began: null };
-    const onActive = (list: typeof description.looking.team) => list.map((p) => (p.active ? { ...p, effects: [effect] } : p));
-    expect(() => rebuild({ ...description, looking: { ...description.looking, team: onActive(description.looking.team) } })).toThrow(
-      SimulatorError,
-    );
-    expect(() => rebuild({ ...description, looking: { ...description.looking, conditions: [effect] } })).toThrow(/confusion/);
-    expect(() => rebuild({ ...description, opposing: { ...description.opposing, slotConditions: [effect] } })).toThrow(SimulatorError);
-    expect(() => rebuild({ ...description, weather: { id: 'raindance', began: null } })).toThrow(/raindance/);
-    expect(() => rebuild({ ...description, terrain: { id: 'grassyterrain', began: null } })).toThrow(SimulatorError);
-    expect(() => rebuild({ ...description, field: [{ id: 'trickroom', began: null }] })).toThrow(/trickroom/);
-    expect(() =>
-      rebuild({
-        ...description,
-        looking: { ...description.looking, team: description.looking.team.map((p) => (p.active ? { ...p, transformedInto: 'Pikachu' } : p)) },
-      }),
-    ).toThrow(/transformed/);
+  describe('effects', () => {
+    const effect = (id: string, exact: EffectTruth = {}, extra: Partial<PositionEffect> = {}): PositionEffect => ({ id, began: null, exact, ...extra });
+    // A choice item keeps a choice lock (the simulator drops the lock of a holder that has none).
+    const withEffects = (d: PositionDescription, effects: PositionEffect[]): PositionDescription => ({
+      ...d,
+      looking: { ...d.looking, team: d.looking.team.map((p) => (p.active ? { ...p, effects, item: 'choiceband' } : p)) },
+    });
+    const activeMoves = (d: PositionDescription) => (d.looking.team.find((p) => p.active) as PositionDescription['looking']['team'][number]).moves;
+    const volatiles = (b: SimBattle, side: SideId) => truthOf(b).sides[side].active?.volatiles ?? {};
+    const enabled = (b: SimBattle) =>
+      ((moveRequestOf(b, 'p1')['active'] as { moves: { id: string; disabled?: boolean }[] }[])[0]?.moves ?? []).filter((m) => !m.disabled).map((m) => m.id);
+    const playOn = (b: SimBattle, n: number) => step(b, randomActions(b, mulberry32(n)));
+    const blissey = lines('Blissey @ Leftovers', ['Ability: Natural Cure'], ['Soft-Boiled']);
+
+    it('Encore: the rebuilt side may only choose the encored move', () => {
+      const d = startOf(3).description;
+      const move = activeMoves(d)[1]?.id as string;
+      const rebuilt = rebuild(withEffects(d, [effect('encore', { duration: 3, move })]));
+      expect(volatiles(rebuilt, 'p1')['encore']).toMatchObject({ duration: 3, move });
+      expect(enabled(rebuilt)).toEqual([move]);
+    });
+
+    it('a choice lock, a locked move and a two-turn move each leave one move to choose', () => {
+      const d = startOf(3).description;
+      const move = activeMoves(d)[1]?.id as string;
+      for (const id of ['choicelock', 'lockedmove', 'twoturnmove']) {
+        const rebuilt = rebuild(withEffects(d, [effect(id, { move, duration: 2 })]));
+        expect(volatiles(rebuilt, 'p1')[id], id).toMatchObject({ move });
+        expect(enabled(rebuilt), id).toEqual([move]);
+        expect(unwrap(rebuilt).effect.id, id).toBe('');
+        playOn(rebuilt, 1);
+      }
+    });
+
+    it('a Substitute, Leech Seed, Taunt and confusion are on the rebuilt Pokémon', () => {
+      const d = startOf(3).description;
+      const maxHp = (d.looking.team.find((p) => p.active) as { maxHp: number }).maxHp;
+      const rebuilt = rebuild(withEffects(d, [effect('substitute'), effect('leechseed'), effect('taunt', { duration: 2 }), effect('confusion')]));
+      const v = volatiles(rebuilt, 'p1');
+      expect(v['substitute']?.hp).toBe(Math.floor(maxHp / 4));
+      expect(v['leechseed']).toBeDefined();
+      expect(v['taunt']?.duration).toBe(2);
+      expect(v['confusion']?.time).toBeGreaterThanOrEqual(1);
+      expect(volatiles(rebuild(withEffects(d, [effect('confusion')])), 'p1')['confusion']?.time).toBe(v['confusion']?.time);
+      // In play: the seeded Pokémon is drained at the end of the turn.
+      const seeded = rebuild(withEffects(d, [effect('leechseed')]));
+      step(seeded, { p1: { kind: 'move', slot: 1 }, p2: { kind: 'move', slot: 1 } });
+      expect(logOf(seeded).some((line) => line.includes('[from] Leech Seed'))).toBe(true);
+    });
+
+    it("two layers of Spikes hurt a Pokémon that switches in by the simulator's amount", () => {
+      const snorlax = lines('Snorlax @ Choice Band', ['Ability: Immunity'], ['Body Slam']);
+      const real = scripted(`${blissey}\n\n${snorlax}`, blissey);
+      const d = describeTruth(real, 'p1', seed4(5));
+      const rebuilt = rebuild({ ...d, looking: { ...d.looking, conditions: [{ id: 'spikes', began: null, layers: 2 }] } });
+      expect(truthOf(rebuilt).sides.p1.conditions['spikes']?.layers).toBe(2);
+      step(rebuilt, { p1: { kind: 'switch', slot: 2 }, p2: { kind: 'move', slot: 1 } });
+      const hurt = truthOf(rebuilt).sides.p1.active;
+      expect(hurt?.name).toBe('Snorlax');
+      expect(hurt?.maxHp).toBeGreaterThan(0);
+      expect((hurt?.maxHp ?? 0) - (hurt?.hp ?? 0)).toBe(Math.floor((hurt?.maxHp ?? 0) / 6));
+    });
+
+    it('a screen that began on turn 3 has the turns left that the simulator would give it at turn 5', () => {
+      const d = startOf(3).description;
+      const rebuilt = rebuild({ ...d, turn: 5, looking: { ...d.looking, conditions: [{ id: 'reflect', began: 3 }] } });
+      expect(truthOf(rebuilt).sides.p1.conditions['reflect']?.duration).toBe(3);
+      expect(() => rebuild({ ...d, turn: 9, looking: { ...d.looking, conditions: [{ id: 'reflect', began: 3 }] } })).toThrow(/reflect/);
+    });
+
+    it('weather, terrain and Trick Room carry their durations', () => {
+      const d = startOf(3).description;
+      const rebuilt = rebuild({
+        ...d,
+        turn: 3,
+        weather: { id: 'raindance', began: null, exact: { duration: 3 } },
+        terrain: { id: 'grassyterrain', began: 2 },
+        field: [{ id: 'trickroom', began: 1 }],
+      });
+      const truth = truthOf(rebuilt);
+      expect(truth.weather).toMatchObject({ id: 'raindance', duration: 3 });
+      expect(truth.terrain).toMatchObject({ id: 'grassyterrain', duration: 4 });
+      expect(truth.field['trickroom']?.duration).toBe(3);
+      playOn(rebuilt, 2);
+      expect(logOf(rebuilt).some((line) => line.startsWith('|-weather|RainDance|[upkeep]'))).toBe(true);
+      expect(truthOf(rebuilt).weather?.duration).toBe(2);
+    });
+
+    it('a Pokémon that has transformed has the copied stats, moves and types, and plays the same next turn', () => {
+      const ditto = lines('Ditto @ Leftovers', ['Ability: Imposter'], ['Transform']);
+      const real = scripted(ditto, blissey);
+      step(real, { p1: { kind: 'move', slot: 1 }, p2: { kind: 'move', slot: 1 } });
+      const description = describeTruth(real, 'p1', prngSeedOf(real));
+      expect(description.looking.team[0]?.transformedInto).toBe('Blissey');
+      const rebuilt = rebuild(description);
+      expect(team(rebuilt, 'p1').map((p) => stateOf(p, true))).toEqual(team(real, 'p1').map((p) => stateOf(p, true)));
+      expect(truthOf(rebuilt).sides.p1.active).toMatchObject({ transformed: true, stats: truthOf(real).sides.p1.active?.stats });
+      expect(pokemonOf(moveRequestOf(rebuilt, 'p1'))).toEqual(pokemonOf(moveRequestOf(real, 'p1')));
+      expect(nextTurnDifference(real, description, 'p1', 3)?.line).toBeUndefined();
+    });
+
+    it('a species the format does not have throws SimulatorError', () => {
+      const d = startOf(3).description;
+      const bad = { ...d, looking: { ...d.looking, team: d.looking.team.map((p) => (p.active ? { ...p, species: 'Notamon' } : p)) } };
+      expect(() => rebuild(bad)).toThrow(SimulatorError);
+    });
+
+    it('a state rebuild does not know how to set throws SimulatorError, and one unknown effect among known ones still throws', () => {
+      const d = startOf(3).description;
+      const bad = effect('notaneffect');
+      expect(() => rebuild(withEffects(d, [bad]))).toThrow(/notaneffect/);
+      expect(() => rebuild(withEffects(d, [effect('taunt', { duration: 2 }), bad, effect('leechseed')]))).toThrow(/notaneffect/);
+      expect(() => rebuild({ ...d, looking: { ...d.looking, conditions: [bad] } })).toThrow(/notaneffect/);
+      expect(() => rebuild({ ...d, opposing: { ...d.opposing, slotConditions: [effect('spikes')] } })).toThrow(/spikes/);
+      expect(() => rebuild({ ...d, opposing: { ...d.opposing, conditions: [effect('taunt')] } })).toThrow(/taunt/);
+      expect(() => rebuild({ ...d, weather: { id: 'desolateland', began: null } })).toThrow(/desolateland/);
+      expect(() => rebuild({ ...d, terrain: { id: 'raindance', began: null } })).toThrow(/raindance/);
+      expect(() => rebuild({ ...d, field: [{ id: 'notaneffect', began: null }] })).toThrow(/notaneffect/);
+      expect(() => rebuild({ ...d, looking: { ...d.looking, conditions: [{ id: 'spikes', began: null, layers: 4 }] } })).toThrow(/layers/);
+      const bench = d.looking.team.map((p) => (p.active ? p : { ...p, effects: [effect('taunt')] }));
+      if (bench.some((p) => !p.active)) expect(() => rebuild({ ...d, looking: { ...d.looking, team: bench } })).toThrow(SimulatorError);
+      expect(() =>
+        rebuild({ ...d, looking: { ...d.looking, team: d.looking.team.map((p) => (p.active ? { ...p, transformedInto: 'Pikachu' } : p)) } }),
+      ).toThrow(/transformed/);
+    });
+
+    it('every effect id in REBUILD_EFFECTS can be set and leaves the new battle without a half-started effect', { timeout: 120_000 }, () => {
+      const d = startOf(3).description;
+      const move = activeMoves(d)[0]?.id as string;
+      const sets = {
+        weather: ['hail', 'raindance', 'sandstorm', 'snowscape', 'sunnyday'],
+        terrain: ['electricterrain', 'grassyterrain', 'mistyterrain', 'psychicterrain'],
+        field: ['fairylock', 'gravity', 'iondeluge', 'magicroom', 'mudsport', 'trickroom', 'watersport', 'wonderroom'],
+        side: ['auroraveil', 'lightscreen', 'luckychant', 'mist', 'reflect', 'safeguard', 'spikes', 'stealthrock', 'stickyweb', 'tailwind', 'toxicspikes'],
+        slot: ['futuremove', 'healingwish', 'lunardance', 'revivalblessing', 'wish'],
+      };
+      for (const id of REBUILD_EFFECTS) {
+        const placed = effect(id, id === 'partiallytrapped' ? { source: 'wrap' } : {}, { move: id === 'futuremove' ? 'futuresight' : move });
+        let description: PositionDescription;
+        let truth: (b: SimBattle) => Record<string, unknown>;
+        if (sets.weather.includes(id)) [description, truth] = [{ ...d, weather: placed }, (b) => ({ [id]: truthOf(b).weather?.id === id ? 1 : undefined })];
+        else if (sets.terrain.includes(id)) [description, truth] = [{ ...d, terrain: placed }, (b) => ({ [id]: truthOf(b).terrain?.id === id ? 1 : undefined })];
+        else if (sets.field.includes(id)) [description, truth] = [{ ...d, field: [placed] }, (b) => truthOf(b).field];
+        else if (sets.side.includes(id)) [description, truth] = [{ ...d, looking: { ...d.looking, conditions: [placed] } }, (b) => truthOf(b).sides.p1.conditions];
+        else if (sets.slot.includes(id)) [description, truth] = [{ ...d, looking: { ...d.looking, slotConditions: [placed] } }, (b) => truthOf(b).sides.p1.slotConditions];
+        else [description, truth] = [withEffects(d, [placed]), (b) => volatiles(b, 'p1')];
+        const rebuilt = rebuild(description);
+        expect(truth(rebuilt)[id], id).toBeDefined();
+        expect(unwrap(rebuilt).effect.id, id).toBe('');
+        // A commanded Pokémon must pass, and a Revival Blessing slot asks for a revival when anything switches in, so neither is played on.
+        if (id !== 'commanded' && id !== 'revivalblessing') expect(() => playOn(rebuilt, 4), id).not.toThrow();
+      }
+    });
+
+    /** What the description carries of the effects and the transform, as a plain value: numbers by id, and the order each started in. */
+    function carried(battle: SimBattle) {
+      const sets = (effects: Readonly<Record<string, EffectTruth>>) => ({
+        byId: Object.fromEntries(Object.entries(effects).map(([id, { order: _order, ...rest }]) => [id, rest])),
+        order: Object.entries(effects).sort((a, b) => (a[1].order ?? 0) - (b[1].order ?? 0)).map(([id]) => id),
+      });
+      const t = truthOf(battle);
+      const field = (e: ({ id: string } & EffectTruth) | null) => (e === null ? null : sets({ [e.id]: e }));
+      return {
+        weather: field(t.weather),
+        terrain: field(t.terrain),
+        field: sets(t.field),
+        sides: SIDES.map((side) => ({
+          conditions: sets(t.sides[side].conditions),
+          slotConditions: sets(t.sides[side].slotConditions),
+          active: t.sides[side].active === null ? null : {
+            volatiles: sets(t.sides[side].active.volatiles),
+            transformed: t.sides[side].active.transformed,
+            transformedInto: t.sides[side].active.transformedInto,
+            species: t.sides[side].active.species,
+            types: t.sides[side].active.types,
+            stats: t.sides[side].active.stats,
+            boosts: t.sides[side].active.boosts,
+          },
+        })),
+      };
+    }
+
+    it('at every position of the seeded games the rebuilt effects, transform and boosts equal the real ones', { timeout: 120_000 }, () => {
+      const seen: Record<string, number> = {};
+      const count = eachPlain(GAMES, (real, description) => {
+        const rebuilt = rebuild(description);
+        expect(carried(rebuilt)).toEqual(carried(real));
+        for (const p of [...description.looking.team, ...description.opposing.team]) for (const e of p.effects) seen[e.id] = (seen[e.id] ?? 0) + 1;
+      });
+      console.log(`carried effects: ${count} positions, volatiles ${JSON.stringify(seen)}`);
+      expect(Object.keys(seen).length).toBeGreaterThan(5);
+    });
+
   });
 
   it('a description that is not an ordinary move request, or is not buildable, throws SimulatorError', () => {

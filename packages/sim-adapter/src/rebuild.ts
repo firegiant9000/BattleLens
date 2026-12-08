@@ -5,7 +5,7 @@ import type { SideId } from '@battlelens/core';
 import { create, reseed } from './battle.js';
 import { requireFormat, simulate, toSimSeed, unwrap, wrap } from './handle.js';
 import type { SimBattle, SimFormat } from './handle.js';
-import type { LookingPokemon, OpposingPokemon, PositionDescription } from './position.js';
+import type { LookingPokemon, OpposingPokemon, PositionDescription, PositionEffect } from './position.js';
 
 type SimSet = NonNullable<ReturnType<typeof ps.Teams.unpack>>[number];
 type Dex = ReturnType<typeof ps.Dex.forFormat>;
@@ -21,6 +21,53 @@ const toId = (text: string) => ps.Dex.toID(text);
 function isLooking(pokemon: Described): pokemon is LookingPokemon {
   return 'maxHp' in pokemon;
 }
+
+// ---------------------------------------------------------------------------------------------------------
+// The effects `rebuild` has a rule for. An id outside these lists is refused in validation, so nothing is left out.
+
+const VOLATILE_IDS = [
+  'aquaring', 'attract', 'charge', 'choicelock', 'commanded', 'confusion', 'curse', 'destinybond', 'disable', 'dragoncheer', 'embargo',
+  'encore', 'flashfire', 'focusenergy', 'gastroacid', 'glaiverush', 'healblock', 'imprison', 'ingrain', 'laserfocus', 'leechseed',
+  'lockedmove', 'magnetrise', 'minimize', 'mustrecharge', 'nightmare', 'noretreat', 'octolock', 'partiallytrapped', 'perishsong',
+  'protosynthesis', 'quarkdrive', 'saltcure', 'slowstart', 'smackdown', 'stall', 'substitute', 'syrupbomb', 'tarshot', 'taunt',
+  'telekinesis', 'throatchop', 'torment', 'truant', 'twoturnmove', 'unburden', 'yawn',
+  // The volatile a two-turn move adds for itself while it is charging.
+  'bounce', 'dig', 'dive', 'electroshot', 'fly', 'freezeshock', 'geomancy', 'iceburn', 'meteorbeam', 'phantomforce', 'razorwind',
+  'shadowforce', 'skullbash', 'skyattack', 'solarbeam', 'solarblade',
+] as const;
+const SIDE_CONDITION_IDS = [
+  'auroraveil', 'lightscreen', 'luckychant', 'mist', 'reflect', 'safeguard', 'spikes', 'stealthrock', 'stickyweb', 'tailwind', 'toxicspikes',
+] as const;
+const SLOT_CONDITION_IDS = ['futuremove', 'healingwish', 'lunardance', 'revivalblessing', 'wish'] as const;
+const WEATHER_IDS = ['hail', 'raindance', 'sandstorm', 'snowscape', 'sunnyday'] as const;
+const TERRAIN_IDS = ['electricterrain', 'grassyterrain', 'mistyterrain', 'psychicterrain'] as const;
+const FIELD_EFFECT_IDS = ['fairylock', 'gravity', 'iondeluge', 'magicroom', 'mudsport', 'trickroom', 'watersport', 'wonderroom'] as const;
+
+/**
+ * Every effect id `rebuild` can set: volatiles, side conditions, slot conditions, weather, terrain and field effects. A
+ * description holding any other id makes `rebuild` throw before it builds anything. (Not set, and so refused: Stockpile,
+ * Bide, Uproar, Rollout and the other effects whose state the description cannot carry, the primal weathers, and any
+ * effect of another format.)
+ */
+export const REBUILD_EFFECTS: readonly string[] = [
+  ...VOLATILE_IDS, ...SIDE_CONDITION_IDS, ...SLOT_CONDITION_IDS, ...WEATHER_IDS, ...TERRAIN_IDS, ...FIELD_EFFECT_IDS,
+];
+
+/** Volatiles a foe inflicts: their source is the opposing active Pokémon. */
+const FOE_SOURCE: readonly string[] = [
+  'attract', 'curse', 'disable', 'embargo', 'encore', 'gastroacid', 'healblock', 'leechseed', 'nightmare', 'octolock', 'partiallytrapped',
+  'saltcure', 'smackdown', 'syrupbomb', 'tarshot', 'taunt', 'telekinesis', 'throatchop', 'torment', 'yawn',
+];
+/** Volatiles whose starter throws or needs an event the new battle does not have: the state is assigned, not started. */
+const ASSIGNED: readonly string[] = [
+  'attract', 'charge', 'choicelock', 'commanded', 'nightmare', 'octolock', 'protosynthesis', 'quarkdrive', 'smackdown', 'twoturnmove',
+  'bounce', 'dig', 'dive', 'electroshot', 'fly', 'freezeshock', 'geomancy', 'iceburn', 'meteorbeam', 'phantomforce', 'razorwind',
+  'shadowforce', 'skullbash', 'skyattack', 'solarbeam', 'solarblade',
+];
+/** Side conditions a foe sets on the side: their source is the opposing active Pokémon. */
+const HAZARDS: readonly string[] = ['spikes', 'stealthrock', 'stickyweb', 'toxicspikes'];
+/** Volatiles that need the move that set them. */
+const NEEDS_MOVE: readonly string[] = ['choicelock', 'lockedmove'];
 
 /**
  * Builds a new singles battle at the described position: the teams, then each Pokémon's state. A description it cannot
@@ -59,6 +106,14 @@ function unsupported(what: string): never {
   throw new SimulatorError(`rebuild cannot set ${what} yet`);
 }
 
+function checkEffects(effects: readonly PositionEffect[], allowed: readonly string[], what: string, where?: string): void {
+  for (const effect of effects) {
+    if (!allowed.includes(effect.id) || !REBUILD_EFFECTS.includes(effect.id)) {
+      unsupported(`${what} ${effect.id}${where === undefined ? '' : ` on ${where}`}`);
+    }
+  }
+}
+
 function validate(description: PositionDescription, format: SimFormat): Record<SideId, readonly Described[]> {
   const dex = ps.Dex.forFormat(format);
   if (!SIDE_IDS.includes(description.lookingSide)) {
@@ -67,15 +122,27 @@ function validate(description: PositionDescription, format: SimFormat): Record<S
   if (!Number.isInteger(description.turn) || description.turn < 1) {
     throw new SimulatorError(`the turn is ${description.turn}; a move request needs a whole turn from 1`);
   }
-  if (description.weather !== null) unsupported(`weather ${description.weather.id}`);
-  if (description.terrain !== null) unsupported(`terrain ${description.terrain.id}`);
-  for (const effect of description.field) unsupported(`the field effect ${effect.id}`);
+  if (description.weather !== null) checkEffects([description.weather], WEATHER_IDS, 'weather');
+  if (description.terrain !== null) checkEffects([description.terrain], TERRAIN_IDS, 'terrain');
+  checkEffects(description.field, FIELD_EFFECT_IDS, 'the field effect');
 
   const ordered = {} as Record<SideId, readonly Described[]>;
   for (const id of SIDE_IDS) {
     const side = sideOf(description, id);
-    for (const effect of side.conditions) unsupported(`the side condition ${effect.id} on ${id}`);
-    for (const effect of side.slotConditions) unsupported(`the slot condition ${effect.id} on ${id}`);
+    checkEffects(side.conditions, SIDE_CONDITION_IDS, 'the side condition', id);
+    checkEffects(side.slotConditions, SLOT_CONDITION_IDS, 'the slot condition', id);
+    for (const effect of side.conditions) {
+      const layers = effect.layers ?? effect.exact?.layers;
+      const most = effect.id === 'spikes' ? 3 : effect.id === 'toxicspikes' ? 2 : 1;
+      if (layers !== undefined && (!Number.isInteger(layers) || layers < 1 || layers > most)) {
+        throw new SimulatorError(`${effect.id} on ${id} has ${layers} layers; it has from 1 to ${most}`);
+      }
+    }
+    for (const effect of side.slotConditions) {
+      if (effect.id === 'futuremove' && !dex.moves.get(effect.move ?? effect.exact?.move ?? '').exists) {
+        throw new SimulatorError(`the delayed move on ${id} names no move`);
+      }
+    }
     const team: readonly Described[] = side.team;
     if (team.length < 1 || team.length > FULL_TEAM) {
       throw new SimulatorError(`${id} lists ${team.length} Pokémon; a side has from 1 to ${FULL_TEAM}`);
@@ -92,8 +159,16 @@ function validate(description: PositionDescription, format: SimFormat): Record<S
     for (const pokemon of team) validatePokemon(dex, id, pokemon, description.turn, side.teraUsed);
     ordered[id] = [lead, ...team.filter((pokemon) => pokemon !== lead)];
   }
+  for (const id of SIDE_IDS) {
+    const foes = ordered[id === 'p1' ? 'p2' : 'p1'];
+    for (const pokemon of ordered[id]) {
+      if (pokemon.transformedInto !== null && findTransformTarget(foes, pokemon.transformedInto) === undefined) {
+        throw new SimulatorError(`${pokemon.name} of ${id} has transformed into ${pokemon.transformedInto}, which is not on the other side`);
+      }
+    }
+  }
   const opposing = description.opposing;
-  const unfainted = opposing.team.filter((pokemon) => !pokemon.fainted).length;
+  const unfainted =opposing.team.filter((pokemon) => !pokemon.fainted).length;
   const fainted = opposing.team.length - unfainted;
   if (!Number.isInteger(opposing.left) || opposing.left < unfainted || opposing.left > FULL_TEAM - fainted) {
     throw new SimulatorError(
@@ -126,8 +201,15 @@ function validatePokemon(dex: Dex, side: SideId, pokemon: Described, turn: numbe
   if (pokemon.lastItem !== '' && !dex.items.get(pokemon.lastItem).exists) {
     throw new SimulatorError(`the format has no item ${JSON.stringify(pokemon.lastItem)} (the last item of ${who})`);
   }
-  if (pokemon.effects.length > 0) unsupported(`the effect ${pokemon.effects[0]?.id} on ${who}`);
-  if (pokemon.transformedInto !== null) unsupported(`${who} having transformed into ${pokemon.transformedInto}`);
+  if (!pokemon.active && pokemon.effects.length > 0) throw new SimulatorError(`${who} is not active but has the effect ${pokemon.effects[0]?.id}`);
+  checkEffects(pokemon.effects, VOLATILE_IDS, 'the effect', who);
+  for (const effect of pokemon.effects) {
+    const move = effect.move ?? effect.exact?.move;
+    if (NEEDS_MOVE.includes(effect.id) && !dex.moves.get(move ?? '').exists) throw new SimulatorError(`${effect.id} on ${who} names no move`);
+    if (effect.id === 'partiallytrapped' && !dex.moves.get(effect.exact?.source ?? move ?? '').exists) {
+      throw new SimulatorError(`partiallytrapped on ${who} names no trapping move`);
+    }
+  }
   const species = [pokemon.species, pokemon.exactState?.baseSpecies].filter((name): name is string => name !== undefined);
   for (const name of species) {
     if (!dex.species.get(name).exists) throw new SimulatorError(`the format has no species ${JSON.stringify(name)} (${who})`);
@@ -262,6 +344,7 @@ function build(description: PositionDescription, ordered: Record<SideId, readonl
     });
   }
   battle.turn = description.turn;
+  applyEffects(battle, description, ordered, stand);
   disableAndTrap(battle);
   battle.makeRequest('move');
   // Last: every draw made while building (genders, the stand-ins above) is then irrelevant to the next turn.
@@ -293,6 +376,8 @@ function wipeStartUp(battle: Battle): void {
 function setPokemon(battle: Battle, p: Pokemon, d: Described, teraUsed: boolean, turn: number, stand: Stand): void {
   const exact = d.exactState;
   const dex = battle.dex;
+  // A transformed Pokémon's own species is its base one; the copied species is set by Transform afterwards.
+  const ownSpecies = d.transformedInto === null ? d.species : exact?.baseSpecies ?? d.species;
 
   // Forme. `clearVolatile` has already returned it to its base species. Where the current forme differs it is applied
   // by the simulator's own recompute (`setSpecies`, which runs no log and does not change the maximum HP set at
@@ -300,13 +385,13 @@ function setPokemon(battle: Battle, p: Pokemon, d: Described, teraUsed: boolean,
   // The details string keeps the base species for a forme that is not permanent (Morpeko-Hangry), as the simulator's does.
   if (isLooking(d)) {
     // The set the simulator recomputes stats from, so that every recompute gives the described stats.
-    const spread = findSpread(battle, dex.species.get(d.species), d);
+    const spread = findSpread(battle, dex.species.get(ownSpecies), d);
     Object.assign(p.set.evs, spread.evs);
     Object.assign(p.set.ivs, spread.ivs);
   }
   const details = p.getUpdatedDetails();
-  if (d.species !== p.species.name) {
-    if (p.setSpecies(dex.species.get(d.species), null) === null) {
+  if (ownSpecies !== p.species.name) {
+    if (p.setSpecies(dex.species.get(ownSpecies), null) === null) {
       throw new SimulatorError(`the simulator refused the forme ${d.species} for ${d.name}`);
     }
   }
@@ -350,9 +435,7 @@ function setPokemon(battle: Battle, p: Pokemon, d: Described, teraUsed: boolean,
   p.ateBerry = d.ateBerry;
   p.usedItemThisTurn = false;
   p.itemKnockedOff = exact?.itemKnockedOff ?? false;
-  p.ability = toId(d.ability);
-  p.abilityState = battle.initEffectState({ id: p.ability, target: p });
-  if (exact !== undefined) Object.assign(p.abilityState, exact.abilityState);
+  setAbility(battle, p, d);
   p.timesAttacked = exact?.timesAttacked ?? 0;
   // Once-per-battle flags the simulator sets on a Pokémon's first entry or first trigger and never resets, so a Pokémon that
   // has appeared has them (Battle Bond's `bondTriggered` is set by a first knock-out, which the description does not say, so it is not set).
@@ -394,6 +477,12 @@ function setPokemon(battle: Battle, p: Pokemon, d: Described, teraUsed: boolean,
 
   setMoveSlots(p, d);
   setStatus(battle, p, d, turn, stand);
+}
+
+function setAbility(battle: Battle, p: Pokemon, d: Described): void {
+  p.ability = toId(d.ability);
+  p.abilityState = battle.initEffectState({ id: p.ability, target: p });
+  if (d.exactState !== undefined) Object.assign(p.abilityState, d.exactState.abilityState);
 }
 
 /** Move slots keep the objects `baseMoveSlots` holds, which `moveSlots` shares, as the simulator does. */
@@ -499,6 +588,271 @@ function setStatus(battle: Battle, p: Pokemon, d: Described, turn: number, stand
     state.startTime = startTime;
     state.time = startTime - k;
   }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Effects.
+
+type EffectState = Pokemon['volatiles'][string];
+const otherSide = (id: SideId): SideId => (id === 'p1' ? 'p2' : 'p1');
+
+/** The Pokémon a Transform copied: the other side's, whose current or base species is `name`, the active one first. */
+function findTransformTarget<T extends Described>(foes: readonly T[], name: string): T | undefined {
+  const matches = (pokemon: Described) => pokemon.species === name || pokemon.exactState?.baseSpecies === name;
+  return foes.find((pokemon) => pokemon.active && matches(pokemon)) ?? foes.find(matches);
+}
+
+/** A draw from the stand-in generator; `random(from, to)` needs from < to, and a count already past the range has only its last turn left. */
+function draw(stand: Stand, from: number, to: number): number {
+  return from >= to ? from : stand.random(from, to);
+}
+
+/** The turns an effect has been through: 0 when the turn it began is not known. */
+function elapsed(effect: PositionEffect, turn: number): number {
+  return effect.began === null ? 0 : Math.max(0, turn - effect.began);
+}
+
+const NUMBERS = ['time', 'startTime', 'stage', 'trueDuration', 'counter', 'hp', 'bestStat'] as const;
+
+/** Overwrites what the starter wrote with the numbers the description gives. */
+function overwrite(state: EffectState, effect: PositionEffect): void {
+  const exact = effect.exact;
+  for (const key of NUMBERS) {
+    const value = exact?.[key];
+    if (value !== undefined) state[key] = value;
+  }
+  const layers = effect.layers ?? exact?.layers;
+  if (layers !== undefined) state['layers'] = layers;
+  const move = effect.move ?? exact?.move;
+  if (move !== undefined) state['move'] = move;
+}
+
+/** `exact.duration`, else what is left of the starter's full duration since `began`, else the starter's own. */
+function settleDuration(state: EffectState, effect: PositionEffect, turn: number, where: string): void {
+  if (effect.exact?.duration !== undefined) {
+    state['duration'] = effect.exact.duration;
+    return;
+  }
+  const full: unknown = state['duration'];
+  if (effect.began !== null && typeof full === 'number') {
+    const left = full - (turn - effect.began);
+    if (left < 1) throw new SimulatorError(`${effect.id} ${where} began on turn ${effect.began} and lasts ${full} turns; it would be over by turn ${turn}`);
+    state['duration'] = left;
+  }
+}
+
+function inOrder(effects: readonly PositionEffect[]): PositionEffect[] {
+  return effects
+    .map((effect, index) => ({ effect, index }))
+    .sort((a, b) => {
+      const x = a.effect.exact?.order;
+      const y = b.effect.exact?.order;
+      return x !== undefined && y !== undefined && x !== y ? x - y : a.index - b.index;
+    })
+    .map(({ effect }) => effect);
+}
+
+function applyEffects(battle: Battle, description: PositionDescription, ordered: Record<SideId, readonly Described[]>, stand: Stand): void {
+  const turn = description.turn;
+  const actives = {} as Record<SideId, Pokemon>;
+  for (const id of SIDE_IDS) {
+    const active = battle.getSide(id).active[0];
+    if (active === undefined) throw new SimulatorError(`${id} has no active Pokémon`);
+    actives[id] = active;
+  }
+  const named = (id: SideId, name: string): Pokemon | undefined => battle.getSide(id).pokemon.find((pokemon) => pokemon.name === name);
+
+  // Transform first: it copies stats, moves, types, boosts and ability, which the description then overwrites.
+  for (const id of SIDE_IDS) {
+    for (const d of ordered[id]) {
+      if (d.transformedInto === null) continue;
+      const target = findTransformTarget(ordered[otherSide(id)], d.transformedInto);
+      const simTarget = target === undefined ? undefined : named(otherSide(id), target.name);
+      const p = named(id, d.name);
+      if (simTarget === undefined || p === undefined) throw new SimulatorError(`${d.name} of ${id} has transformed into ${d.transformedInto}, who is not on the other side`);
+      applyTransform(battle, p, d, simTarget);
+    }
+  }
+
+  // Weather, terrain and the field's effects: the looking side's active Pokémon is the source.
+  const source = actives[description.lookingSide];
+  const dex = battle.dex;
+  const moveOf = (id: string) => {
+    const move = dex.moves.get(id);
+    return move.exists ? move : null;
+  };
+  const weather = description.weather;
+  if (weather !== null) {
+    if (!battle.field.setWeather(weather.id, source, moveOf(weather.id))) throw new SimulatorError(`the simulator refused the weather ${weather.id}`);
+    settleDuration(battle.field.weatherState, weather, turn, 'in force');
+    battle.field.weatherState.target = battle.field;
+  }
+  const terrain = description.terrain;
+  if (terrain !== null) {
+    if (!battle.field.setTerrain(terrain.id, source, moveOf(terrain.id))) throw new SimulatorError(`the simulator refused the terrain ${terrain.id}`);
+    settleDuration(battle.field.terrainState, terrain, turn, 'in force');
+    battle.field.terrainState.target = battle.field;
+  }
+  for (const effect of inOrder(description.field)) {
+    if (!battle.field.addPseudoWeather(effect.id, source, moveOf(effect.id))) throw new SimulatorError(`the simulator refused the field effect ${effect.id}`);
+    const state = battle.field.pseudoWeather[effect.id];
+    if (state === undefined) throw new SimulatorError(`the field effect ${effect.id} was not set`);
+    settleDuration(state, effect, turn, 'in force');
+  }
+
+  for (const id of SIDE_IDS) {
+    const side = battle.getSide(id);
+    const described = sideOf(description, id);
+    const mine = actives[id];
+    const foe = actives[otherSide(id)];
+    for (const effect of inOrder(described.conditions)) {
+      if (!side.addSideCondition(effect.id, HAZARDS.includes(effect.id) ? foe : mine, moveOf(effect.id))) {
+        throw new SimulatorError(`the simulator refused the side condition ${effect.id} on ${id}`);
+      }
+      const state = side.sideConditions[effect.id];
+      if (state === undefined) throw new SimulatorError(`the side condition ${effect.id} on ${id} was not set`);
+      overwrite(state, effect);
+      settleDuration(state, effect, turn, `on ${id}`);
+    }
+    for (const effect of inOrder(described.slotConditions)) setSlotCondition(battle, side, effect, description, actives, named);
+  }
+
+  for (const id of SIDE_IDS) {
+    const p = actives[id];
+    const d = ordered[id][0];
+    if (d === undefined) throw new SimulatorError(`${id} lists no Pokémon`);
+    for (const effect of inOrder(d.effects)) setVolatile(battle, p, d, actives[otherSide(id)], effect, turn, stand);
+    // Starting an effect can change boosts (and Transform copies them); the described ones win.
+    p.boosts = { ...d.boosts };
+  }
+}
+
+function applyTransform(battle: Battle, p: Pokemon, d: Described, target: Pokemon): void {
+  if (!p.transformInto(target)) {
+    // The simulator refuses a fainted target, a target with a Substitute or an Illusion: assign what it would have copied.
+    p.species = target.species;
+    p.transformed = true;
+    p.weighthg = target.weighthg;
+    p.setType(target.getTypes(true, true), true);
+    p.storedStats = { ...target.storedStats };
+    p.moveSlots = target.moveSlots.map((slot) => {
+      const pp = Math.min(5, battle.dex.moves.get(slot.id).pp);
+      return { ...slot, pp, maxpp: pp, used: false, disabled: false, virtual: true };
+    });
+  }
+  const exact = d.exactState;
+  if (exact !== undefined) {
+    p.storedStats = { atk: exact.stats.atk, def: exact.stats.def, spa: exact.stats.spa, spd: exact.stats.spd, spe: exact.stats.spe };
+    p.types = [...exact.types];
+  }
+  setAbility(battle, p, d);
+  for (const slot of p.moveSlots) {
+    slot.pp = Math.max(0, slot.maxpp - (d.moveUses[slot.id] ?? 0));
+    slot.used = slot.pp < slot.maxpp;
+    slot.disabled = false;
+    slot.disabledSource = '';
+  }
+}
+
+function setSlotCondition(
+  battle: Battle,
+  side: ReturnType<Battle['getSide']>,
+  effect: PositionEffect,
+  description: PositionDescription,
+  actives: Record<SideId, Pokemon>,
+  named: (id: SideId, name: string) => Pokemon | undefined,
+): void {
+  const turn = description.turn;
+  const sideId = side.id as SideId;
+  const foeId = otherSide(sideId);
+  const by = effect.exact?.by;
+  const delayed = effect.id === 'futuremove';
+  // A wish is the side's own Pokémon; a delayed move was used by the opposing side's.
+  const userSide = delayed ? foeId : sideId;
+  const user = by === undefined ? actives[userSide] : named(userSide, by);
+  if (user === undefined) throw new SimulatorError(`${effect.id} on ${side.id} was set by ${by}, who is not on the ${delayed ? 'other' : 'same'} side`);
+  if (!side.addSlotCondition(actives[sideId], effect.id, user)) throw new SimulatorError(`the simulator refused the slot condition ${effect.id} on ${side.id}`);
+  const state = side.slotConditions[0]?.[effect.id];
+  if (state === undefined) throw new SimulatorError(`the slot condition ${effect.id} on ${side.id} was not set`);
+  const exact = effect.exact;
+  if (effect.id === 'wish') {
+    settleDuration(state, effect, turn, `on ${side.id}`);
+    // Wish has no duration: it heals at the end of the first turn after the one it was used on (`startingTurn`). The starter
+    // wrote the current turn; a wish is pending at a request only when it was used the turn before, unless `began` says otherwise.
+    if (typeof state['startingTurn'] === 'number') state['startingTurn'] -= effect.began === null ? 1 : Math.max(1, turn - effect.began);
+    if (exact?.hp !== undefined) state['hp'] = exact.hp;
+  } else if (delayed) {
+    const move = effect.move ?? exact?.move;
+    const dexMove = battle.dex.moves.get(move ?? '');
+    // The simulator's own Future Sight and Doom Desire give the delayed move 3 turns; `moveData` is its hit.
+    state['duration'] = exact?.duration ?? 3 - elapsed(effect, turn);
+    if ((state['duration'] as number) < 1) throw new SimulatorError(`${dexMove.name} on ${side.id} would have hit by turn ${turn}`);
+    Object.assign(state, {
+      move: dexMove.id,
+      source: user,
+      endingTurn: exact?.endingTurn ?? turn + (state['duration'] as number) - 1,
+      moveData: {
+        id: dexMove.id,
+        name: dexMove.name,
+        accuracy: dexMove.accuracy,
+        basePower: dexMove.basePower,
+        category: dexMove.category,
+        priority: dexMove.priority,
+        flags: { ...dexMove.flags },
+        ...(dexMove.ignoreImmunity !== undefined ? { ignoreImmunity: dexMove.ignoreImmunity } : {}),
+        effectType: 'Move',
+        type: dexMove.type,
+      },
+    });
+  } else {
+    settleDuration(state, effect, turn, `on ${side.id}`);
+  }
+}
+
+function setVolatile(battle: Battle, p: Pokemon, d: Described, foe: Pokemon, effect: PositionEffect, turn: number, stand: Stand): void {
+  const dex = battle.dex;
+  const id = effect.id;
+  const exact = effect.exact;
+  const move = effect.move ?? exact?.move;
+  const k = elapsed(effect, turn);
+  // The move a volatile is tied to as its source effect: the trapping move, the rampage, or the move of the same id.
+  const effectId = id === 'partiallytrapped' ? exact?.source ?? move : id === 'lockedmove' ? move : id;
+  const sourceMove = effectId === undefined ? undefined : dex.moves.get(effectId);
+  const sourceEffect = sourceMove?.exists ? sourceMove : null;
+  const source = FOE_SOURCE.includes(id) ? foe : p;
+
+  if (!ASSIGNED.includes(id)) p.addVolatile(id, source, sourceEffect);
+  let state: EffectState | undefined = p.volatiles[id];
+  if (state === undefined) {
+    // Assigned: a starter that throws or refuses on a fresh battle is not run.
+    const condition = dex.conditions.get(id);
+    state = battle.initEffectState({
+      id,
+      name: condition.name || id,
+      target: p,
+      source,
+      sourceSlot: source.getSlot(),
+      ...(sourceEffect !== null ? { sourceEffect } : {}),
+      ...(condition.duration ? { duration: condition.duration } : {}),
+    });
+    p.volatiles[id] = state;
+  }
+
+  if (id === 'twoturnmove' || id === 'choicelock') state['move'] = move;
+  if (id === 'protosynthesis' || id === 'quarkdrive') {
+    state['bestStat'] = exact?.bestStat ?? p.getBestStat(true, true);
+    // A Booster Energy that has been eaten keeps the boost without the weather or terrain; the item is the sign of it.
+    state['fromBooster'] = toId(d.lastItem) === 'boosterenergy';
+  }
+  // Values a player cannot count: the stand-ins, conditional on the turns since the effect began.
+  if (id === 'confusion' && exact?.time === undefined) state['time'] = draw(stand, Math.max(2, k + 1), 6) - k;
+  if (id === 'lockedmove' && exact?.trueDuration === undefined) state['trueDuration'] = Math.max(1, draw(stand, Math.max(2, k + 1), 4) - k);
+  if (id === 'partiallytrapped' && exact?.duration === undefined && effect.began !== null) {
+    state['duration'] = Math.max(1, draw(stand, Math.max(5, k + 1), 7) - k);
+  } else {
+    settleDuration(state, effect, turn, `on ${d.name}`);
+  }
+  overwrite(state, effect);
 }
 
 /** The pass the simulator runs at the end of each turn, which sets disabled moves and trapping from what is in force. */

@@ -4,7 +4,7 @@ export type { BattleStatus, CreateOptions, StepActions } from './battle.js';
 export { legalActions } from './actions.js';
 export type { LegalAction } from '@battlelens/core';
 export { requestOf, truthOf } from './truth.js';
-export { rebuild } from './rebuild.js';
+export { REBUILD_EFFECTS, rebuild } from './rebuild.js';
 export type {
   BattleTruth,
   BattleStats,
