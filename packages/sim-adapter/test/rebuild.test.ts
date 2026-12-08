@@ -177,7 +177,21 @@ function requestWithoutCounter(battle: SimBattle, side: SideId): unknown {
  * Plays the same next turn on a copy of the real battle and on the rebuilt one, and returns the first difference in what
  * each logged (clock lines left out) or in the looking side's request afterwards, or null.
  */
-function nextTurnDifference(real: SimBattle, description: PositionDescription, looking: SideId, game: number): string | null {
+interface Difference {
+  readonly line: string;
+  /** The first differing line of the real log and of the rebuilt one; null for a request difference. */
+  readonly logLines: readonly [string | undefined, string | undefined] | null;
+}
+
+/**
+ * Differences the description cannot carry, each named. `-hint`: `battle.hints` is a per-battle set and a hint prints the
+ * first time only, so a rebuilt battle may print one the real battle already showed (or the reverse).
+ */
+const KNOWN_GROUPS: readonly { readonly name: string; readonly matches: (difference: Difference) => boolean }[] = [
+  { name: '-hint', matches: (d) => d.logLines !== null && d.logLines.some((line) => line?.startsWith('|-hint|') === true) },
+];
+
+function nextTurnDifference(real: SimBattle, description: PositionDescription, looking: SideId, game: number): Difference | null {
   const copy = restore(snapshot(real));
   const rebuilt = rebuild(description);
   const before = { copy: logOf(copy).length, rebuilt: logOf(rebuilt).length };
@@ -187,11 +201,13 @@ function nextTurnDifference(real: SimBattle, description: PositionDescription, l
   const want = withoutClock(logOf(copy).slice(before.copy));
   const got = withoutClock(logOf(rebuilt).slice(before.rebuilt));
   for (let i = 0; i < Math.max(want.length, got.length); i++) {
-    if (want[i] !== got[i]) return `log line ${i}: real ${JSON.stringify(want[i])}, rebuilt ${JSON.stringify(got[i])}`;
+    if (want[i] !== got[i]) {
+      return { line: `log line ${i}: real ${JSON.stringify(want[i])}, rebuilt ${JSON.stringify(got[i])}`, logLines: [want[i], got[i]] };
+    }
   }
   const wantRequest = JSON.stringify(requestWithoutCounter(copy, looking));
   const gotRequest = JSON.stringify(requestWithoutCounter(rebuilt, looking));
-  return wantRequest === gotRequest ? null : `request: real ${wantRequest}, rebuilt ${gotRequest}`;
+  return wantRequest === gotRequest ? null : { line: `request: real ${wantRequest}, rebuilt ${gotRequest}`, logLines: null };
 }
 
 /** A team as the importer reads it. */
@@ -426,17 +442,29 @@ describe('rebuild', () => {
   });
 
   it('the next turn of the rebuilt battle is the real next turn: same log, same request', { timeout: 120_000 }, () => {
-    const differences: string[] = [];
+    const unexplained: string[] = [];
+    const groups: Record<string, number> = {};
+    let identical = 0;
     let positions = 0;
     let game = 0;
     eachPlain(GAMES, (real, description, looking) => {
       positions++;
       const difference = nextTurnDifference(real, description, looking, game++);
-      if (difference !== null) differences.push(`position ${positions}: ${difference}`);
+      if (difference === null) {
+        identical++;
+        return;
+      }
+      const group = KNOWN_GROUPS.find((known) => known.matches(difference));
+      if (group === undefined) unexplained.push(`position ${positions}: ${difference.line}`);
+      else groups[group.name] = (groups[group.name] ?? 0) + 1;
     });
-    // Reported, not loosened: every position's next turn is identical or the first difference is listed.
-    expect(differences).toEqual([]);
+    console.log(`next turn: ${positions} positions, ${identical} identical, groups ${JSON.stringify(groups)}, ${unexplained.length} unexplained`);
+    // A group is a difference the description cannot carry; anything else is reported, never loosened.
+    expect(unexplained).toEqual([]);
     expect(positions).toBeGreaterThan(tierSize({ smoke: 40, full: 200 }));
+    // Pinned at smoke size: the sample is seeded, so these are exact (the full tier prints its own counts).
+    if (tierSize({ smoke: 1, full: 0 }) === 1) expect({ positions, identical, groups }).toEqual({ positions: 470, identical: 465, groups: { '-hint': 5 } });
+    expect(identical + Object.values(groups).reduce((a, b) => a + b, 0)).toBe(positions);
   });
 
   it('the described stats survive the looking side switching out and back in, as in the real battle', { timeout: 120_000 }, () => {
@@ -532,7 +560,7 @@ describe('rebuild', () => {
       const rebuilt = rebuild(description);
       expect(team(rebuilt, 'p1').map((p) => stateOf(p, true))).toEqual(team(real, 'p1').map((p) => stateOf(p, true)));
       expect(pokemonOf(moveRequestOf(rebuilt, 'p1'))).toEqual(pokemonOf(moveRequestOf(real, 'p1')));
-      expect(nextTurnDifference(real, description, 'p1', i)).toBeNull();
+      expect(nextTurnDifference(real, description, 'p1', i)?.line).toBeUndefined();
     });
   });
 

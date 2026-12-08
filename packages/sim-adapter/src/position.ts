@@ -44,6 +44,8 @@ export interface PositionPokemon {
   readonly fainted: boolean;
   /** Whether it is shiny; the switch details show it to a player. */
   readonly shiny: boolean;
+  /** Whether it has been active at some point of this battle (every listed opposing Pokémon has); once-per-battle flags are set for it. */
+  readonly appeared: boolean;
   readonly status: string;
   readonly statusBegan: number | null;
   readonly statusExact?: EffectTruth;

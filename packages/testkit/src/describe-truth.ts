@@ -60,6 +60,7 @@ function positionPokemon(pokemon: PokemonTruth, active: boolean, turn: number): 
     hp: { numerator: pokemon.hp, denominator: pokemon.maxHp },
     fainted: pokemon.fainted,
     shiny: pokemon.shiny,
+    appeared: pokemon.switchIns > 0,
     status: pokemon.status,
     statusBegan: null,
     ...(pokemon.statusState !== undefined ? { statusExact: pokemon.statusState } : {}),

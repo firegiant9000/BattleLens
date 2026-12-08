@@ -164,11 +164,14 @@ function packedSet(dex: Dex, pokemon: Described): SimSet {
   const species = packedSpecies(dex, pokemon);
   if (isLooking(pokemon)) {
     // The spread is replaced in `setPokemon` by one that gives the described stats; a neutral nature keeps that search simple.
+    // A Pokémon packed as its forme from before Terastallizing has that forme's ability in its set, which the simulator
+    // restores on fainting (battle.js, `formeRegression`); its current ability is assigned afterwards.
+    const reverted = species !== (pokemon.exactState?.baseSpecies ?? pokemon.species);
     return {
       name: pokemon.name,
       species,
       item: pokemon.item,
-      ability: pokemon.ability,
+      ability: reverted ? dex.species.get(species).abilities['0'] : pokemon.ability,
       moves: pokemon.moves.map((move) => move.id),
       nature: 'Serious',
       gender: pokemon.gender,
@@ -327,11 +330,14 @@ function setPokemon(battle: Battle, p: Pokemon, d: Described, teraUsed: boolean,
   p.abilityState = battle.initEffectState({ id: p.ability, target: p });
   if (exact !== undefined) Object.assign(p.abilityState, exact.abilityState);
   p.timesAttacked = exact?.timesAttacked ?? 0;
-  // Intrepid Sword and Dauntless Shield boost once per battle, by a flag on the Pokémon, which the Pokémon that is in play
-  // (or an opposing one that has appeared) has already set. Such a Pokémon on the looking side's bench is not described.
-  const appeared = d.active || !isLooking(d);
-  p.swordBoost = appeared && p.baseAbility === 'intrepidsword';
-  p.shieldBoost = appeared && p.baseAbility === 'dauntlessshield';
+  // Once-per-battle flags the simulator sets on a Pokémon's first entry or first trigger and never resets, so a Pokémon that
+  // has appeared has them (Battle Bond's `bondTriggered` is set by a first knock-out, which the description does not say, so it is not set).
+  // `heroMessageDisplayed` is cleared when Palafin switches out as Zero, so only the active Hero has it.
+  p.previouslySwitchedIn = d.appeared ? Math.max(1, p.previouslySwitchedIn) : p.previouslySwitchedIn;
+  p.swordBoost = d.appeared && p.baseAbility === 'intrepidsword';
+  p.shieldBoost = d.appeared && p.baseAbility === 'dauntlessshield';
+  p.syrupTriggered = d.appeared && p.baseAbility === 'supersweetsyrup';
+  p.heroMessageDisplayed = d.appeared && d.active && p.species.name === 'Palafin-Hero';
   p.boosts = { ...d.boosts };
   p.lastMove = d.lastMove === null ? null : dex.getActiveMove(d.lastMove);
   if (exact !== undefined) p.types = [...exact.types];
