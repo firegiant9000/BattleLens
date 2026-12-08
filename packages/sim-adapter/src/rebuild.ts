@@ -825,6 +825,9 @@ function applyTransform(battle: Battle, p: Pokemon, d: Described, target: Pokemo
     p.storedStats = { atk: exact.stats.atk, def: exact.stats.def, spa: exact.stats.spa, spd: exact.stats.spd, spe: exact.stats.spe };
     p.types = [...exact.types];
   }
+  // The end of a turn compares the types with `apparentType` and prints a silent typechange when they differ; a Pokémon that
+  // transformed on an earlier turn has had that printed already, so its apparent type is the copied one.
+  if (!p.terastallized) p.apparentType = p.types.join('/');
   setAbility(battle, p, d);
   // Transform copies the target's `timesAttacked`; the described Pokémon's own count wins where it is given.
   if (exact?.timesAttacked !== undefined) p.timesAttacked = exact.timesAttacked;

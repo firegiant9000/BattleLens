@@ -16,9 +16,10 @@ import {
   truthOf,
 } from '@battlelens/sim-adapter';
 import type { EffectTruth, PokemonTruth, PositionDescription, PositionEffect, PositionPokemon, SimBattle, StepActions } from '@battlelens/sim-adapter';
-import { describeTruth, mulberry32, randomActions, randomTeam, seed4, tierSize } from '@battlelens/testkit';
+import { currentTier, describeTruth, mulberry32, randomActions, randomTeam, seed4, tierSize } from '@battlelens/testkit';
 import { unwrap } from '../src/handle.js';
 import { findSpread } from '../src/rebuild.js';
+import { classify, heroIdents, ILLUSION_LEVEL_HINT, nextTurn, withoutClock } from './next-turn.js';
 
 const RANDOM = toFormatId('gen9randombattle');
 const SIDES: readonly SideId[] = ['p1', 'p2'];
@@ -143,10 +144,6 @@ function moveRequestOf(battle: SimBattle, side: SideId): Record<string, unknown>
   return JSON.parse(text) as Record<string, unknown>;
 }
 
-function withoutClock(log: readonly string[]): string[] {
-  return log.filter((line) => !line.startsWith('|t:|'));
-}
-
 /** What a request shows of each Pokémon of the side (details include `, shiny`, gender and level). */
 function pokemonOf(request: Record<string, unknown>) {
   return (request['side'] as { pokemon: Record<string, unknown>[] }).pokemon.map((p) => ({
@@ -164,85 +161,12 @@ function pokemonOf(request: Record<string, unknown>) {
   }));
 }
 
-/** The request as parsed, or null; the request counter is the simulator's running number, so it is left out. */
-function requestWithoutCounter(battle: SimBattle, side: SideId): unknown {
-  const text = requestOf(battle, side);
-  if (text === null) return null;
-  const request = JSON.parse(text) as Record<string, unknown>;
-  delete request['rqid'];
-  return request;
-}
-
-/**
- * Plays the same next turn on a copy of the real battle and on the rebuilt one, and returns the first difference in what
- * each logged (clock lines left out) or in the looking side's request afterwards, or null.
- */
-interface Difference {
-  readonly line: string;
-  /** The first differing line of the real log and of the rebuilt one; null for a request difference. */
-  readonly logLines: readonly [string | undefined, string | undefined] | null;
-  /** The names of the set-aside line kinds that made the logs differ (a line present in one log only); empty for a difference no group explains. */
-  readonly setAside: readonly string[];
-}
-
-/** The hint the simulator prints (once per battle) the first time an Illusion user's level is hidden (abilities.js, Illusion). */
-const ILLUSION_LEVEL_HINT = "|-hint|Illusion Level Mod is active, so this Pokémon's true level was hidden.";
-/** The line a Palafin prints when it comes back in as Hero (abilities.js, Zero to Hero). */
-const HERO_MESSAGE = /^\|-activate\|[^|]*\|ability: Zero to Hero$/;
-
-/**
- * Differences the description cannot carry, each named. A group is one kind of line present in one log only; only that line is
- * set aside, and every other line and the request must still be identical.
- * A group is a line of one kind in one log more than in the other (a hint printed once, a message the description cannot carry).
- * - `illusion-level-mod-hint`: `battle.hints` is a per-battle set and that hint prints the first time only, so a rebuilt battle
- *   may print it when the real battle already showed it (or the reverse).
- * - `palafin-hero-message`: a benched Palafin-Hero that has not yet been back in as Hero has its message flag reset in the real
- *   battle (it prints on its next entry); the description cannot say so (the known gap named in rebuild.ts).
- */
-const SET_ASIDE: readonly { readonly name: string; readonly matches: (line: string | undefined) => boolean; readonly from: 'either' | 'real' }[] = [
-  { name: 'illusion-level-mod-hint', matches: (line) => line === ILLUSION_LEVEL_HINT, from: 'either' },
-  // One direction only: the real log holding more Hero lines than the rebuilt one is the known gap; the reverse is a difference.
-  { name: 'palafin-hero-message', matches: (line) => line !== undefined && HERO_MESSAGE.test(line), from: 'real' },
-];
-const KNOWN_GROUP_NAMES: readonly string[] = ['illusion-level-mod-hint', 'palafin-hero-message'];
-const KNOWN_GROUPS: readonly { readonly name: string; readonly matches: (difference: Difference) => boolean }[] = SET_ASIDE.map(({ name }) => ({
-  name,
-  matches: (difference) => difference.setAside.length === 1 && difference.setAside[0] === name,
-}));
-
-function nextTurnDifference(real: SimBattle, description: PositionDescription, looking: SideId, game: number): Difference | null {
-  const copy = restore(snapshot(real));
-  const rebuilt = rebuild(description);
-  const before = { copy: logOf(copy).length, rebuilt: logOf(rebuilt).length };
-  const actions = randomActions(copy, mulberry32(game * 101 + statusOf(copy).turn));
-  step(copy, actions);
-  step(rebuilt, actions);
-  const want = [...withoutClock(logOf(copy).slice(before.copy))];
-  const got = [...withoutClock(logOf(rebuilt).slice(before.rebuilt))];
-  const asideKinds = new Set<string>();
-  // A line of a kind may be set aside only from the log that holds more of that kind than the other, and only as many as the difference.
-  const surplus = new Map(SET_ASIDE.map((kind) => [kind.name, { want: want.filter(kind.matches).length - got.filter(kind.matches).length, got: got.filter(kind.matches).length - want.filter(kind.matches).length }]));
-  for (let i = 0; i < Math.max(want.length, got.length); i++) {
-    if (want[i] === got[i]) continue;
-    // The one line that may be present in only one log: remove it from that log and go on comparing from the same place.
-    const wantKind = SET_ASIDE.find((kind) => kind.matches(want[i]) && (surplus.get(kind.name)?.want ?? 0) > 0);
-    const gotKind = SET_ASIDE.find((kind) => kind.from === 'either' && kind.matches(got[i]) && (surplus.get(kind.name)?.got ?? 0) > 0);
-    if (wantKind !== undefined) {
-      want.splice(i--, 1);
-      (surplus.get(wantKind.name) as { want: number }).want--;
-      asideKinds.add(wantKind.name);
-    } else if (gotKind !== undefined) {
-      got.splice(i--, 1);
-      (surplus.get(gotKind.name) as { got: number }).got--;
-      asideKinds.add(gotKind.name);
-    } else {
-      return { line: `log line ${i}: real ${JSON.stringify(want[i])}, rebuilt ${JSON.stringify(got[i])}`, logLines: [want[i], got[i]], setAside: [] };
-    }
-  }
-  const wantRequest = JSON.stringify(requestWithoutCounter(copy, looking));
-  const gotRequest = JSON.stringify(requestWithoutCounter(rebuilt, looking));
-  if (wantRequest !== gotRequest) return { line: `request: real ${wantRequest}, rebuilt ${gotRequest}`, logLines: null, setAside: [] };
-  return asideKinds.size > 0 ? { line: `a line in one log only: ${[...asideKinds].join(', ')}`, logLines: null, setAside: [...asideKinds] } : null;
+/** The next turn of the real battle and of the rebuilt one compared with the shared classifier: null when identical, else the difference and its group (null when none explains it). */
+function nextTurnDifference(real: SimBattle, description: PositionDescription, looking: SideId, game: number): { line: string; group: string | null } | null {
+  const result = nextTurn(real, description, looking, game);
+  if ('identical' in result) return null;
+  if ('group' in result) return { line: `a line in one log only: ${result.group}`, group: result.group };
+  return { line: result.unexplained, group: null };
 }
 
 /** A team as the importer reads it. */
@@ -477,11 +401,52 @@ describe('rebuild', () => {
     expect(played).toBeGreaterThan(0);
   });
 
-  it('the set-aside classifier matches only its own lines, and the Hero group only from the real log', () => {
-    const hero = SET_ASIDE.find((kind) => kind.name === 'palafin-hero-message');
-    expect(hero?.from).toBe('real');
-    expect(hero?.matches('|-activate|p2a: Palafin|ability: Zero to Hero')).toBe(true);
-    for (const line of ['|move|p1a: Snorlax|Splash|p1a: Snorlax', '|-damage|p2a: Palafin|50/100', '', undefined]) expect(hero?.matches(line)).toBe(false);
+  describe('classify', () => {
+    const move = '|move|p1a: Snorlax|Splash|p1a: Snorlax';
+    const heroLine = '|-activate|p2a: Palafin|ability: Zero to Hero';
+    const heroes = ['p2: Palafin'];
+
+    it('identical logs are identical', () => {
+      expect(classify([move, heroLine], [move, heroLine], heroes)).toEqual({ identical: true });
+    });
+
+    it('a Hero line only in the real log is set aside, for a described benched Palafin-Hero of that side only', () => {
+      expect(classify([move, heroLine], [move], heroes)).toEqual({ group: 'palafin-hero-message' });
+      expect(classify([heroLine, move], [move], heroes)).toEqual({ group: 'palafin-hero-message' });
+      expect('unexplained' in classify([move, heroLine], [move], [])).toBe(true);
+      expect('unexplained' in classify([move, heroLine], [move], ['p1: Palafin'])).toBe(true);
+    });
+
+    it('a Hero line only in the rebuilt log is unexplained', () => {
+      expect('unexplained' in classify([move], [move, heroLine], heroes)).toBe(true);
+    });
+
+    it('any other extra line in either log is unexplained, and a Hero set-aside hides nothing else', () => {
+      const damage = '|-damage|p2a: Palafin|50/100';
+      expect(classify([move, damage], [move], heroes)).toMatchObject({ unexplained: expect.stringContaining('log line 1') });
+      expect(classify([move], [move, damage], heroes)).toMatchObject({ unexplained: expect.stringContaining('log line 1') });
+      expect('unexplained' in classify([move, heroLine, damage], [move], heroes)).toBe(true);
+    });
+
+    it('the Illusion hint in one log only is grouped, from either log; in both it is not set aside', () => {
+      expect(classify([ILLUSION_LEVEL_HINT, move], [move])).toEqual({ group: 'illusion-level-mod-hint' });
+      expect(classify([move], [ILLUSION_LEVEL_HINT, move])).toEqual({ group: 'illusion-level-mod-hint' });
+      expect(classify([ILLUSION_LEVEL_HINT, move], [ILLUSION_LEVEL_HINT, move])).toEqual({ identical: true });
+      expect('unexplained' in classify([ILLUSION_LEVEL_HINT, move], [move, ILLUSION_LEVEL_HINT])).toBe(true);
+    });
+
+    it('heroIdents lists only the appeared benched Palafin-Hero of each side', () => {
+      const { description } = startOf(0);
+      const pokemon = (p: PositionPokemon) => ({ ...p, species: 'Palafin-Hero', name: 'Palafin' });
+      const [first, second, third] = description.looking.team;
+      const idents = heroIdents({
+        ...description,
+        lookingSide: 'p2',
+        looking: { ...description.looking, team: [{ ...pokemon(first as PositionPokemon), active: false, appeared: true } as never, { ...pokemon(second as PositionPokemon), active: true, appeared: true } as never, { ...pokemon(third as PositionPokemon), active: false, appeared: false } as never] },
+        opposing: { ...description.opposing, team: [] },
+      });
+      expect(idents).toEqual(['p2: Palafin']);
+    });
   });
 
   it('the next turn of the rebuilt battle is the real next turn: same log, same request', { timeout: 120_000 }, () => {
@@ -497,17 +462,19 @@ describe('rebuild', () => {
         identical++;
         return;
       }
-      const group = KNOWN_GROUPS.find((known) => known.matches(difference));
-      if (group === undefined) unexplained.push(`position ${positions}: ${difference.line}`);
-      else groups[group.name] = (groups[group.name] ?? 0) + 1;
+      if (difference.group === null) unexplained.push(`position ${positions}: ${difference.line}`);
+      else groups[difference.group] = (groups[difference.group] ?? 0) + 1;
     });
     console.log(`next turn: ${positions} positions, ${identical} identical, groups ${JSON.stringify(groups)}, ${unexplained.length} unexplained`);
     // A group is a difference the description cannot carry; anything else is reported, never loosened.
     expect(unexplained).toEqual([]);
-    for (const name of Object.keys(groups)) expect(KNOWN_GROUP_NAMES).toContain(name);
     expect(positions).toBeGreaterThan(tierSize({ smoke: 40, full: 200 }));
     // Pinned at smoke size: the sample is seeded, so these are exact (the full tier prints its own counts).
-    if (tierSize({ smoke: 1, full: 0 }) === 1) expect({ positions, identical, groups }).toEqual({ positions: 754, identical: 751, groups: { 'illusion-level-mod-hint': 3 } });
+    const pinned =
+      currentTier() === 'full'
+        ? { positions: 4060, identical: 4055, groups: { 'illusion-level-mod-hint': 4, 'palafin-hero-message': 1 } }
+        : { positions: 754, identical: 751, groups: { 'illusion-level-mod-hint': 3 } };
+    expect({ positions, identical, groups }).toEqual(pinned);
     expect(identical + Object.values(groups).reduce((a, b) => a + b, 0)).toBe(positions);
   });
 
@@ -713,6 +680,21 @@ describe('rebuild', () => {
       expect(team(rebuilt, 'p1').map((p) => stateOf(p, true))).toEqual(team(real, 'p1').map((p) => stateOf(p, true)));
       expect(truthOf(rebuilt).sides.p1.active).toMatchObject({ transformed: true, stats: truthOf(real).sides.p1.active?.stats });
       expect(pokemonOf(moveRequestOf(rebuilt, 'p1'))).toEqual(pokemonOf(moveRequestOf(real, 'p1')));
+      expect(nextTurnDifference(real, description, 'p1', 3)?.line).toBeUndefined();
+    });
+
+    it('a Pokémon that transformed turns ago has its copied types as its apparent type, so no typechange is printed at the next end of turn', () => {
+      const real = scripted(lines('Ditto @ Leftovers', ['Ability: Imposter'], ['Transform']), blissey);
+      step(real, { p1: { kind: 'move', slot: 1 }, p2: { kind: 'move', slot: 1 } });
+      step(real, { p1: { kind: 'move', slot: 1 }, p2: { kind: 'move', slot: 1 } });
+      const description = describeTruth(real, 'p1', prngSeedOf(real));
+      expect(description.looking.team[0]?.transformedInto).toBe('Blissey');
+      // The copied Pokémon has since Terastallized, which leaves its own apparent type as the Tera type: the copy must not take that.
+      const teraed = { ...description, opposing: { ...description.opposing, teraUsed: true, team: description.opposing.team.map((p) => (p.active ? { ...p, terastallized: 'Fighting' } : p)) } };
+      const rebuilt = rebuild(teraed);
+      const before = logOf(rebuilt).length;
+      step(rebuilt, { p1: { kind: 'move', slot: 1 }, p2: { kind: 'move', slot: 1 } });
+      expect(logOf(rebuilt).slice(before).some((line) => line.includes('typechange'))).toBe(false);
       expect(nextTurnDifference(real, description, 'p1', 3)?.line).toBeUndefined();
     });
 
