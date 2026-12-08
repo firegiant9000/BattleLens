@@ -143,12 +143,12 @@ describe('describeTruth', () => {
                   itemKnockedOff: t.itemKnockedOff,
                   abilityState: t.abilityState,
                   timesAttacked: t.timesAttacked,
-                  types: t.types,
-                  baseSpecies: t.baseSpecies,
-                  illusion: t.illusion,
                   stats: t.stats,
-                  baseAbility: t.baseAbility,
                 });
+                expect(p.baseAbility).toBe(t.baseAbility);
+                expect(p.types).toEqual(t.types);
+                expect(p.baseSpecies).toBe(t.baseSpecies);
+                expect(p.illusion).toBe(t.illusion);
                 expect(p.transformedInto).toBe(t.transformedInto);
                 if (p.active) {
                   expect(p.enteredTurn).toBe(turn - t.activeTurns);

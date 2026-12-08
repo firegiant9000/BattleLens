@@ -113,7 +113,8 @@ const FULL_LENGTH: Readonly<Record<string, FullLength>> = {
  *   `max(1, floor(maxHp * numerator / denominator))`; a fainted Pokémon has 0. The looking side's maximum HP is given.
  * - Without `statusExact`, a bad poison's stage is the number of turns since the later of `statusBegan` and
  *   `enteredTurn` (0 when `statusBegan` is null); a sleep's length is drawn from a generator started at a fixed offset of
- *   `description.seed`, conditional on the turns slept so far (0 when `statusBegan` is null).
+ *   `description.seed`, conditional on the tries to move made so far: `statusAttempts` where given, else the turns slept
+ *   (0 when `statusBegan` is null). A sleep with `statusSource` `rest` has length 3.
  * - `totalFainted` is the team's size minus what it has left: six for the opposing side, the described team's size for the looking side.
  * - The looking side's stats are given, so each is reproduced by a spread (neutral nature) found with the simulator's own
  *   formula: the first of EV 85, 84, 252 down to 0, with IV 31, 0, 30 down to 1, that computes the described stat. The
@@ -250,6 +251,12 @@ function validatePokemon(dex: Dex, side: SideId, pokemon: Described, turn: numbe
   if (!pokemon.active && pokemon.effects.length > 0) throw new SimulatorError(`${who} is not active but has the effect ${pokemon.effects[0]?.id}`);
   checkEffects(pokemon.effects, VOLATILE_IDS, 'the effect', turn, who);
   checkTurnNumber(pokemon.statusBegan, turn, `the turn the status of ${who} began`);
+  if (pokemon.statusAttempts !== undefined && (!Number.isInteger(pokemon.statusAttempts) || pokemon.statusAttempts < 0)) {
+    throw new SimulatorError(`${who} has tried to move ${pokemon.statusAttempts} times while asleep`);
+  }
+  for (const type of pokemon.types ?? []) {
+    if (!dex.types.get(type).exists) throw new SimulatorError(`the format has no type ${JSON.stringify(type)} (${who})`);
+  }
   checkTurnNumber(pokemon.enteredTurn, turn, `the turn ${who} entered`);
   for (const effect of pokemon.effects) {
     const move = effect.move ?? effect.exact?.move;
@@ -258,7 +265,7 @@ function validatePokemon(dex: Dex, side: SideId, pokemon: Described, turn: numbe
       throw new SimulatorError(`partiallytrapped on ${who} names no trapping move`);
     }
   }
-  const species = [pokemon.species, pokemon.exactState?.baseSpecies].filter((name): name is string => name !== undefined);
+  const species = [pokemon.species, pokemon.baseSpecies].filter((name): name is string => name !== undefined);
   for (const name of species) {
     if (!dex.species.get(name).exists) throw new SimulatorError(`the format has no species ${JSON.stringify(name)} (${who})`);
   }
@@ -310,7 +317,7 @@ function validatePokemon(dex: Dex, side: SideId, pokemon: Described, turn: numbe
  * current one afterwards.
  */
 function packedSpecies(dex: Dex, pokemon: Described): string {
-  const name = pokemon.exactState?.baseSpecies ?? pokemon.species;
+  const name = pokemon.baseSpecies ?? pokemon.species;
   if (pokemon.terastallized === null) return name;
   const species = dex.species.get(name);
   const teraForme = (species.baseSpecies === 'Ogerpon' && name.endsWith('-Tera')) || name === 'Terapagos-Stellar' || name === 'Morpeko-Hangry';
@@ -325,7 +332,7 @@ function packedSet(dex: Dex, pokemon: Described): SimSet {
     // The spread is replaced in `setPokemon` by one that gives the described stats; a neutral nature keeps that search simple.
     // A Pokémon packed as its forme from before Terastallizing has that forme's ability in its set, which the simulator
     // restores on fainting (battle.js, `formeRegression`); its current ability is assigned afterwards.
-    const reverted = species !== (pokemon.exactState?.baseSpecies ?? pokemon.species);
+    const reverted = species !== (pokemon.baseSpecies ?? pokemon.species);
     return {
       name: pokemon.name,
       species,
@@ -428,7 +435,7 @@ function setPokemon(battle: Battle, p: Pokemon, d: Described, teraUsed: boolean,
   const exact = d.exactState;
   const dex = battle.dex;
   // A transformed Pokémon's own species is its base one; the copied species is set by Transform afterwards.
-  const ownSpecies = d.transformedInto === null ? d.species : exact?.baseSpecies ?? d.species;
+  const ownSpecies = d.transformedInto === null ? d.species : d.baseSpecies ?? d.species;
 
   // Forme. `clearVolatile` has already returned it to its base species. Where the current forme differs it is applied
   // by the simulator's own recompute (`setSpecies`, which runs no log and does not change the maximum HP set at
@@ -449,13 +456,13 @@ function setPokemon(battle: Battle, p: Pokemon, d: Described, teraUsed: boolean,
   p.details = details;
   // A Terastallized Ogerpon, Terapagos-Stellar or Morpeko-Hangry was packed as its earlier forme: its permanent forme is
   // the current one, and it reverts on fainting (`formeRegression`), as after the simulator's own Terastallization.
-  const baseName = exact?.baseSpecies ?? d.species;
+  const baseName = d.baseSpecies ?? d.species;
   if (d.terastallized !== null && packedSpecies(dex, d) !== baseName) {
     p.baseSpecies = dex.species.get(baseName);
     p.details = p.getUpdatedDetails();
     p.formeRegression = true;
   }
-  p.baseAbility = exact !== undefined ? toId(exact.baseAbility) : toId(isLooking(d) ? d.ability : d.set.ability);
+  p.baseAbility = toId(d.baseAbility ?? (isLooking(d) ? d.ability : d.set.ability));
 
   // Stats of the looking side: given, not computed. Never call setSpecies, formeChange or updateMaxHp after this.
   if (isLooking(d)) {
@@ -500,13 +507,13 @@ function setPokemon(battle: Battle, p: Pokemon, d: Described, teraUsed: boolean,
   p.heroMessageDisplayed = d.appeared && p.species.name === 'Palafin-Hero';
   p.boosts = { ...d.boosts };
   p.lastMove = d.lastMove === null ? null : dex.getActiveMove(d.lastMove);
-  if (exact !== undefined) p.types = [...exact.types];
+  if (d.types !== undefined) p.types = [...d.types];
   p.apparentType = p.types.join('/');
   p.illusion = null;
-  if (exact?.illusion != null) {
+  if (d.illusion != null) {
     const sameSide: readonly Pokemon[] = battle.getSide(p.side.id).pokemon;
-    const shown = sameSide.find((candidate) => candidate.name === exact.illusion);
-    if (shown === undefined) throw new SimulatorError(`${d.name} shows as ${exact.illusion}, who is not on its side`);
+    const shown = sameSide.find((candidate) => candidate.name === d.illusion);
+    if (shown === undefined) throw new SimulatorError(`${d.name} shows as ${d.illusion}, who is not on its side`);
     p.illusion = shown;
   }
 
@@ -633,11 +640,18 @@ function setStatus(battle: Battle, p: Pokemon, d: Described, turn: number, stand
     }
   }
   if (d.status === 'slp' && (state.time === undefined || state.startTime === undefined)) {
-    // Each attempt takes one off a length of 2 to 4, and it is still asleep, so at most 3 attempts have been made.
-    const k = Math.min(3, d.statusBegan === null ? 0 : turn - d.statusBegan);
-    const startTime = stand.random(Math.max(2, k + 1), 5);
+    // Each attempt to move while asleep (`onBeforeMove`: the `cant|slp` line, Sleep Talk's turns too) takes one off `time`, two
+    // for an Early Bird holder, and the sleeper wakes when `time` reaches 0; so it is still asleep with `time` of 1 or more.
+    // `statusAttempts` is the count of attempts where the description has it; otherwise the turns since it fell asleep, at most 3.
+    const step = toId(d.ability) === 'earlybird' ? 2 : 1;
+    const lost =
+      d.statusAttempts !== undefined ? step * d.statusAttempts : Math.min(d.statusSource === 'rest' ? 2 : 3, step * (d.statusBegan === null ? 0 : turn - d.statusBegan));
+    // Rest sets the length to exactly 3 (moves.js, rest `onHit`); any other sleep draws `random(2, 5)`.
+    const startTime = d.statusSource === 'rest' ? 3 : lost >= 4 ? 4 : stand.random(Math.max(2, lost + 1), 5);
+    const time = startTime - lost;
+    if (time < 1) throw new SimulatorError(`${d.name} has tried to move ${d.statusAttempts ?? 'an unknown number of'} times while asleep, so it would have woken`);
     state.startTime = startTime;
-    state.time = startTime - k;
+    state.time = time;
   }
 }
 
@@ -649,7 +663,7 @@ const otherSide = (id: SideId): SideId => (id === 'p1' ? 'p2' : 'p1');
 
 /** The Pokémon a Transform copied: the other side's, whose current or base species is `name`, the active one first. */
 function findTransformTarget<T extends Described>(foes: readonly T[], name: string): T | undefined {
-  const matches = (pokemon: Described) => pokemon.species === name || pokemon.exactState?.baseSpecies === name;
+  const matches = (pokemon: Described) => pokemon.species === name || pokemon.baseSpecies === name;
   return foes.find((pokemon) => pokemon.active && matches(pokemon)) ?? foes.find(matches);
 }
 
@@ -808,8 +822,8 @@ function verifyActives(actives: Record<SideId, Pokemon>, ordered: Record<SideId,
     if (missing.length > 0 || extra.length > 0) {
       throw new SimulatorError(`${d.name} of ${id} was rebuilt with the volatiles ${have.join(',')}, not ${[...wanted].sort().join(',')}`);
     }
-    if (d.exactState !== undefined && p.types.join('/') !== d.exactState.types.join('/')) {
-      throw new SimulatorError(`${d.name} of ${id} was rebuilt as ${p.types.join('/')}, not ${d.exactState.types.join('/')}`);
+    if (d.types !== undefined && p.types.join('/') !== d.types.join('/')) {
+      throw new SimulatorError(`${d.name} of ${id} was rebuilt as ${p.types.join('/')}, not ${d.types.join('/')}`);
     }
   }
 }
@@ -833,8 +847,8 @@ function applyTransform(battle: Battle, p: Pokemon, d: Described, target: Pokemo
   const exact = d.exactState;
   if (exact !== undefined) {
     p.storedStats = { atk: exact.stats.atk, def: exact.stats.def, spa: exact.stats.spa, spd: exact.stats.spd, spe: exact.stats.spe };
-    p.types = [...exact.types];
   }
+  if (d.types !== undefined) p.types = [...d.types];
   // The end of a turn compares the types with `apparentType` and prints a silent typechange when they differ; a Pokémon that
   // transformed on an earlier turn has had that printed already, so its apparent type is the copied one.
   if (!p.terastallized) p.apparentType = p.types.join('/');

@@ -569,6 +569,113 @@ describe('rebuild', () => {
     expect(state(asleep(3))).toMatchObject({ time: 3, startTime: 3 });
   });
 
+  describe('a description without exactState or exact numbers', () => {
+    /** The description as a player's view would give it: the hidden-state record is gone from every Pokémon. */
+    const noExact = <T extends PositionPokemon>(p: T): T => {
+      const { exactState: _exactState, ...rest } = p;
+      return rest as T;
+    };
+    const viewOf = (real: SimBattle, side: SideId): PositionDescription => {
+      const d = describeTruth(real, side, prngSeedOf(real));
+      return { ...d, looking: { ...d.looking, team: d.looking.team.map(noExact) }, opposing: { ...d.opposing, team: d.opposing.team.map(noExact) } };
+    };
+    const blissey = lines('Blissey @ Leftovers', ['Ability: Natural Cure'], ['Soft-Boiled', 'Seismic Toss', 'Soak']);
+    const ditto = lines('Ditto @ Leftovers', ['Ability: Imposter'], ['Transform']);
+
+    it('our own transformed Ditto rebuilds with the real request stats and plays the next turn identically', () => {
+      const real = scripted(ditto, blissey);
+      const description = viewOf(real, 'p1');
+      const own = description.looking.team[0] as PositionPokemon;
+      expect(own.transformedInto).toBe('Blissey');
+      expect(own.baseSpecies).toBe('Ditto');
+      const rebuilt = rebuild(description);
+      expect(pokemonOf(moveRequestOf(rebuilt, 'p1'))).toEqual(pokemonOf(moveRequestOf(real, 'p1')));
+      expect(nextTurnDifference(real, description, 'p1', 0)?.line).toBeUndefined();
+    });
+
+    it("an opposing Imposter Ditto has the real maximum HP, not the copied species'", () => {
+      const real = scripted(ditto, blissey);
+      const rebuilt = rebuild(viewOf(real, 'p2'));
+      expect(team(rebuilt, 'p1')[0]?.maxHp).toBe(team(real, 'p1')[0]?.maxHp);
+      expect(team(rebuilt, 'p1')[0]?.species).toBe('Blissey');
+    });
+
+    it('a type change keeps the changed types', () => {
+      const real = scripted(blissey, blissey);
+      step(real, { p1: { kind: 'move', slot: 3 }, p2: { kind: 'move', slot: 2 } });
+      const description = viewOf(real, 'p2');
+      const own = description.looking.team[0] as PositionPokemon;
+      expect(own.types).toEqual(['Water']);
+      const rebuilt = rebuild(description);
+      expect(team(rebuilt, 'p2')[0]?.types).toEqual(['Water']);
+      expect(nextTurnDifference(real, description, 'p2', 1)?.line).toBeUndefined();
+    });
+
+    it('an Aegislash in Blade forme returns to Shield when it switches out', () => {
+      const aegislash = lines('Aegislash @ Leftovers', ['Ability: Stance Change'], ['Shadow Ball', "King's Shield"]);
+      const real = scripted(`${aegislash}\n\n${blissey}`, blissey);
+      step(real, { p1: { kind: 'move', slot: 1 }, p2: { kind: 'move', slot: 1 } });
+      const description = viewOf(real, 'p1');
+      expect((description.looking.team[0] as PositionPokemon).species).toBe('Aegislash-Blade');
+      const rebuilt = rebuild(description);
+      const out = { p1: { kind: 'switch', slot: 2 }, p2: { kind: 'move', slot: 1 } } as StepActions;
+      step(rebuilt, out);
+      step(real, out);
+      const shield = (b: SimBattle) => team(b, 'p1').find((p) => p.name === 'Aegislash')?.species;
+      expect(shield(real)).toBe('Aegislash');
+      expect(shield(rebuilt)).toBe('Aegislash');
+    });
+
+    describe('sleep', () => {
+      const sleeper = lines('Blissey @ Leftovers', ['Ability: Natural Cure'], ['Rest', 'Seismic Toss']);
+      const asleep = (real: SimBattle, edit: Partial<PositionPokemon>, seed?: number): PositionDescription => {
+        const d = viewOf(real, 'p1');
+        const team = d.looking.team.map((p) => {
+          if (!p.active) return p;
+          const { statusExact: _statusExact, ...rest } = p;
+          return { ...rest, ...edit } as typeof p;
+        });
+        return { ...d, ...(seed !== undefined ? { seed: seed4(seed) } : {}), looking: { ...d.looking, team } };
+      };
+
+      it('a Rest has 3 turns at the next request, rebuilt without exact numbers, and plays the next turn identically', () => {
+        const real = scripted(sleeper, blissey);
+        step(real, { p1: { kind: 'move', slot: 2 }, p2: { kind: 'move', slot: 2 } });
+        step(real, { p1: { kind: 'move', slot: 1 }, p2: { kind: 'move', slot: 2 } });
+        expect(team(real, 'p1')[0]?.statusState).toMatchObject({ time: 3, startTime: 3 });
+        const description = asleep(real, { statusSource: 'rest', statusBegan: statusOf(real).turn - 1 });
+        const rebuilt = rebuild(description);
+        expect(team(rebuilt, 'p1')[0]?.statusState).toMatchObject({ time: 3, startTime: 3 });
+        expect(nextTurnDifference(real, description, 'p1', 2)?.line).toBeUndefined();
+      });
+
+      it('a Rest that has been tried once has 2 turns left; more tries than it can have are refused', () => {
+        const real = scripted(sleeper, blissey);
+        step(real, { p1: { kind: 'move', slot: 2 }, p2: { kind: 'move', slot: 2 } });
+        step(real, { p1: { kind: 'move', slot: 1 }, p2: { kind: 'move', slot: 2 } });
+        const once = rebuild(asleep(real, { statusSource: 'rest', statusAttempts: 1 }, 1));
+        expect(team(once, 'p1')[0]?.statusState).toMatchObject({ time: 2, startTime: 3 });
+        expect(() => rebuild(asleep(real, { statusSource: 'rest', statusAttempts: 3 }, 1))).toThrow(/woken/);
+      });
+
+      it('a sleeper that tried to move twice has its length drawn from the range that excludes the tries already made', () => {
+        const real = scripted(sleeper, blissey);
+        step(real, { p1: { kind: 'move', slot: 2 }, p2: { kind: 'move', slot: 2 } });
+        const starts = new Set<number>();
+        for (let n = 1; n <= 40; n++) {
+          const state = team(rebuild(asleep(real, { status: 'slp', statusAttempts: 2, statusBegan: 0 }, n)), 'p1')[0]?.statusState;
+          expect(state?.time).toBeGreaterThanOrEqual(1);
+          expect((state?.startTime ?? 0) - (state?.time ?? 0)).toBe(2);
+          starts.add(state?.startTime ?? 0);
+        }
+        expect([...starts].sort()).toEqual([3, 4]);
+        // Known tries win over the turns since it fell asleep.
+        const known = team(rebuild(asleep(real, { status: 'slp', statusAttempts: 0, statusBegan: 0 }, 1)), 'p1')[0]?.statusState;
+        expect(known?.startTime).toBe(known?.time);
+      });
+    });
+  });
+
   it('a Terastallized Ogerpon, and an Aegislash in Blade forme, rebuild with their formes, and play the same next turn', () => {
     const ogerpon = lines('Ogerpon-Wellspring @ Wellspring Mask', ['Ability: Water Absorb', 'Tera Type: Water', 'Level: 50'], ['Ivy Cudgel', 'Swords Dance']);
     const blissey = lines('Blissey @ Leftovers', ['Ability: Natural Cure'], ['Soft-Boiled']);
@@ -583,7 +690,7 @@ describe('rebuild', () => {
       const active = description.looking.team[0] as PositionPokemon;
       if (tera) expect(active.terastallized).toBe('Water');
       else expect(active.species, logOf(real).join('\n')).toBe('Aegislash-Blade');
-      expect(active.exactState?.baseSpecies).toBe(tera ? 'Ogerpon-Wellspring-Tera' : 'Aegislash');
+      expect(active.baseSpecies).toBe(tera ? 'Ogerpon-Wellspring-Tera' : 'Aegislash');
       const rebuilt = rebuild(description);
       expect(team(rebuilt, 'p1').map((p) => stateOf(p, true))).toEqual(team(real, 'p1').map((p) => stateOf(p, true)));
       expect(pokemonOf(moveRequestOf(rebuilt, 'p1'))).toEqual(pokemonOf(moveRequestOf(real, 'p1')));

@@ -48,6 +48,19 @@ function teraUsedBy(side: SideTruth): boolean {
   );
 }
 
+/**
+ * The tries to move a sleeper has made: the simulator takes one off the sleep's `time` at each (two with Early Bird), so
+ * the tries are the drop from `startTime`. Ground truth keeps no source effect on a status, so `statusSource` (Rest) is never
+ * filled here; and where the ability has changed since the sleep began, the drop may not divide, then nothing is set.
+ */
+function sleepAttempts(pokemon: PokemonTruth): { statusAttempts?: number } {
+  const state = pokemon.statusState;
+  if (pokemon.status !== 'slp' || state?.time === undefined || state.startTime === undefined) return {};
+  const drop = state.startTime - state.time;
+  const step = pokemon.ability.toLowerCase().replace(/[^a-z0-9]/g, '') === 'earlybird' ? 2 : 1;
+  return drop >= 0 && drop % step === 0 ? { statusAttempts: drop / step } : {};
+}
+
 function positionPokemon(pokemon: PokemonTruth, active: boolean, turn: number): PositionPokemon {
   const moveUses: Record<string, number> = {};
   for (const move of pokemon.moves) {
@@ -64,6 +77,7 @@ function positionPokemon(pokemon: PokemonTruth, active: boolean, turn: number): 
     status: pokemon.status,
     statusBegan: null,
     ...(pokemon.statusState !== undefined ? { statusExact: pokemon.statusState } : {}),
+    ...sleepAttempts(pokemon),
     item: pokemon.item,
     lastItem: pokemon.lastItem,
     ateBerry: pokemon.ateBerry,
@@ -72,6 +86,10 @@ function positionPokemon(pokemon: PokemonTruth, active: boolean, turn: number): 
     moveUses,
     lastMove: pokemon.lastMove,
     transformedInto: pokemon.transformedInto,
+    baseSpecies: pokemon.baseSpecies,
+    baseAbility: pokemon.baseAbility,
+    types: pokemon.types,
+    illusion: pokemon.illusion,
     active,
     enteredTurn: active ? turn - pokemon.activeTurns : null,
     boosts: pokemon.boosts,
@@ -81,11 +99,7 @@ function positionPokemon(pokemon: PokemonTruth, active: boolean, turn: number): 
       itemKnockedOff: pokemon.itemKnockedOff,
       abilityState: pokemon.abilityState,
       timesAttacked: pokemon.timesAttacked,
-      types: pokemon.types,
-      baseSpecies: pokemon.baseSpecies,
-      illusion: pokemon.illusion,
       stats: pokemon.stats,
-      baseAbility: pokemon.baseAbility,
     },
   };
 }

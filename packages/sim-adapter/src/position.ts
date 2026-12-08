@@ -24,16 +24,8 @@ export interface PositionExactState {
   readonly abilityState: Readonly<Record<string, string | number | boolean>>;
   /** How many times it has been attacked. */
   readonly timesAttacked: number;
-  /** Its types as the simulator stores them. */
-  readonly types: readonly string[];
-  /** The name of its base species. */
-  readonly baseSpecies: string;
-  /** The name of the Pokémon an Illusion shows it as, or null. */
-  readonly illusion: string | null;
   /** Its stored stats before stage and other modifiers; the copied ones when it has transformed. */
   readonly stats: BattleStats;
-  /** Its ability before any change, as the simulator stores it. */
-  readonly baseAbility: string;
 }
 
 export interface PositionPokemon {
@@ -49,6 +41,13 @@ export interface PositionPokemon {
   readonly status: string;
   readonly statusBegan: number | null;
   readonly statusExact?: EffectTruth;
+  /** The id of the move that caused the status where the log names it (`rest` from `[from] move: Rest`). */
+  readonly statusSource?: string;
+  /**
+   * For a sleep: how many times the sleeper tried to move while asleep since it fell asleep. The simulator takes one off
+   * the sleep's `time` at each try (`onBeforeMove`, which prints `cant|slp`, Sleep Talk turns included), two with Early Bird.
+   */
+  readonly statusAttempts?: number;
   /** What it holds now; '' for nothing. */
   readonly item: string;
   /**
@@ -66,6 +65,14 @@ export interface PositionPokemon {
   readonly lastMove: string | null;
   /** The species name of the Pokémon it copied with Transform or Imposter, or null. */
   readonly transformedInto: string | null;
+  /** The species before a transformation or in-battle forme change (seen in the switch-in details); `species` when unset. */
+  readonly baseSpecies?: string;
+  /** Its ability before any change (a player sees its own in its request as `baseAbility`); unset: the set's ability. */
+  readonly baseAbility?: string;
+  /** Its current types (seen from `-start typechange`, Protean, Soak, Burn Up, Terastallization); unset: those of the species. */
+  readonly types?: readonly string[];
+  /** The name of the Pokémon its Illusion shows it as, where it has the disguise (a player knows its own); unset or null: none. */
+  readonly illusion?: string | null;
   readonly active: boolean;
   readonly enteredTurn: number | null;
   readonly boosts: BoostTable;
