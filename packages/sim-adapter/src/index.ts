@@ -16,6 +16,15 @@ export type {
   SideTruth,
   StatTable,
 } from './truth.js';
+export type {
+  LookingPokemon,
+  OpposingPokemon,
+  PositionDescription,
+  PositionEffect,
+  PositionExactState,
+  PositionPokemon,
+  PositionSet,
+} from './position.js';
 export { generateTeam, importTeam, leadWith, teamSize, validateTeam } from './teams.js';
 export { fieldableSpecies, moveInfo, speciesInfo } from './dex.js';
 export type { BaseStats, MoveInfo, SpeciesInfo } from './dex.js';

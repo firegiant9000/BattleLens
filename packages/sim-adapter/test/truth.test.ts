@@ -139,6 +139,135 @@ describe('truthOf: the field', () => {
   });
 });
 
+describe('truthOf: S2-27 fields', () => {
+  const BLISSEY = set('Blissey', ['Ability: Natural Cure'], ['Soft-Boiled', 'Wish']);
+
+  it('the battle format is reported', () => {
+    expect(truthOf(started(ND_AG, team(BLISSEY), team(BLISSEY))).format).toBe(ND_AG);
+  });
+
+  it('a bad poison has statusState.stage counting the residual damages taken, and no status has no statusState', () => {
+    const nidoking = set('Nidoking', ['Ability: Poison Point'], ['Toxic']);
+    const battle = started(ND_AG, team(nidoking), team(BLISSEY));
+    expect(truthOf(battle).sides.p2.team[0]!.statusState).toBeUndefined();
+    const stages: (number | undefined)[] = [];
+    for (let turn = 0; turn < 3; turn++) {
+      step(battle, { p1: MOVE_1, p2: MOVE_1 });
+      stages.push(truthOf(battle).sides.p2.team[0]!.statusState?.stage);
+    }
+    // Pinned: the first residual damage already counts, so the third turn since it began holds stage 3.
+    expect(stages).toEqual([1, 2, 3]);
+    expect(truthOf(battle).sides.p2.team[0]!.status).toBe('tox');
+  });
+
+  it('a sleeping Pokémon has statusState.startTime and time', () => {
+    const breloom = set('Breloom', ['Ability: Effect Spore'], ['Spore']);
+    const battle = started(ND_AG, team(breloom), team(BLISSEY));
+    step(battle, { p1: MOVE_1, p2: MOVE_1 });
+    const state = truthOf(battle).sides.p2.team[0]!.statusState!;
+    expect(truthOf(battle).sides.p2.team[0]!.status).toBe('slp');
+    expect(state.startTime).toBeGreaterThanOrEqual(2);
+    expect(state.startTime).toBeLessThanOrEqual(4);
+    expect(state.time).toBeLessThanOrEqual(state.startTime!);
+    expect(state.time).toBeGreaterThan(0);
+  });
+
+  it('a Pokémon active for two turns has activeTurns 2, and activeMoveActions counts its moves', () => {
+    const battle = started(ND_AG, team(BLISSEY), team(BLISSEY));
+    // The first step only chooses the leads; it ends the (preview) turn, so the leads have been active for one.
+    expect(truthOf(battle).sides.p1.team[0]!.activeTurns).toBe(1);
+    step(battle, { p1: MOVE_1, p2: MOVE_1 });
+    const blissey = truthOf(battle).sides.p1.team[0]!;
+    expect(blissey.activeTurns).toBe(2);
+    expect(blissey.activeMoveActions).toBe(1);
+  });
+
+  it('an eaten berry gives lastItem and ateBerry', () => {
+    // 4 HP EVs make 212 HP, so Belly Drum leaves exactly half and the Sitrus Berry is eaten.
+    const pikachu = set('Pikachu @ Sitrus Berry', ['Ability: Static', 'EVs: 4 HP'], ['Belly Drum']);
+    const battle = started(ND_AG, team(pikachu), team(BLISSEY));
+    const before = truthOf(battle).sides.p1.team[0]!;
+    expect([before.item, before.lastItem, before.ateBerry]).toEqual(['sitrusberry', '', false]);
+    step(battle, { p1: MOVE_1, p2: MOVE_1 });
+    const after = truthOf(battle).sides.p1.team[0]!;
+    expect([after.item, after.lastItem, after.ateBerry]).toEqual(['', 'sitrusberry', true]);
+  });
+
+  it('a knocked-off item leaves item empty; itemKnockedOff and lastItem stay as they were in this generation (the simulator sets them only for an item that is used up or in generation 4)', () => {
+    const pikachu = set('Pikachu', ['Ability: Static'], ['Knock Off']);
+    const battle = started(ND_AG, team(pikachu), team(set('Blissey @ Leftovers', ['Ability: Natural Cure'], ['Soft-Boiled'])));
+    expect(truthOf(battle).sides.p2.team[0]!.itemKnockedOff).toBe(false);
+    step(battle, { p1: MOVE_1, p2: MOVE_1 });
+    const blissey = truthOf(battle).sides.p2.team[0]!;
+    expect(blissey.itemKnockedOff).toBe(false);
+    expect(blissey.item).toBe('');
+    // Pinned: `takeItem` records nothing in lastItem either, so a knocked-off item leaves only `item` empty.
+    expect(blissey.lastItem).toBe('');
+    expect(blissey.ateBerry).toBe(false);
+  });
+
+  it('Tera used gives canTerastallize null on the whole side', () => {
+    const pikachu = set('Pikachu', ['Ability: Static', 'Tera Type: Fairy'], ['Thunderbolt']);
+    const mew = set('Mew', ['Ability: Synchronize', 'Tera Type: Psychic'], ['Psychic']);
+    const battle = started(ND_AG, team(pikachu, mew), team(BLISSEY));
+    const before = truthOf(battle).sides.p1.team;
+    expect(before.map((p) => p.canTerastallize).sort()).toEqual(['Fairy', 'Psychic']);
+    step(battle, { p1: { kind: 'move', slot: 1, modifier: 'terastallize' }, p2: MOVE_1 });
+    const after = truthOf(battle).sides;
+    expect(after.p1.team.map((p) => p.canTerastallize)).toEqual([null, null]);
+    expect(after.p2.team[0]!.canTerastallize).toBe('Normal');
+  });
+
+  it("Wish's slot condition has by, the name of the wisher", () => {
+    const battle = started(ND_AG, team(set('Zap (Blissey)', ['Ability: Natural Cure'], ['Wish'])), team(BLISSEY));
+    step(battle, { p1: MOVE_1, p2: MOVE_1 });
+    const wish = truthOf(battle).sides.p1.slotConditions['wish'];
+    expect(wish?.by).toBe('Zap');
+    expect(truthOf(battle).sides.p1.conditions).toEqual({});
+  });
+
+  it('pokemonLeft and totalFainted follow a faint', () => {
+    const caterpie = set('Caterpie', ['Ability: Shield Dust', 'Level: 1'], ['Tackle']);
+    const blissey = set('Blissey', ['Ability: Natural Cure'], ['Soft-Boiled']);
+    const battle = started(ND_AG, team(set('Pikachu', ['Ability: Static'], ['Thunderbolt'])), team(caterpie, blissey));
+    expect(truthOf(battle).sides.p2).toMatchObject({ pokemonLeft: 2, totalFainted: 0 });
+    step(battle, { p1: MOVE_1, p2: MOVE_1 });
+    const sides = truthOf(battle).sides;
+    expect(sides.p2).toMatchObject({ pokemonLeft: 1, totalFainted: 1 });
+    expect(sides.p1).toMatchObject({ pokemonLeft: 1, totalFainted: 0 });
+  });
+
+  it('lastMove is the id of the last move used, timesAttacked counts hits, and the species fields are reported', () => {
+    const pikachu = set('Pikachu', ['Ability: Static'], ['Thunderbolt']);
+    const battle = started(ND_AG, team(pikachu), team(BLISSEY));
+    const start = truthOf(battle).sides.p1.team[0]!;
+    expect([start.lastMove, start.timesAttacked, start.baseSpecies, start.types, start.illusion]).toEqual([null, 0, 'Pikachu', ['Electric'], null]);
+    step(battle, { p1: MOVE_1, p2: MOVE_1 });
+    const after = truthOf(battle).sides;
+    expect(after.p1.team[0]!.lastMove).toBe('thunderbolt');
+    expect(after.p2.team[0]!.lastMove).toBe('softboiled');
+    expect(after.p2.team[0]!.timesAttacked).toBe(1);
+  });
+
+  it('an Illusion is reported by the name it impersonates', () => {
+    const zoroark = set('Zoroark', ['Ability: Illusion'], ['Tackle']);
+    const battle = started(ND_AG, team(zoroark, set('Blissey', ['Ability: Natural Cure'], ['Soft-Boiled'])), team(BLISSEY));
+    expect(truthOf(battle).sides.p1.team[0]!.illusion).toBe('Blissey');
+  });
+
+  it('abilityState is plain: only primitives, without id or effectOrder', () => {
+    const cinderace = set('Cinderace', ['Ability: Libero'], ['Thunderbolt']);
+    const battle = started(ND_AG, team(cinderace), team(BLISSEY));
+    step(battle, { p1: MOVE_1, p2: MOVE_1 });
+    const state = truthOf(battle).sides.p1.team[0]!.abilityState;
+    expect(state).not.toHaveProperty('id');
+    expect(state).not.toHaveProperty('effectOrder');
+    expect(state['libero']).toBe(true);
+    for (const value of Object.values(state)) expect(['string', 'number', 'boolean']).toContain(typeof value);
+    expect(truthOf(battle).sides.p1.team[0]!.types).toEqual(['Electric']);
+  });
+});
+
 describe('truthOf: plain data', () => {
   it('truth is still plain data', () => {
     const battle = started(ND_AG, team(set('Mew', ['Ability: Synchronize'], ['Trick Room'])), team(set('Blissey', ['Ability: Natural Cure'], ['Soft-Boiled'])));

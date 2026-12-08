@@ -1,6 +1,6 @@
 import type { Pokemon } from 'pokemon-showdown';
-import { SimulatorError } from '@battlelens/core';
-import type { SideId } from '@battlelens/core';
+import { SimulatorError, toFormatId } from '@battlelens/core';
+import type { FormatId, SideId } from '@battlelens/core';
 import { simulate, unwrap } from './handle.js';
 import type { SimBattle } from './handle.js';
 
@@ -31,6 +31,16 @@ export interface EffectTruth {
   readonly bestStat?: string;
   /** Partial trapping: the id of the move that set it (`wrap`, `firespin`), which the shared volatile keeps as its source effect. */
   readonly source?: string;
+  /** Bad poison: the number of residual damages already taken since it began or the last switch-in (the simulator's `stage`). */
+  readonly stage?: number;
+  /** Sleep: the moves it can still be kept from; confusion: the turns it has left. The simulator's `time`. */
+  readonly time?: number;
+  /** Sleep and confusion: the value `time` started at. The simulator's `startTime`. */
+  readonly startTime?: number;
+  /** A rampage (`lockedmove`): the number of turns the simulator drew for it, which `duration` does not show. */
+  readonly trueDuration?: number;
+  /** Slot conditions only (Wish's wisher, a delayed move's user): the `name` of the Pokémon the simulator stored as the effect's source. */
+  readonly by?: string;
 }
 
 export interface StatTable {
@@ -115,6 +125,32 @@ export interface PokemonTruth {
   readonly status: string;
   /** The `order` of its major status (see `EffectTruth`); absent when it has none. */
   readonly statusOrder?: number;
+  /** What the simulator holds about its major status (`pokemon.statusState`); present exactly when `status` is not empty. */
+  readonly statusState?: EffectTruth;
+  /** The turns it has been active since it last switched in (`activeTurns`). */
+  readonly activeTurns: number;
+  /** The move actions it has taken since it last switched in (`activeMoveActions`). */
+  readonly activeMoveActions: number;
+  /** The id of the item it had and no longer holds, whether eaten, knocked off or given away; empty for none. */
+  readonly lastItem: string;
+  /** Whether the item it consumed was a berry. */
+  readonly ateBerry: boolean;
+  /** Whether Knock Off has taken its item. */
+  readonly itemKnockedOff: boolean;
+  /** The primitive entries of the ability's state (`protean`, `busted`, `choiceLock`...), leaving out `id`, `effectOrder` and objects. */
+  readonly abilityState: Readonly<Record<string, string | number | boolean>>;
+  /** The type it could Terastallize into, or `null` when it cannot; `null` on every Pokémon of a side that has used Tera. */
+  readonly canTerastallize: string | null;
+  /** The name of its base species (`Mimikyu` for `Mimikyu-Busted`). */
+  readonly baseSpecies: string;
+  /** Its types as the simulator stores them (not the event-driven `getTypes`). */
+  readonly types: readonly string[];
+  /** The `name` of the Pokémon an active Illusion shows it as, or `null`. */
+  readonly illusion: string | null;
+  /** The id of the last move it used, or `null`. */
+  readonly lastMove: string | null;
+  /** The number of times it has been attacked (Rage Fist's count). */
+  readonly timesAttacked: number;
   /**
    * How many times it has switched in this battle (the simulator's `previouslySwitchedIn`, up by one for
    * every switch, drag or replacement and never reset), so a larger number than at an earlier point means
@@ -154,9 +190,15 @@ export interface SideTruth {
   readonly conditions: EffectsTruth;
   /** What is pending on the active slot, such as a delayed move that will hit it. */
   readonly slotConditions: EffectsTruth;
+  /** How many Pokémon the side has not lost (the simulator's `pokemonLeft`). */
+  readonly pokemonLeft: number;
+  /** How many of its Pokémon have fainted (the simulator's `totalFainted`). */
+  readonly totalFainted: number;
 }
 
 export interface BattleTruth {
+  /** The battle's format id. */
+  readonly format: FormatId;
   /** Effects on the whole field other than weather and terrain, by id (`trickroom`, `gravity`); format rules are left out. */
   readonly field: EffectsTruth;
   readonly weather: ({ readonly id: string } & EffectTruth) | null;
@@ -167,8 +209,11 @@ export interface BattleTruth {
 type SimEffect = Pokemon['volatiles'][string];
 
 function effectTruth(state: SimEffect): EffectTruth {
-  const numbers: { duration?: number; counter?: number; hp?: number; endingTurn?: number; layers?: number; order?: number } = {};
-  for (const key of ['duration', 'counter', 'hp', 'endingTurn', 'layers'] as const) {
+  const numbers: {
+    duration?: number; counter?: number; hp?: number; endingTurn?: number; layers?: number; order?: number;
+    stage?: number; time?: number; startTime?: number; trueDuration?: number;
+  } = {};
+  for (const key of ['duration', 'counter', 'hp', 'endingTurn', 'layers', 'stage', 'time', 'startTime', 'trueDuration'] as const) {
     const value: unknown = state[key];
     if (typeof value === 'number') numbers[key] = value;
   }
@@ -194,10 +239,12 @@ function statTable(table: Readonly<Record<string, number>> | undefined, kind: 'E
   return { hp: read('hp'), atk: read('atk'), def: read('def'), spa: read('spa'), spd: read('spd'), spe: read('spe') };
 }
 
-function effectsTruth(states: Readonly<Record<string, SimEffect>> | undefined): EffectsTruth {
+function effectsTruth(states: Readonly<Record<string, SimEffect>> | undefined, slot = false): EffectsTruth {
   const effects: Record<string, EffectTruth> = {};
   for (const [id, state] of Object.entries(states ?? {})) {
-    const truth = effectTruth(state);
+    const slotSource: unknown = slot ? state['source'] : undefined;
+    const slotName: unknown = typeof slotSource === 'object' && slotSource !== null ? (slotSource as { name?: unknown }).name : undefined;
+    const truth: EffectTruth = typeof slotName === 'string' ? { ...effectTruth(state), by: slotName } : effectTruth(state);
     // The ten partial-trap moves share one volatile; the simulator keeps which move set it as its source effect.
     const sourceEffect: unknown = id === 'partiallytrapped' ? state['sourceEffect'] : undefined;
     const sourceId: unknown = typeof sourceEffect === 'object' && sourceEffect !== null ? (sourceEffect as { id?: unknown }).id : undefined;
@@ -230,6 +277,15 @@ function statusOrderOf(pokemon: Pokemon): { statusOrder?: number } {
   return order === undefined ? {} : { statusOrder: order };
 }
 
+function abilityStateOf(pokemon: Pokemon): Record<string, string | number | boolean> {
+  const state: Record<string, string | number | boolean> = {};
+  for (const [key, value] of Object.entries(pokemon.abilityState as Record<string, unknown>)) {
+    if (key === 'id' || key === 'effectOrder') continue;
+    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') state[key] = value;
+  }
+  return state;
+}
+
 function pokemonTruth(pokemon: Pokemon): PokemonTruth {
   return {
     // `pokemon.name` is the nickname or the species name; `fullname` carries the side prefix.
@@ -258,6 +314,19 @@ function pokemonTruth(pokemon: Pokemon): PokemonTruth {
     },
     status: pokemon.status,
     ...(pokemon.status ? statusOrderOf(pokemon) : {}),
+    ...(pokemon.status ? { statusState: effectTruth(pokemon.statusState) } : {}),
+    activeTurns: pokemon.activeTurns,
+    activeMoveActions: pokemon.activeMoveActions,
+    lastItem: pokemon.lastItem,
+    ateBerry: pokemon.ateBerry,
+    itemKnockedOff: pokemon.itemKnockedOff,
+    abilityState: abilityStateOf(pokemon),
+    canTerastallize: pokemon.canTerastallize || null,
+    baseSpecies: pokemon.baseSpecies.name,
+    types: [...pokemon.types],
+    illusion: pokemon.illusion ? pokemon.illusion.name : null,
+    lastMove: pokemon.lastMove ? pokemon.lastMove.id : null,
+    timesAttacked: pokemon.timesAttacked,
     switchIns: pokemon.previouslySwitchedIn,
     hp: pokemon.hp,
     maxHp: pokemon.maxhp,
@@ -288,7 +357,9 @@ export function truthOf(battle: SimBattle): BattleTruth {
       active: active ? pokemonTruth(active) : null,
       team: side.pokemon.map(pokemonTruth),
       conditions: effectsTruth(side.sideConditions),
-      slotConditions: effectsTruth(side.slotConditions[0]),
+      slotConditions: effectsTruth(side.slotConditions[0], true),
+      pokemonLeft: side.pokemonLeft,
+      totalFainted: side.totalFainted,
     };
   };
   // Pseudo-weather also holds the format's rules that have event handlers (`sleepclausemod`), which the
@@ -303,6 +374,7 @@ export function truthOf(battle: SimBattle): BattleTruth {
     return effects;
   };
   return simulate('reading ground truth', () => ({
+    format: toFormatId(sim.format.id),
     field: fieldEffects(),
     weather: sim.field.weather ? { id: sim.field.weather, ...effectTruth(sim.field.weatherState) } : null,
     terrain: sim.field.terrain ? { id: sim.field.terrain, ...effectTruth(sim.field.terrainState) } : null,
