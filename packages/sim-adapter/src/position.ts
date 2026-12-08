@@ -18,7 +18,7 @@ export interface PositionEffect {
 export interface PositionExactState {
   /** The move actions it has taken since it last switched in. */
   readonly activeMoveActions: number;
-  /** Whether Knock Off has taken its item. */
+  /** The simulator's flag; it is set only in generation 4 and earlier, so it is always false in gen9. */
   readonly itemKnockedOff: boolean;
   /** The primitive entries of its ability's state. */
   readonly abilityState: Readonly<Record<string, string | number | boolean>>;
@@ -43,9 +43,12 @@ export interface PositionPokemon {
   readonly statusExact?: EffectTruth;
   /** What it holds now; '' for nothing. */
   readonly item: string;
-  /** The item it had and no longer holds; '' for none. */
+  /**
+   * The item it last consumed (eaten or used up); '' for none. A describer must not put a knocked-off or traded
+   * item here: Knock Off, Trick and theft leave it empty.
+   */
   readonly lastItem: string;
-  /** Whether the item it consumed was a berry. */
+  /** Whether it has eaten a berry since the battle began (its own, or one taken with Bug Bite or Pluck; Cud Chew sets it too); never reset. */
   readonly ateBerry: boolean;
   /** The ability it has now. */
   readonly ability: string;

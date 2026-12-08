@@ -35,7 +35,7 @@ export interface EffectTruth {
   readonly stage?: number;
   /** Sleep: the moves it can still be kept from; confusion: the turns it has left. The simulator's `time`. */
   readonly time?: number;
-  /** Sleep and confusion: the value `time` started at. The simulator's `startTime`. */
+  /** Sleep: the value `time` started at (confusion stores only `time`). The simulator's `startTime`. */
   readonly startTime?: number;
   /** A rampage (`lockedmove`): the number of turns the simulator drew for it, which `duration` does not show. */
   readonly trueDuration?: number;
@@ -131,16 +131,20 @@ export interface PokemonTruth {
   readonly activeTurns: number;
   /** The move actions it has taken since it last switched in (`activeMoveActions`). */
   readonly activeMoveActions: number;
-  /** The id of the item it had and no longer holds, whether eaten, knocked off or given away; empty for none. */
+  /** The id of the item it last consumed (eaten or used up); '' after Knock Off, Trick or a theft, and for none. */
   readonly lastItem: string;
-  /** Whether the item it consumed was a berry. */
+  /** Whether it has eaten a berry since the battle began (its own, or one taken with Bug Bite or Pluck; Cud Chew sets it too); never reset. */
   readonly ateBerry: boolean;
-  /** Whether Knock Off has taken its item. */
+  /** The simulator's flag; it is set only in generation 4 and earlier, so it is always false in gen9. */
   readonly itemKnockedOff: boolean;
   /** The primitive entries of the ability's state (`protean`, `busted`, `choiceLock`...), leaving out `id`, `effectOrder` and objects. */
   readonly abilityState: Readonly<Record<string, string | number | boolean>>;
-  /** The type it could Terastallize into, or `null` when it cannot; `null` on every Pokémon of a side that has used Tera. */
-  readonly canTerastallize: string | null;
+  /**
+   * The simulator's value exactly: the type it could Terastallize into; `false` when it temporarily cannot (it has
+   * transformed into Ogerpon or Terapagos, and switching out restores it); `null` when its side has used Tera
+   * (on every Pokémon of that side).
+   */
+  readonly canTerastallize: string | false | null;
   /** The name of its base species (`Mimikyu` for `Mimikyu-Busted`). */
   readonly baseSpecies: string;
   /** Its types as the simulator stores them (not the event-driven `getTypes`). */
@@ -321,7 +325,7 @@ function pokemonTruth(pokemon: Pokemon): PokemonTruth {
     ateBerry: pokemon.ateBerry,
     itemKnockedOff: pokemon.itemKnockedOff,
     abilityState: abilityStateOf(pokemon),
-    canTerastallize: pokemon.canTerastallize || null,
+    canTerastallize: pokemon.canTerastallize,
     baseSpecies: pokemon.baseSpecies.name,
     types: [...pokemon.types],
     illusion: pokemon.illusion ? pokemon.illusion.name : null,

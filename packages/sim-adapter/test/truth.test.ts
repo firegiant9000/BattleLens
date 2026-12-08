@@ -226,6 +226,46 @@ describe('truthOf: S2-27 fields', () => {
     expect(truthOf(battle).sides.p1.conditions).toEqual({});
   });
 
+  it('a side condition that stores a source (Stealth Rock) has no by, beside Wish which has one', () => {
+    const wisher = set('Zap (Blissey)', ['Ability: Natural Cure'], ['Wish']);
+    const setter = set('Garganacl', ['Ability: Sturdy'], ['Stealth Rock']);
+    const battle = started(ND_AG, team(wisher), team(setter));
+    step(battle, { p1: MOVE_1, p2: MOVE_1 });
+    const side = truthOf(battle).sides.p1;
+    expect(side.slotConditions['wish']?.by).toBe('Zap');
+    expect(side.conditions['stealthrock']).toBeDefined();
+    expect(side.conditions['stealthrock']).not.toHaveProperty('by');
+  });
+
+  it('Outrage gives volatiles.lockedmove.trueDuration', () => {
+    const dragonite = set('Dragonite', ['Ability: Inner Focus'], ['Outrage']);
+    const battle = started(ND_AG, team(dragonite), team(BLISSEY));
+    step(battle, { p1: MOVE_1, p2: MOVE_1 });
+    const locked = truthOf(battle).sides.p1.team[0]!.volatiles['lockedmove']!;
+    expect(locked.trueDuration).toBeGreaterThanOrEqual(2);
+    expect(locked.trueDuration).toBeLessThanOrEqual(3);
+  });
+
+  it('a confusing move gives volatiles.confusion.time, and no startTime', () => {
+    const confuser = set('Blissey', ['Ability: Natural Cure'], ['Confuse Ray']);
+    const battle = started(ND_AG, team(confuser), team(BLISSEY));
+    step(battle, { p1: MOVE_1, p2: MOVE_1 });
+    const confusion = truthOf(battle).sides.p2.team[0]!.volatiles['confusion']!;
+    // The simulator starts confusion at 2..5; the turn it began in may already have counted one down.
+    expect(confusion.time).toBeGreaterThanOrEqual(1);
+    expect(confusion.time).toBeLessThanOrEqual(5);
+    expect(confusion).not.toHaveProperty('startTime');
+  });
+
+  it('transforming into Ogerpon gives canTerastallize false, which is neither a type nor a used Tera', () => {
+    const ditto = set('Ditto', ['Ability: Imposter', 'Tera Type: Normal'], ['Transform']);
+    const ogerpon = set('Ogerpon', ['Ability: Defiant', 'Tera Type: Grass'], ['Ivy Cudgel']);
+    const battle = started(ND_AG, team(ditto), team(ogerpon));
+    const transformed = truthOf(battle).sides.p1.team[0]!;
+    expect(transformed.species).toBe('Ogerpon');
+    expect(transformed.canTerastallize).toBe(false);
+  });
+
   it('pokemonLeft and totalFainted follow a faint', () => {
     const caterpie = set('Caterpie', ['Ability: Shield Dust', 'Level: 1'], ['Tackle']);
     const blissey = set('Blissey', ['Ability: Natural Cure'], ['Soft-Boiled']);

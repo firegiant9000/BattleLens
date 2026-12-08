@@ -42,6 +42,7 @@ function fieldEffectOf(truth: ({ readonly id: string } & EffectTruth) | null): P
  * terastallized, or when any Pokémon has no `canTerastallize` while its created set names a Tera type.
  */
 function teraUsedBy(side: SideTruth): boolean {
+  // `canTerastallize === false` (temporarily unable, after transforming) is not "used": only null counts.
   return side.team.some(
     (pokemon) => pokemon.terastallized !== null || (pokemon.canTerastallize === null && pokemon.created.teraType !== null),
   );
