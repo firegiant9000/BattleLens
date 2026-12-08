@@ -264,6 +264,10 @@ export const EFFECT_IDS: Readonly<Record<string, string | null>> = {
   magmastorm: 'partiallytrapped',
   snaptrap: 'partiallytrapped',
   thundercage: 'partiallytrapped',
+  // One-turn effects the client files from `|-singleturn|` lines: each move's `volatileStatus` in its move data
+  // (Protect, Roost), a condition of one turn.
+  protect: 'protect',
+  roost: 'roost',
   // Client-only: the client keeps an entry for these and the simulator keeps no volatile.
   typechange: null, // a type change is held in the Pokémon's types
   typeadd: null, // an added type (Forest's Curse, Trick-or-Treat) is held in the Pokémon's types
@@ -614,6 +618,12 @@ export function trackerMismatches(
       if (effectDates && expected !== effect.began) {
         problems.push(`${effect.id} began tracker ${effect.began} truth ${expected ?? 'none'}`);
       }
+    }
+    // The other way: a volatile in the truth that some row targets must be tracked under a row that targets it.
+    const trackedTargets = new Set(tracked.effects.map((effect) => EFFECT_IDS[effect.id]).filter((id) => typeof id === 'string'));
+    const rowTargets = new Set(Object.values(EFFECT_IDS).filter((id): id is string => typeof id === 'string'));
+    for (const simId of Object.keys(actual.volatiles)) {
+      if (rowTargets.has(simId) && !trackedTargets.has(simId)) problems.push(`${simId} in truth's volatiles, not tracked`);
     }
     if (problems.length > 0) effectProblems.push(`${side} effects ${problems.join(', ')}`);
   }

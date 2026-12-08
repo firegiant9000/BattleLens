@@ -858,6 +858,33 @@ describe('tracker turns and effects: removals and Illusion', () => {
   });
 });
 
+describe('tracker effects the client adds on lines other than |-start|', () => {
+  const effectsOf = (side: typeof p1) => (tracker: Tracker) => side(tracker).active?.effects;
+
+  it('Destiny Bond on a |-singlemove| line shows with its turn and goes when the Pokémon moves again', () => {
+    const tracker = started('|turn|1', '|turn|2', '|-singlemove|p1a: Blissey|Destiny Bond');
+    expect(effectsOf(p1)(tracker)).toEqual([{ id: 'destinybond', began: 2, move: null }]);
+    feed(tracker, ['|turn|3', '|move|p1a: Blissey|Seismic Toss|p2a: Caterpie']);
+    expect(effectsOf(p1)(tracker)).toEqual([]);
+  });
+
+  it('a |-mustrecharge| line shows mustrecharge, which goes when the Pokémon has recharged', () => {
+    const tracker = started('|turn|1', '|move|p2a: Caterpie|Hyper Beam|p1a: Blissey', '|-mustrecharge|p2a: Caterpie');
+    expect(effectsOf(p2)(tracker)).toEqual([{ id: 'mustrecharge', began: 1, move: null }]);
+    feed(tracker, ['|turn|2', '|cant|p2a: Caterpie|recharge', '|move|p2a: Caterpie|Tackle|p1a: Blissey']);
+    expect(effectsOf(p2)(tracker)).toEqual([]);
+  });
+
+  it('Psych Up gives the user the target\'s Focus Energy, and a later copy without it takes it away', () => {
+    const tracker = started('|turn|1', '|-start|p2a: Caterpie|move: Focus Energy', '|turn|2');
+    feed(tracker, ['|-copyboost|p1a: Blissey|p2a: Caterpie|[from] move: Psych Up']);
+    expect(effectsOf(p1)(tracker)).toEqual([{ id: 'focusenergy', began: 2, move: null }]);
+    feed(tracker, ['|turn|3', '|-end|p2a: Caterpie|move: Focus Energy']);
+    feed(tracker, ['|-copyboost|p1a: Blissey|p2a: Caterpie|[from] move: Psych Up']);
+    expect(effectsOf(p1)(tracker)).toEqual([]);
+  });
+});
+
 describe('tracker Illusion reveal and an earlier sleep', () => {
   it('keeps the real Pokémon\'s own sleep turn when it comes back asleep under a disguise', () => {
     const tracker = createTracker();

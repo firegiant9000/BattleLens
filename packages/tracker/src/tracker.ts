@@ -306,6 +306,32 @@ function dropRemoved(state: TrackerState): void {
   }
 }
 
+/**
+ * The mirror of `dropRemoved`: the client adds volatiles on more lines than `-start` (`-singlemove` for Destiny
+ * Bond, `-mustrecharge`, `-copyboost` for Psych Up, `-singleturn`). Whatever the client holds on an active Pokémon
+ * that the tracker does not is added here, dated with the turn the line is fed. `-start` and carried effects run
+ * first, so they keep their move and their date. Future Sight and Doom Desire are side conditions in the client,
+ * never volatiles, so they cannot appear here.
+ */
+function noteAdded(state: TrackerState): void {
+  // Held by the view elsewhere (the species, the Terastallized type), so an entry would say it twice.
+  const inSpecies = new Set(['formechange', 'transform', 'terastallize']);
+  for (const [id, side] of [['p1', state.battle.p1], ['p2', state.battle.p2]] as const) {
+    const active = side.active[0];
+    if (!active) continue;
+    const key = `${id}|${active.name}`;
+    let mine = state.effects.get(key);
+    for (const effect of Object.keys(active.volatiles)) {
+      if (mine?.has(effect) || inSpecies.has(effect)) continue;
+      if (!mine) {
+        mine = new Map<string, TrackedEffect>();
+        state.effects.set(key, mine);
+      }
+      mine.set(effect, { id: effect, began: state.battle.turn, move: null });
+    }
+  }
+}
+
 /** The id the client files a started effect under: numbered and stat-suffixed ids lose their suffix. */
 function startedId(id: string): string {
   if (id.startsWith('stockpile')) return 'stockpile';
@@ -396,6 +422,7 @@ export function feed(tracker: Tracker, lines: readonly string[]): void {
       state.battle.add(args, kwArgs);
       noteTurns(state, args, kwArgs as Record<string, unknown>, before);
       dropRemoved(state);
+      noteAdded(state);
       noteField(state, args, kwArgs as Record<string, unknown>);
       noteFirstSpecies(state, args);
       noteCarried(state, args, kwArgs as Record<string, unknown>);

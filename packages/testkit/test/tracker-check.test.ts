@@ -883,6 +883,15 @@ describe('the turn checks', () => {
       const hTrap = hist({ effectsBegan: { p1: { partiallytrapped: 2 }, p2: {} } });
       expect(turnRun((p) => withP1(p, { effects: [{ id: 'partiallytrapped', began: 2, move: null }] }, trapped), hTrap)).toEqual([]);
     });
+    it('fails when the truth holds a volatile a row targets and the tracker shows none under that row, and passes when it does', () => {
+      const trapped = { volatiles: { partiallytrapped: { duration: 4, source: 'wrap' } } };
+      const hTrap = hist({ effectsBegan: { p1: { partiallytrapped: 2 }, p2: {} } });
+      expect(turnRun((p) => withP1(p, { effects: [] }, trapped), hTrap)).toEqual(['effects']);
+      expect(turnRun((p) => withP1(p, { effects: [{ id: 'firespin', began: 2, move: null }] }, trapped), hTrap)).toEqual(['effects']);
+      expect(turnRun((p) => withP1(p, { effects: [{ id: 'wrap', began: 2, move: null }] }, trapped), hTrap)).toEqual([]);
+      // A truth volatile no row targets is not compared.
+      expect(turnRun((p) => withP1(p, { effects: [] }, { volatiles: { somethingelse: {} } }))).toEqual([]);
+    });
     it('maps the ids the survey measured as identical to themselves', () => {
       for (const id of ['taunt', 'substitute', 'leechseed', 'encore', 'disable', 'confusion', 'healblock', 'yawn', 'magnetrise', 'charge', 'throatchop', 'flashfire', 'protosynthesis', 'quarkdrive', 'noretreat', 'glaiverush', 'mustrecharge']) {
         expect(EFFECT_IDS[id]).toBe(id);
