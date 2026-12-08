@@ -1,0 +1,220 @@
+import { AdapterError } from '@battlelens/core';
+import type { Seed, SideId } from '@battlelens/core';
+import type { OwnPokemon, PlayerView } from '@battlelens/player-view';
+import type { LookingPokemon, OpposingPokemon, PositionDescription, PositionEffect, PositionSet } from '@battlelens/sim-adapter';
+
+/*
+ * What a player's view cannot give, and what describeView puts there instead (decision 0042 copies this list):
+ *   slotConditions       []  on both sides (the tracker never sees Wish and drops Future Sight and Doom Desire)
+ *   shiny                false (the request's details are not parsed for ', shiny'; it changes no rule of play)
+ *   lastItem             ''  (the tracker does not say what an item that was used up was)
+ *   ateBerry             false
+ *   lastMove             null
+ *   transformedInto      null (the tracker removes the transform volatile; a Ditto is seen as its copy)
+ *   opposing gender      ''
+ *   statusSource, statusAttempts, baseSpecies, types, illusion, baseAbility: left unset (rebuild falls back)
+ *   looking moveUses     {}  (the request's PP says it)
+ *   exact, exactState    never set
+ * Silent volatiles the tracker never sees (lockedmove, choicelock, twoturnmove, truant, unburden, stall, ...) are missing
+ * from the description as well; and `typechange` / `typeadd` leave `types` unset (see EFFECT_IDS).
+ */
+
+/**
+ * The simulator's id for each effect id the tracker can show, or null for one that is no state of the simulator at a
+ * request. An id of the tracker with no row makes `describeView` throw. A row whose id `rebuild` does not set (the second
+ * block) is kept on purpose: `rebuild` refuses the description, so the position is never silently changed.
+ */
+export const EFFECT_IDS: Readonly<Record<string, string | null>> = {
+  // Volatiles, side conditions, weather, terrain and field effects `rebuild` sets, by the same id.
+  aquaring: 'aquaring', attract: 'attract', charge: 'charge', confusion: 'confusion', curse: 'curse', destinybond: 'destinybond',
+  disable: 'disable', dragoncheer: 'dragoncheer', embargo: 'embargo', encore: 'encore', flashfire: 'flashfire',
+  focusenergy: 'focusenergy', gastroacid: 'gastroacid', glaiverush: 'glaiverush', healblock: 'healblock', imprison: 'imprison',
+  ingrain: 'ingrain', laserfocus: 'laserfocus', leechseed: 'leechseed', magnetrise: 'magnetrise', minimize: 'minimize',
+  mustrecharge: 'mustrecharge', nightmare: 'nightmare', noretreat: 'noretreat', octolock: 'octolock', perishsong: 'perishsong',
+  protosynthesis: 'protosynthesis', quarkdrive: 'quarkdrive', saltcure: 'saltcure', slowstart: 'slowstart', smackdown: 'smackdown',
+  substitute: 'substitute', syrupbomb: 'syrupbomb', tarshot: 'tarshot', taunt: 'taunt', telekinesis: 'telekinesis',
+  throatchop: 'throatchop', torment: 'torment', yawn: 'yawn',
+  commanded: 'commanded', lockedmove: 'lockedmove', choicelock: 'choicelock', twoturnmove: 'twoturnmove', truant: 'truant',
+  unburden: 'unburden', stall: 'stall', partiallytrapped: 'partiallytrapped',
+  bounce: 'bounce', dig: 'dig', dive: 'dive', electroshot: 'electroshot', fly: 'fly', freezeshock: 'freezeshock', geomancy: 'geomancy',
+  iceburn: 'iceburn', meteorbeam: 'meteorbeam', phantomforce: 'phantomforce', razorwind: 'razorwind', shadowforce: 'shadowforce',
+  skullbash: 'skullbash', skyattack: 'skyattack', solarbeam: 'solarbeam', solarblade: 'solarblade',
+  auroraveil: 'auroraveil', lightscreen: 'lightscreen', luckychant: 'luckychant', mist: 'mist', reflect: 'reflect',
+  safeguard: 'safeguard', spikes: 'spikes', stealthrock: 'stealthrock', stickyweb: 'stickyweb', tailwind: 'tailwind',
+  toxicspikes: 'toxicspikes',
+  hail: 'hail', raindance: 'raindance', sandstorm: 'sandstorm', snowscape: 'snowscape', sunnyday: 'sunnyday',
+  electricterrain: 'electricterrain', grassyterrain: 'grassyterrain', mistyterrain: 'mistyterrain', psychicterrain: 'psychicterrain',
+  fairylock: 'fairylock', gravity: 'gravity', iondeluge: 'iondeluge', magicroom: 'magicroom', mudsport: 'mudsport',
+  trickroom: 'trickroom', watersport: 'watersport', wonderroom: 'wonderroom',
+
+  // The client's names for a trapping move; the simulator's volatile is partiallytrapped, with the move.
+  bind: 'partiallytrapped', clamp: 'partiallytrapped', firespin: 'partiallytrapped',
+  infestation: 'partiallytrapped', magmastorm: 'partiallytrapped', sandtomb: 'partiallytrapped', snaptrap: 'partiallytrapped',
+  thundercage: 'partiallytrapped', whirlpool: 'partiallytrapped', wrap: 'partiallytrapped',
+
+  // Real state of the simulator that `rebuild` cannot set: it refuses the description, so none of these is dropped.
+  stockpile: 'stockpile', bide: 'bide', uproar: 'uproar', rollout: 'rollout', iceball: 'iceball', autotomize: 'autotomize',
+  foresight: 'foresight', miracleeye: 'miracleeye', mimic: 'mimic', lockon: 'lockon', rage: 'rage', echoedvoice: 'echoedvoice',
+  powertrick: 'powertrick', desolateland: 'desolateland', primordialsea: 'primordialsea', deltastream: 'deltastream',
+  waterpledge: 'waterpledge', firepledge: 'firepledge', grasspledge: 'grasspledge',
+
+  // Type state, not a volatile: `types` is left unset (a named gap).
+  typechange: null, typeadd: null,
+
+  // One-turn states that end before the next request, so they cannot be in a position a player decides from.
+  protect: null, endure: null, roost: null, helpinghand: null, followme: null, ragepowder: null, focuspunch: null,
+  shelltrap: null, beakblast: null, magiccoat: null, snatch: null, powder: null, spotlight: null, kingsshield: null,
+  spikyshield: null, banefulbunker: null, obstruct: null, silktrap: null, burningbulwark: null, detect: null,
+  quickguard: null, wideguard: null, craftyshield: null, matblock: null,
+};
+
+/** The effect ids whose simulator volatile is `partiallytrapped`: the tracked id is the trapping move. */
+const TRAPPING = new Set(Object.keys(EFFECT_IDS).filter((id) => EFFECT_IDS[id] === 'partiallytrapped' && id !== 'partiallytrapped'));
+
+type Tracked = PlayerView['tracked'];
+type TrackedPokemon = Tracked['sides'][SideId]['team'][number];
+
+function fail(message: string, cause?: unknown): never {
+  throw new AdapterError('position-exception', message, cause === undefined ? undefined : { cause });
+}
+
+/** The simulator's id for a tracked effect id, or null when it is none; throws for an id with no row. */
+function simulatorId(id: string): string | null {
+  if (!Object.hasOwn(EFFECT_IDS, id)) fail(`the tracker shows the effect ${JSON.stringify(id)}, which has no row in EFFECT_IDS`);
+  return EFFECT_IDS[id] as string | null;
+}
+
+function effect(id: string, began: number, move?: string | null, layers?: number): PositionEffect | null {
+  const mapped = simulatorId(id);
+  if (mapped === null) return null;
+  const named = TRAPPING.has(id) ? id : move ?? undefined;
+  return { id: mapped, began, ...(named !== undefined && { move: named }), ...(layers !== undefined && layers > 1 && { layers }) };
+}
+
+function present(effects: readonly (PositionEffect | null)[]): PositionEffect[] {
+  return effects.filter((e): e is PositionEffect => e !== null);
+}
+
+function effectsOf(pokemon: TrackedPokemon | undefined): PositionEffect[] {
+  return present((pokemon?.effects ?? []).map((e) => effect(e.id, e.began, e.move)));
+}
+
+function conditionsOf(side: Tracked['sides'][SideId]): PositionEffect[] {
+  return present(side.conditionStates.map((c) => effect(c.id, c.began, null, c.layers)));
+}
+
+/** Whether the request says its active Pokémon can no longer Terastallize while it has a Tera type. */
+function lookingTeraUsed(view: PlayerView): boolean {
+  if (view.team.some((p) => p.terastallized !== null)) return true;
+  const active = view.team.find((p) => p.active);
+  return view.activeRequest?.canTerastallize == null && active?.teraType != null;
+}
+
+function lookingPokemon(view: PlayerView, own: OwnPokemon, tracker: TrackedPokemon | undefined): LookingPokemon {
+  if (tracker === undefined && (own.active || own.fainted)) {
+    fail(`the tracker has no Pokémon of the name ${own.name} on the ${view.side} side, though it is ${own.active ? 'active' : 'fainted'}`);
+  }
+  const maxHp = own.maxHp ?? tracker?.maxHp;
+  if (maxHp === undefined || maxHp === null) fail(`the request gives no maximum HP for ${own.name} and the tracker has none`);
+  const activeMoves = own.active ? view.activeRequest?.moves ?? [] : [];
+  return {
+    name: own.name,
+    species: own.species,
+    hp: { numerator: own.hp, denominator: maxHp },
+    fainted: own.fainted,
+    shiny: false,
+    appeared: tracker !== undefined,
+    status: own.status,
+    statusBegan: tracker?.statusBegan ?? null,
+    item: own.item,
+    lastItem: '',
+    ateBerry: false,
+    ability: own.ability,
+    terastallized: own.terastallized,
+    moveUses: {},
+    lastMove: null,
+    transformedInto: null,
+    active: own.active,
+    enteredTurn: tracker?.enteredTurn ?? null,
+    boosts: tracker?.boosts ?? { atk: 0, def: 0, spa: 0, spd: 0, spe: 0, accuracy: 0, evasion: 0 },
+    effects: own.active ? effectsOf(tracker) : [],
+    level: own.level,
+    gender: own.gender,
+    maxHp,
+    stats: own.stats,
+    moves: own.moves.map((m) => ({ id: m.id, pp: m.pp ?? activeMoves.find((a) => a.id === m.id)?.pp ?? null })),
+    teraType: own.teraType,
+  };
+}
+
+function opposingPokemon(tracked: TrackedPokemon, set: PositionSet, active: boolean): OpposingPokemon {
+  if (active && tracked.enteredTurn === null) fail(`the opposing active ${tracked.name} has no turn it came in`);
+  const item = tracked.item;
+  return {
+    name: tracked.name,
+    species: tracked.species,
+    hp: { numerator: tracked.hp, denominator: tracked.maxHp },
+    fainted: tracked.fainted,
+    shiny: false,
+    appeared: true,
+    status: tracked.status,
+    statusBegan: tracked.statusBegan,
+    item: item.state === 'gone' ? '' : item.state === 'held' ? item.id : set.item,
+    lastItem: '',
+    ateBerry: false,
+    ability: tracked.ability?.id ?? set.ability,
+    terastallized: tracked.teraType,
+    moveUses: tracked.moveUses,
+    lastMove: null,
+    transformedInto: null,
+    active,
+    enteredTurn: tracked.enteredTurn,
+    boosts: tracked.boosts,
+    effects: active ? effectsOf(tracked) : [],
+    gender: '',
+    set,
+  };
+}
+
+/**
+ * A description of the position a player is deciding in, from what it knows: its own request, the tracked stream, and a
+ * set for each opposing Pokémon the stream has shown. `sets[i]` is the set of the i-th Pokémon of the opposing side's
+ * tracked team. Throws `AdapterError('position-exception')` for a request that is not an ordinary move request, sets of the
+ * wrong length, an own Pokémon the tracker has not seen that is active or fainted, an opposing active with no turn it came
+ * in, and an effect with no row in EFFECT_IDS. It never sets `exact` or `exactState`, and it does not call `rebuild`.
+ */
+export function describeView(view: PlayerView, sets: readonly PositionSet[], seed: Seed): PositionDescription {
+  if (view.requestKind !== 'move' || view.activeRequest === null) {
+    fail(`the request is a ${view.requestKind} request, not an ordinary move request`);
+  }
+  const lookingSide = view.side;
+  const foeSide: SideId = lookingSide === 'p1' ? 'p2' : 'p1';
+  const own = view.tracked.sides[lookingSide];
+  const foe = view.tracked.sides[foeSide];
+  if (sets.length !== foe.team.length) fail(`${sets.length} sets were given for ${foe.team.length} opposing Pokémon`);
+
+  const team = view.team.map((pokemon) => lookingPokemon(view, pokemon, own.team.find((t) => t.name === pokemon.name)));
+  const opposingTeam = foe.team.map((pokemon, i) => opposingPokemon(pokemon, sets[i] as PositionSet, foe.activeIndex === i));
+  const weather = view.tracked.weather === null ? null : effect(view.tracked.weather, view.tracked.weatherBegan ?? view.turn);
+  const terrain = view.tracked.terrain === null ? null : effect(view.tracked.terrain.id, view.tracked.terrain.began);
+  if (view.tracked.weather !== null && weather === null) fail(`the weather ${view.tracked.weather} is no state of the simulator`);
+  if (view.tracked.terrain !== null && terrain === null) fail(`the terrain ${view.tracked.terrain.id} is no state of the simulator`);
+
+  return {
+    format: view.format,
+    turn: view.turn,
+    seed,
+    lookingSide,
+    looking: { team, conditions: conditionsOf(own), slotConditions: [], teraUsed: lookingTeraUsed(view) },
+    opposing: {
+      team: opposingTeam,
+      left: foe.size - foe.faintedCount,
+      conditions: conditionsOf(foe),
+      slotConditions: [],
+      teraUsed: foe.team.some((p) => p.teraType !== null),
+    },
+    weather,
+    terrain,
+    field: present(view.tracked.fieldEffects.map((f) => effect(f.id, f.began))),
+  };
+}

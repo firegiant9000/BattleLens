@@ -45,6 +45,14 @@ const CASES: readonly (readonly [string, () => unknown, string, string | null])[
     'calculator-error',
     'unlisted-species',
   ],
+  [
+    'a thrown AdapterError for a position that could not be described or rebuilt',
+    () => {
+      throw new AdapterError('position-exception', 'no position');
+    },
+    'calculator-error',
+    'position-exception',
+  ],
 ];
 
 /** Behaves as random; at its `nth` decision answers with `third(observation)`. Counts the calls of each side. */

@@ -56,6 +56,7 @@ const ALLOWED_PACKAGE_IMPORTS = {
   arena: ['core', 'formats', 'sim-adapter'],
   'oracle-agents': ['core', 'sim-adapter', 'calc-adapter', 'arena'],
   testkit: ['core', 'sim-adapter', 'calc-adapter', 'tracker'],
+  payoff: ['core', 'player-view', 'sim-adapter'],
   'reasoning-agents': ['core', 'calc-adapter', 'player-view', 'beliefs', 'payoff'],
 };
 
