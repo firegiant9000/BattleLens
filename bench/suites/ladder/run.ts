@@ -22,6 +22,7 @@ import { fileURLToPath } from 'node:url';
 import { inspect } from 'node:util';
 import { isSalt } from '@battlelens/arena';
 import { MAX_PAIRS } from '../shared/seeds.js';
+import { loadSetTable } from '../sets/build.js';
 import { LADDER, runLadder } from './suite.js';
 import type { LadderSeeds } from './suite.js';
 
@@ -101,6 +102,7 @@ try {
     resultsRoot,
     at,
     seeds,
+    table: loadSetTable(repoRoot),
     ...(pairs === undefined ? {} : { pairs }),
     ...(matches === undefined ? {} : { matches }),
     ...(salt === undefined ? {} : { salt }),

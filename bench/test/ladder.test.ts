@@ -12,6 +12,7 @@ import { AdapterError, buildResultManifest } from '@battlelens/core';
 import type { PlayerAgent } from '@battlelens/core';
 import { seed4 } from '@battlelens/testkit';
 import { pairsFor } from '../suites/shared/seeds.js';
+import { loadSetTable } from '../suites/sets/build.js';
 import { resultFolderName } from '../suites/throughput/results.js';
 import { FORMAT, LADDER, ladderAgents, runLadder, writeLadderFolder } from '../suites/ladder/suite.js';
 import type { LadderMatch, MatchSummary } from '../suites/ladder/suite.js';
@@ -20,6 +21,7 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const runPath = join(repoRoot, 'bench', 'suites', 'ladder', 'run.ts');
 const AT = new Date('2026-12-06T00:00:00Z');
 const SALT = '00112233445566778899aabbccddeeff';
+const TABLE = loadSetTable(repoRoot);
 
 const scratch = mkdtempSync(join(tmpdir(), 'battlelens-ladder-'));
 afterAll(() => {
@@ -64,9 +66,35 @@ function ladderOf(agent: PlayerAgent, pairs: number): { ladder: LadderMatch[]; a
 }
 
 describe('ladder suite', () => {
-  it('writes a player folder and an oracle folder named for the seeds, three files each', { timeout: 120_000 }, () => {
+  it('holds the five matches of spec 6.12 in its order, 1,000 pairs each', () => {
+    expect(LADDER).toEqual([
+      { agent: 'max-damage', opponent: 'moves-first', pairs: 1000 },
+      { agent: 'max-damage', opponent: 'oracle-max-damage', pairs: 1000 },
+      { agent: 'belief-max-damage', opponent: 'max-damage', pairs: 1000 },
+      { agent: 'belief-max-damage', opponent: 'moves-first', pairs: 1000 },
+      { agent: 'belief-max-damage', opponent: 'oracle-max-damage', pairs: 1000 },
+    ]);
+  });
+
+  it('writes the id of the set table to the manifest', { timeout: 120_000 }, () => {
+    const result = runLadder({
+      repoRoot,
+      resultsRoot: join(scratch, 'table-id'),
+      at: AT,
+      command: ['test'],
+      seeds: 'tuning',
+      pairs: 1,
+      matches: ['belief-max-damage:moves-first'],
+      table: TABLE,
+      salt: SALT,
+    });
+    const manifest = JSON.parse(readFileSync(join(result.folders.player as string, 'manifest.json'), 'utf8')) as { table: string };
+    expect(manifest.table).toBe(TABLE.id);
+  });
+
+  it('writes a player folder and an oracle folder named for the seeds, three files each', { timeout: 600_000 }, () => {
     const root = join(scratch, 'both');
-    const result = runLadder({ repoRoot, resultsRoot: root, at: AT, command: ['test'], seeds: 'tuning', pairs: 2 });
+    const result = runLadder({ repoRoot, resultsRoot: root, at: AT, command: ['test'], seeds: 'tuning', pairs: 2, table: TABLE });
     const player = result.folders.player as string;
     const oracle = result.folders.oracle as string;
     expect(player.replaceAll('\\', '/')).toMatch(/\/player\/20261206T000000Z-ladder-tuning$/);
@@ -76,8 +104,8 @@ describe('ladder suite', () => {
     }
     const playerRecords = lines(join(player, 'games.jsonl'));
     const oracleRecords = lines(join(oracle, 'games.jsonl'));
-    expect(playerRecords).toHaveLength(4);
-    expect(oracleRecords).toHaveLength(4);
+    expect(playerRecords).toHaveLength(12);
+    expect(oracleRecords).toHaveLength(8);
     expect(playerRecords.every((r) => r.label === 'player')).toBe(true);
     expect(oracleRecords.every((r) => r.label === 'oracle')).toBe(true);
     for (const record of [...playerRecords, ...oracleRecords]) expect(replayGame(record)).toEqual([]);
@@ -85,8 +113,15 @@ describe('ladder suite', () => {
     const oracleSummary = JSON.parse(readFileSync(join(oracle, 'summary.json'), 'utf8')) as { seeds: string; matches: MatchSummary[] };
     expect(playerSummary.seeds).toBe('tuning');
     expect(oracleSummary.seeds).toBe('tuning');
-    expect(playerSummary.matches.map((m) => `${m.agent}:${m.opponent}`)).toEqual(['max-damage:moves-first']);
-    expect(oracleSummary.matches.map((m) => `${m.agent}:${m.opponent}`)).toEqual(['max-damage:oracle-max-damage']);
+    expect(playerSummary.matches.map((m) => `${m.agent}:${m.opponent}`)).toEqual([
+      'max-damage:moves-first',
+      'belief-max-damage:max-damage',
+      'belief-max-damage:moves-first',
+    ]);
+    expect(oracleSummary.matches.map((m) => `${m.agent}:${m.opponent}`)).toEqual([
+      'max-damage:oracle-max-damage',
+      'belief-max-damage:oracle-max-damage',
+    ]);
     for (const m of [...playerSummary.matches, ...oracleSummary.matches]) expect(m.pairs.played).toBe(2);
     expect(result.lines).toHaveLength(LADDER.length);
   });
@@ -106,7 +141,7 @@ describe('ladder suite', () => {
     const folder = join(root, 'player', resultFolderName(AT, 'ladder-tuning'));
     mkdirSync(folder, { recursive: true });
     expect(() =>
-      runLadder({ repoRoot, resultsRoot: root, at: AT, command: ['test'], seeds: 'tuning', ladder, agents: { ...agents, faulty: spy } }),
+      runLadder({ repoRoot, resultsRoot: root, at: AT, command: ['test'], seeds: 'tuning', ladder, agents: { ...agents, faulty: spy }, table: TABLE }),
     ).toThrow(/refusing to write into/);
     expect(started).toBe(0);
     expect(readdirSync(folder)).toEqual([]);
@@ -122,6 +157,7 @@ describe('ladder suite', () => {
         seeds,
         pairs: 1,
         matches: ['max-damage:moves-first'],
+        table: TABLE,
       });
       const text = readFileSync(join(result.folders.player as string, 'manifest.json'), 'utf8');
       return JSON.parse(text) as { seeds: { battle: unknown[] } };
@@ -140,13 +176,14 @@ describe('ladder suite', () => {
       seeds: 'tuning',
       pairs: 1,
       matches: ['max-damage:moves-first'],
+      table: TABLE,
     });
     expect(Object.keys(result.folders)).toEqual(['player']);
     expect(result.lines).toHaveLength(1);
     expect(existsSync(join(root, 'oracle'))).toBe(false);
     const refused = join(scratch, 'unknown');
     expect(() =>
-      runLadder({ repoRoot, resultsRoot: refused, at: AT, command: ['test'], seeds: 'tuning', pairs: 1, matches: ['max-damage:nobody'] }),
+      runLadder({ repoRoot, resultsRoot: refused, at: AT, command: ['test'], seeds: 'tuning', pairs: 1, matches: ['max-damage:nobody'], table: TABLE }),
     ).toThrow(/unknown match/);
     expect(existsSync(refused)).toBe(false);
   });
@@ -162,6 +199,7 @@ describe('ladder suite', () => {
       seeds: 'tuning',
       ladder,
       agents,
+      table: TABLE,
       salt: SALT,
     });
     const folder = result.folders.player as string;
@@ -186,6 +224,7 @@ describe('ladder suite', () => {
       seeds: 'tuning',
       ladder,
       agents,
+      table: TABLE,
       salt: SALT,
     });
     const summary = JSON.parse(readFileSync(join(result.folders.player as string, 'summary.json'), 'utf8')) as { matches: MatchSummary[] };
@@ -206,6 +245,7 @@ describe('ladder suite', () => {
       seeds: 'tuning',
       ladder,
       agents,
+      table: TABLE,
       salt: SALT,
     });
     const summary = JSON.parse(readFileSync(join(result.folders.player as string, 'summary.json'), 'utf8')) as { matches: MatchSummary[] };
@@ -234,13 +274,13 @@ describe('ladder suite', () => {
   it('refuses a pair count out of range before creating anything', () => {
     for (const pairs of [600_000, 0]) {
       const root = join(scratch, `range-${pairs}`);
-      expect(() => runLadder({ repoRoot, resultsRoot: root, at: AT, command: ['test'], seeds: 'tuning', pairs })).toThrow(RangeError);
+      expect(() => runLadder({ repoRoot, resultsRoot: root, at: AT, command: ['test'], seeds: 'tuning', pairs, table: TABLE })).toThrow(RangeError);
       expect(existsSync(root)).toBe(false);
     }
   });
 
   it('names the agents of the ladder by their ids', () => {
-    const agents = ladderAgents();
+    const agents = ladderAgents(TABLE);
     for (const match of LADDER) {
       expect(agents[match.agent]?.info.id).toBe(match.agent);
       expect(agents[match.opponent]?.info.id).toBe(match.opponent);

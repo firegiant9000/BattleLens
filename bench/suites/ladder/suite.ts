@@ -7,7 +7,8 @@ import type { Agent, CompromiseReason, GameLabel, GameRecord, PairStatistics } f
 import { buildResultManifest, toFormatId } from '@battlelens/core';
 import type { FormatId, ResultManifest } from '@battlelens/core';
 import { oracleMaxDamage } from '@battlelens/oracle-agents';
-import { maxDamage } from '@battlelens/reasoning-agents';
+import type { SetTable } from '@battlelens/beliefs';
+import { beliefMaxDamage, maxDamage } from '@battlelens/reasoning-agents';
 import { MAX_PAIRS, pairsFor } from '../shared/seeds.js';
 import { createResultFolder, resultFolderName, writeResultFile } from '../throughput/results.js';
 
@@ -27,12 +28,15 @@ export interface LadderMatch {
 export const LADDER: readonly LadderMatch[] = [
   { agent: 'max-damage', opponent: 'moves-first', pairs: 1000 },
   { agent: 'max-damage', opponent: 'oracle-max-damage', pairs: 1000 },
+  { agent: 'belief-max-damage', opponent: 'max-damage', pairs: 1000 },
+  { agent: 'belief-max-damage', opponent: 'moves-first', pairs: 1000 },
+  { agent: 'belief-max-damage', opponent: 'oracle-max-damage', pairs: 1000 },
 ];
 
-/** The agents the ladder can play, by info.id. */
-export function ladderAgents(): Readonly<Record<string, Agent>> {
+/** The agents the ladder can play, by info.id; the belief agent plays with the given set table. */
+export function ladderAgents(table: SetTable): Readonly<Record<string, Agent>> {
   const agents: Record<string, Agent> = {};
-  for (const agent of [maxDamage, movesFirst, oracleMaxDamage]) agents[agent.info.id] = agent;
+  for (const agent of [maxDamage, movesFirst, oracleMaxDamage, beliefMaxDamage(table)]) agents[agent.info.id] = agent;
   return agents;
 }
 
@@ -164,6 +168,8 @@ export interface RunLadderOptions {
   /** Tests pass their own. */
   readonly ladder?: readonly LadderMatch[];
   readonly agents?: Readonly<Record<string, Agent>>;
+  /** The set table the belief agent plays with; its id is written to the manifest. */
+  readonly table: SetTable;
   /** 32 lowercase hex characters keying the agents' seeds; drawn with randomBytes(16) when absent. */
   readonly salt?: string;
 }
@@ -172,7 +178,7 @@ export interface RunLadderOptions {
 export function runLadder(options: RunLadderOptions): { folders: Partial<Record<GameLabel, string>>; lines: string[] } {
   const { repoRoot, resultsRoot, at, command, seeds } = options;
   const ladder = options.ladder ?? LADDER;
-  const agents = options.agents ?? ladderAgents();
+  const agents = options.agents ?? ladderAgents(options.table);
   const salt = options.salt ?? randomBytes(16).toString('hex');
   if (!isSalt(salt)) throw new Error('runLadder: the salt must be exactly 32 lowercase hex characters');
 
@@ -219,10 +225,11 @@ export function runLadder(options: RunLadderOptions): { folders: Partial<Record<
   for (const label of wanted) mkdirSync(join(resultsRoot, label), { recursive: true });
 
   // Built before any folder exists, so git.dirty describes the measured tree and not this run's output.
-  // The salt is recorded beside the seeds; --salt reproduces the run.
+  // The salt is recorded beside the seeds; --salt reproduces the run. The set table's id says which table the belief agent used.
   const manifest = {
     ...buildResultManifest({ repoRoot, command, seeds: all.seeds, packages: PACKAGES }),
     salt,
+    table: options.table.id,
   };
   const provenance = provenanceOf(manifest);
 

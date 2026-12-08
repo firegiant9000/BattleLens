@@ -5,9 +5,11 @@ import type { Action, GameStart, PlayerAgent, PlayerObservation, SideId } from '
 import { playGame, replayGame } from '@battlelens/arena';
 import type { GameRecord } from '@battlelens/arena';
 import { movesFirst } from '@battlelens/agents';
-import { generateTeam } from '@battlelens/sim-adapter';
+import { makeSetTable } from '@battlelens/beliefs';
+import { create, generateTeam, truthOf } from '@battlelens/sim-adapter';
 import { seed4, tierSize } from '@battlelens/testkit';
-import { maxDamage } from '../src/index.js';
+import { beliefMaxDamage, maxDamage } from '../src/index.js';
+import { suiteTable } from './helpers.js';
 
 type Calc = typeof import('@battlelens/calc-adapter');
 
@@ -59,9 +61,12 @@ function play(g: number, agents: Readonly<Record<SideId, PlayerAgent>>): GameRec
   });
 }
 
-const AGENTS = [{ name: 'max-damage', make: (): PlayerAgent => maxDamage }];
+const AGENTS = [
+  { name: 'max-damage', make: (): PlayerAgent => maxDamage, hash: '20f2b368856a35cfb46c44d45740e7baf15fe6023967f575ab8c6a8e1e5d4b17' },
+  { name: 'belief-max-damage', make: (): PlayerAgent => beliefMaxDamage(suiteTable()), hash: '20f2b368856a35cfb46c44d45740e7baf15fe6023967f575ab8c6a8e1e5d4b17' },
+];
 
-describe.each(AGENTS)('$name', ({ make }) => {
+describe.each(AGENTS)('$name', ({ make, hash }) => {
   it('plays seeded games with no compromised game, and each record replays', { timeout: 120_000 }, () => {
     const games = tierSize({ smoke: 3, full: 30 });
     for (let g = 0; g < games; g++) {
@@ -89,7 +94,7 @@ describe.each(AGENTS)('$name', ({ make }) => {
   });
 
   it('game 0 has the pinned log hash on every system', { timeout: 60_000 }, () => {
-    expect(play(0, { p1: make(), p2: movesFirst }).logHash).toBe('20f2b368856a35cfb46c44d45740e7baf15fe6023967f575ab8c6a8e1e5d4b17');
+    expect(play(0, { p1: make(), p2: movesFirst }).logHash).toBe(hash);
   });
 });
 
@@ -121,6 +126,28 @@ describe('a failure compromises the game (spec 6.10)', () => {
     };
     const record = play(3, { p1: maxDamage, p2: movesFirst });
     expect(record.compromised).toMatchObject({ reason: 'calculator-error', side: 'p1', detail: 'calculator-exception' });
+    expect(record.result).toMatchObject({ ended: false, winner: null });
+    expect(replayGame(record)).toEqual([]);
+  });
+
+  it('the set table: a species it does not hold', { timeout: 60_000 }, () => {
+    // A table of one species, taken from the suite table, that is not on the opposing team of game 3.
+    const opposing = generateTeam(RANDOM, seed4(TEAM_SEED + 2 * 3 + 1));
+    const onTeam = new Set(
+      truthOf(create({ format: RANDOM, seed: seed4(BATTLE_SEED + 3), teams: { p1: opposing, p2: opposing } })).sides.p1.team.map((p) => p.species),
+    );
+    const full = suiteTable();
+    const name = Object.keys(full.species).find((key) => !onTeam.has(key));
+    expect(name).toBeDefined();
+    const one = makeSetTable({
+      format: full.format,
+      simulator: full.simulator,
+      teams: full.teams,
+      firstSeed: full.firstSeed,
+      species: { [name as string]: full.species[name as string]! },
+    });
+    const record = play(3, { p1: beliefMaxDamage(one), p2: movesFirst });
+    expect(record.compromised).toMatchObject({ reason: 'calculator-error', side: 'p1', detail: 'unlisted-species' });
     expect(record.result).toMatchObject({ ended: false, winner: null });
     expect(replayGame(record)).toEqual([]);
   });
