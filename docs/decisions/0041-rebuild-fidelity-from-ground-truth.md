@@ -37,7 +37,9 @@ with the code that builds a description from a view. Wave 7 of the implementatio
 3. **Every difference, with its count and cause** (full tier).
    - *Set aside, 1 position: `palafin-hero-message`.* A Palafin that has been in as Hero, and is benched, prints
      `|-activate|<ident>|ability: Zero to Hero` once when it comes back in, and only if its message flag was not
-     already set. A description holds no such flag, so the real log has the line and the rebuilt one does not. It
+     already set. The real battle clears that flag when Palafin switches out; a description cannot tell this case
+     apart, so `rebuild` sets the flag on any Hero that has appeared (decision 0040, point 11), and the real log has
+     the line and the rebuilt one does not. It
      is set aside only if the description names a benched Palafin-Hero that has `appeared`, the line is for that
      Pokémon of that side, and the real log holds more such lines than the rebuilt one. A surplus in the rebuilt
      log, a line for another Pokémon or side, or any other extra line is a difference.
@@ -49,8 +51,8 @@ with the code that builds a description from a view. Wave 7 of the implementatio
    - *Not in this sample, 0 positions: `illusion-level-mod-hint`.* The simulator prints the Illusion hint at most once
      per battle, so a rebuilt battle (which starts with no hints printed) can print it where the real one did not, or
      the reverse. It is a property of a battle's history, not an error in what `rebuild` sets, and the next-turn
-     comparison in `rebuild.test.ts` sets it aside in either log (4 positions at its sample size, decision 0040,
-     point 14). It cannot arise here today and the rule is kept so it would be named if it did.
+     comparison in `rebuild.test.ts` sets it aside in either log (`rebuild.test.ts`: 4 positions at the full tier,
+     3 at the smoke tier). It did not arise in this sample; the rule is kept so it would be named if it did.
 4. **A defect the test found and the fix.** Game 7, turns 55 and 56: a rebuilt Ditto printed a silent
    `typechange` at the end of the turn that the real one did not. Transform copies the target's apparent type, and the
    target had Terastallized since, so the copied apparent type was its Tera type and the simulator's end-of-turn check
@@ -74,7 +76,8 @@ with the code that builds a description from a view. Wave 7 of the implementatio
 - A look-ahead that rebuilds a position from ground truth plays its next turn as the real battle does in 99.9% of
   the positions of this sample, and every one of the differences is named above. A rebuild from a player's view has
   more to guess (decision 0040, points 7 and 10) and is measured separately.
-- The Battle Bond and Palafin-Hero differences are known gaps, not tolerated noise: if either gains a fix, the pins
-  change with it.
+- The Battle Bond and Palafin-Hero differences are known gaps, not tolerated noise: if either gains a fix, the
+  printed counts change with it. The test asserts only game 0's counts and the 95% floor at the full tier.
 - Any change to `rebuild`, `truthOf` or the sample moves the counts; the full-tier line printed by the test gives the
   new ones, and the test fails if the rate falls below 95%.
+- The next free decision number is 0042.
