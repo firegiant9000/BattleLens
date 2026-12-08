@@ -81,7 +81,18 @@ and exposes plain functions. It exports (from `packages/sim-adapter/src/index.ts
   Pokémon's name, fainted flag and the set it was created with, and the field's effects; decision 0030;
   and the simulator's start order of each effect and major status (`order`, `statusOrder`), the times a
   Pokémon has been switched in (`switchIns`) and the move that set a partial trap (`source`); decision
-  0031).
+  0031). `truthOf` gained fields in wave 7 for `rebuild`, all additive: on an effect its `stage`,
+  `time`, `startTime`, `trueDuration` and `by`; on a Pokémon its status state, ability state, turns active,
+  last item, last move, types, Illusion, `baseSpecies`, `transformedInto` and Tera state, among others; on a
+  side `pokemonLeft` and `totalFainted`; on the battle its `format` (decision 0040, point 3).
+- Rebuilding a position: `rebuild(description)` builds a new battle at a move request for both sides from a
+  `PositionDescription` (type, also exported). It reads only its argument, takes no snapshot or other battle,
+  handles singles only, and throws a `SimulatorError` for every failure (a malformed description, a position
+  that is not an ordinary move request, a state it has no rule for); it never returns a battle with part of the
+  description left out. `REBUILD_EFFECTS` lists every effect id it can set. `isDeadEnd(battle)` is true on
+  the position `rebuild` can leave after the last listed opposing Pokémon faints (the battle not ended, a side's
+  active Pokémon fainted, and that side's request not a forced switch), which a look-ahead must treat as a leaf;
+  an ordinary forced switch is not one. Decision 0040 gives what it sets and its gaps; decision 0041 how faithfully it plays the next turn.
 - Actions: `legalActions(battle, side, view)`, type `LegalAction` (defined in `core`,
   re-exported). Each move is listed plain and then with the `mega`, `ultra` and `terastallize` variants
   the request offers, then Z-Moves, then switches. Dynamax and the X and Y Mega choices still throw
@@ -218,6 +229,9 @@ may hold ground truth. It exports:
 - The tracker's 22 checks (seven of decision 0009, eight of decision 0030, seven of decision 0031):
   `trackerMismatches`, `TRACKER_CHECKS`, `HAZARD_IDS`, `EFFECT_IDS`, and the types `TruthHistory` and
   `TurnHistory` for its optional fourth parameter, with `EMPTY_TURN_HISTORY` and `extendTurnHistory`.
+- `describeTruth(battle, lookingSide, seed)`: a `PositionDescription` read from ground truth (both whole teams
+  with their created sets, exact HP, and `exact` on every effect and status), for tests and benchmarks of
+  `rebuild`. It throws unless both sides have an ordinary move request.
 - The record and option types of those drivers and checks.
 
 Third-party imports: none. Its dependencies are the other four `@battlelens/*` packages named above.
@@ -421,6 +435,12 @@ The types, in `packages/core/src/errors.ts`:
 | `AdapterError` | An adapter could not answer. Carries a `reason`: `unsupported-species`, `calculator-exception`, `protocol-exception` or `unlisted-species` (the set table has no sets for a species the view shows). |
 
 A wrong argument type, such as a parsed object given to `restore`, is a plain `TypeError`.
+
+`rebuild` throws `SimulatorError`, which carries no adapter reason, so the arena's `ADAPTER_REASONS` list
+(`packages/arena/src/game.ts`: `unsupported-species`, `calculator-exception`, `protocol-exception`,
+`unlisted-species`) is unchanged. In `answerOf`, an agent whose choose function throws anything other than an
+`AdapterError` is recorded as `agent-error` with `detail: null`, so a `SimulatorError` from `rebuild` that an
+agent lets escape is an `agent-error` (decision 0040, point 15).
 
 **Compromised games (Stage 1, decisions 0021 and 0024).** In the arena, once the battle exists, a
 failure does not leave `playGame` as a throw. The game stops and its record has `compromised` set to

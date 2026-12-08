@@ -166,6 +166,20 @@ export function statusOf(battle: SimBattle): BattleStatus {
   return { turn: sim.turn, ended: sim.ended, winner: winnerOf(sim) };
 }
 
+/**
+ * True when the battle has not ended and some side's active Pokémon has fainted while that side's request is not a forced
+ * switch: the position after the last listed opposing Pokémon of a rebuilt battle faints (decision 0040, point 12). An
+ * ordinary forced switch, which a look-ahead must play, is not a dead end.
+ */
+export function isDeadEnd(battle: SimBattle): boolean {
+  const sim = unwrap(battle);
+  if (sim.ended) return false;
+  return SIDE_IDS.some((id) => {
+    const side = sim.getSide(id);
+    return side.active.some((pokemon) => pokemon.fainted) && !side.activeRequest?.forceSwitch;
+  });
+}
+
 function winnerOf(sim: Battle): SideId | 'tie' | null {
   if (!sim.ended) return null;
   if (!sim.winner) return 'tie';

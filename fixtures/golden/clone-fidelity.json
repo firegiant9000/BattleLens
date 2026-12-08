@@ -75,7 +75,7 @@
         {
           "name": "Delayed move: Future Sight is pending on p2's slot, due on turn 8",
           "at": "truth.sides.p2.slotConditions",
-          "equals": { "futuremove": { "move": "futuresight", "endingTurn": 8, "order": 16 } }
+          "equals": { "futuremove": { "move": "futuresight", "by": "Slowking", "endingTurn": 8, "order": 16 } }
         }
       ]
     },

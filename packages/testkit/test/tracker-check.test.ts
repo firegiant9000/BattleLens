@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { toFormatId } from '@battlelens/core';
 import type { SideId } from '@battlelens/core';
 import type { BattleTruth, EffectsTruth, PokemonTruth } from '@battlelens/sim-adapter';
 import type { TrackedBattle, TrackedPokemon } from '@battlelens/tracker';
@@ -26,11 +27,25 @@ function truthMon(hp: number, maxHp: number, moves: string[]): PokemonTruth {
     ivs: STATS,
     boosts: ZERO,
     status: '',
+    activeTurns: 0,
+    activeMoveActions: 0,
+    lastItem: '',
+    ateBerry: false,
+    itemKnockedOff: false,
+    abilityState: {},
+    canTerastallize: null,
+    baseSpecies: 'Pikachu',
+    types: ['Electric'],
+    illusion: null,
+    lastMove: null,
+    timesAttacked: 0,
     switchIns: 1,
     hp,
     maxHp,
     gender: 'N',
+    shiny: false,
     transformed: false,
+    transformedInto: null,
     stats: { atk: 1, def: 1, spa: 1, spd: 1, spe: 1 },
   };
 }
@@ -127,8 +142,11 @@ function pair(o: Overrides = {}): { view: TrackedBattle; truth: BattleTruth } {
     team: [...(active ? [active] : []), ...(o.truthBench?.[id] ?? [])],
     conditions: o.truthConditions?.[id] ?? {},
     slotConditions: {},
+    pokemonLeft: 1 + (o.truthBench?.[id]?.length ?? 0),
+    totalFainted: 0,
   });
   const truth: BattleTruth = {
+    format: toFormatId('gen9randombattle'),
     field: {},
     weather: o.truthWeather == null ? null : { id: o.truthWeather },
     terrain: null,

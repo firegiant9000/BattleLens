@@ -16,6 +16,7 @@ export type {
 } from './differential.js';
 export { randomActions, randomPlayout } from './playout.js';
 export type { PlayoutOptions, PlayoutRecord, PlayoutResult } from './playout.js';
+export { describeTruth } from './describe-truth.js';
 export { runTrackerGame } from './tracker-game.js';
 export type {
   TrackerGameMismatch,

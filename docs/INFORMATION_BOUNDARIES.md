@@ -62,6 +62,13 @@ both teams. Its games are labelled `oracle` and written to the `oracle/` results
 the `player/` folder; the writer throws on a record whose label is not the folder's. The suite is
 in `bench/`, so ground truth is allowed there (above). Its oracle rows are not a player-view result.
 
+`rebuild` (`sim-adapter`, decision 0040) builds a battle from a description and reads nothing else. No package
+`src/` imports it today; it is called only by tests, and will be called by `payoff`, which does not exist yet.
+That no other package calls it is held by review: the boundary check keeps `sim-adapter` out of the `src/` of
+every package not in the table, and `payoff` will need its own row in the same change. `describeTruth`
+(`testkit`) reads ground truth, through `truthOf` and the requests, to make a description, and is for tests only;
+it lives in `testkit` so that no package `src/` can import it.
+
 This is why `packages/tracker` is isolated. It receives a player-view stream and nothing else, and
 in `packages/*/src` only `testkit`, `arena` and `oracle-agents` import `sim-adapter`, and only
 `testkit`, `oracle-agents` and `reasoning-agents` import `calc-adapter`. `packages/player-view` (decision 0032) holds what
