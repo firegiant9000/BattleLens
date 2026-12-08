@@ -126,7 +126,9 @@ function lookingPokemon(view: PlayerView, own: OwnPokemon, tracker: TrackedPokem
   if (tracker === undefined && own.active) {
     fail(`the tracker has no Pokémon of the name ${own.name} on the ${view.side} side, though it is active`);
   }
-  let maxHp = own.maxHp ?? tracker?.maxHp;
+  // The tracker's maximum HP belongs to the forme it saw: a Terapagos that Terastallized to Stellar and fainted is back to its base
+  // forme in the request, whose HP stat is another, so the tracker's figure serves only where the forme is the request's.
+  let maxHp = own.maxHp ?? (tracker?.species === own.species ? tracker?.maxHp : undefined);
   if (maxHp === undefined || maxHp === null) {
     if (!own.fainted) fail(`the request gives no maximum HP for ${own.name} and the tracker has none`);
     maxHp = standInMaxHp(view.format, own);

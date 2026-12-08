@@ -140,6 +140,17 @@ describe('describeView', () => {
     expect(looked.fainted).toBe(true);
   });
 
+  it('an own fainted Pokémon whose tracked forme is not its requested one has the stand-in maximum HP, not the tracker\'s', () => {
+    const { view, sets } = first;
+    const index = view.team.findIndex((p) => p.active);
+    const active = view.team[index]!;
+    const faint = { ...view, team: view.team.map((p, i) => (i === index ? { ...p, active: false, fainted: true, hp: 0, maxHp: null } : p)) };
+    const otherForme = withSide(faint, view.side, (s) => ({ ...s, team: s.team.map((p) => (p.name === active.name ? { ...p, species: `${p.species}-Stellar`, maxHp: 9999 } : p)) }));
+    const base = speciesInfo(view.format, active.species).baseStats.hp;
+    const expected = base === 1 ? 1 : Math.floor(((2 * base + 31 + 21) * active.level) / 100) + active.level + 10;
+    expect(describeView(otherForme, sets, SEED).looking.team[index]!.maxHp).toBe(expected);
+  });
+
   it('an own Pokémon under an Illusion is described from the tracker\'s active entry', () => {
     const found = moves.find((p) => {
       const tracked = p.view.tracked.sides[p.view.side];
