@@ -100,8 +100,7 @@ const FULL_LENGTH: Readonly<Record<string, FullLength>> = {
   // Gen 9 random battles give Heal Block through Psychic Noise (2 turns); the Heal Block move itself lasts 5.
   healblock: { full: 2 }, laserfocus: { full: 2 }, magnetrise: { full: 5 }, mustrecharge: { full: 2 }, partiallytrapped: { full: 5 },
   perishsong: { full: 4 }, syrupbomb: { full: 4 }, taunt: { full: 3, byOrder: true }, telekinesis: { full: 3 },
-  throatchop: { full: 2 }, yawn: { full: 2 }, twoturnmove: { full: 2 },
-  bounce: { full: 2 }, dig: { full: 2 }, dive: { full: 2 }, fly: { full: 2 }, phantomforce: { full: 2 }, shadowforce: { full: 2 },
+  throatchop: { full: 2 }, yawn: { full: 2 },
 };
 
 /**
@@ -676,6 +675,11 @@ function overwrite(state: EffectState, effect: PositionEffect): void {
 function settleDuration(state: EffectState, effect: PositionEffect, turn: number, where: string): void {
   if (effect.exact?.duration !== undefined) {
     state['duration'] = effect.exact.duration;
+    return;
+  }
+  // A charging move is always at its second turn at a request: its volatiles hold 1 (as a rampage and Protect's counter do).
+  if (effect.id === 'twoturnmove' || TWO_TURN_OWN.includes(effect.id)) {
+    state['duration'] = 1;
     return;
   }
   const length = FULL_LENGTH[effect.id];

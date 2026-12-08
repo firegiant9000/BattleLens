@@ -188,7 +188,7 @@ interface Difference {
 /** The hint the simulator prints (once per battle) the first time an Illusion user's level is hidden (abilities.js, Illusion). */
 const ILLUSION_LEVEL_HINT = "|-hint|Illusion Level Mod is active, so this Pokémon's true level was hidden.";
 /** The line a Palafin prints when it comes back in as Hero (abilities.js, Zero to Hero). */
-const HERO_MESSAGE = /^|-activate|[^|]*|ability: Zero to Hero$/;
+const HERO_MESSAGE = /^\|-activate\|[^|]*\|ability: Zero to Hero$/;
 
 /**
  * Differences the description cannot carry, each named. A group is one kind of line present in one log only; only that line is
@@ -199,10 +199,12 @@ const HERO_MESSAGE = /^|-activate|[^|]*|ability: Zero to Hero$/;
  * - `palafin-hero-message`: a benched Palafin-Hero that has not yet been back in as Hero has its message flag reset in the real
  *   battle (it prints on its next entry); the description cannot say so (the known gap named in rebuild.ts).
  */
-const SET_ASIDE: readonly { readonly name: string; readonly matches: (line: string | undefined) => boolean }[] = [
-  { name: 'illusion-level-mod-hint', matches: (line) => line === ILLUSION_LEVEL_HINT },
-  { name: 'palafin-hero-message', matches: (line) => line !== undefined && HERO_MESSAGE.test(line) },
+const SET_ASIDE: readonly { readonly name: string; readonly matches: (line: string | undefined) => boolean; readonly from: 'either' | 'real' }[] = [
+  { name: 'illusion-level-mod-hint', matches: (line) => line === ILLUSION_LEVEL_HINT, from: 'either' },
+  // One direction only: the real log holding more Hero lines than the rebuilt one is the known gap; the reverse is a difference.
+  { name: 'palafin-hero-message', matches: (line) => line !== undefined && HERO_MESSAGE.test(line), from: 'real' },
 ];
+const KNOWN_GROUP_NAMES: readonly string[] = ['illusion-level-mod-hint', 'palafin-hero-message'];
 const KNOWN_GROUPS: readonly { readonly name: string; readonly matches: (difference: Difference) => boolean }[] = SET_ASIDE.map(({ name }) => ({
   name,
   matches: (difference) => difference.setAside.length === 1 && difference.setAside[0] === name,
@@ -224,7 +226,7 @@ function nextTurnDifference(real: SimBattle, description: PositionDescription, l
     if (want[i] === got[i]) continue;
     // The one line that may be present in only one log: remove it from that log and go on comparing from the same place.
     const wantKind = SET_ASIDE.find((kind) => kind.matches(want[i]) && (surplus.get(kind.name)?.want ?? 0) > 0);
-    const gotKind = SET_ASIDE.find((kind) => kind.matches(got[i]) && (surplus.get(kind.name)?.got ?? 0) > 0);
+    const gotKind = SET_ASIDE.find((kind) => kind.from === 'either' && kind.matches(got[i]) && (surplus.get(kind.name)?.got ?? 0) > 0);
     if (wantKind !== undefined) {
       want.splice(i--, 1);
       (surplus.get(wantKind.name) as { want: number }).want--;
@@ -475,6 +477,13 @@ describe('rebuild', () => {
     expect(played).toBeGreaterThan(0);
   });
 
+  it('the set-aside classifier matches only its own lines, and the Hero group only from the real log', () => {
+    const hero = SET_ASIDE.find((kind) => kind.name === 'palafin-hero-message');
+    expect(hero?.from).toBe('real');
+    expect(hero?.matches('|-activate|p2a: Palafin|ability: Zero to Hero')).toBe(true);
+    for (const line of ['|move|p1a: Snorlax|Splash|p1a: Snorlax', '|-damage|p2a: Palafin|50/100', '', undefined]) expect(hero?.matches(line)).toBe(false);
+  });
+
   it('the next turn of the rebuilt battle is the real next turn: same log, same request', { timeout: 120_000 }, () => {
     const unexplained: string[] = [];
     const groups: Record<string, number> = {};
@@ -495,6 +504,7 @@ describe('rebuild', () => {
     console.log(`next turn: ${positions} positions, ${identical} identical, groups ${JSON.stringify(groups)}, ${unexplained.length} unexplained`);
     // A group is a difference the description cannot carry; anything else is reported, never loosened.
     expect(unexplained).toEqual([]);
+    for (const name of Object.keys(groups)) expect(KNOWN_GROUP_NAMES).toContain(name);
     expect(positions).toBeGreaterThan(tierSize({ smoke: 40, full: 200 }));
     // Pinned at smoke size: the sample is seeded, so these are exact (the full tier prints its own counts).
     if (tierSize({ smoke: 1, full: 0 }) === 1) expect({ positions, identical, groups }).toEqual({ positions: 754, identical: 751, groups: { 'illusion-level-mod-hint': 3 } });
@@ -841,6 +851,27 @@ describe('rebuild', () => {
       expect(truthOf(protecting).sides.p2.active?.volatiles['stall']?.duration).toBe(1);
       const stall = truthOf(rebuild(bareOf(describeTruth(protecting, 'p1', prngSeedOf(protecting)), 'opposing'))).sides.p2.active?.volatiles['stall'];
       expect(stall?.duration).toBe(1);
+    });
+
+    it('a charging move at a request: the simulator holds duration 1 on twoturnmove and the move volatile, and a rebuild without exact numbers holds the same', () => {
+      const snorlax = lines('Snorlax @ Leftovers', ['Ability: Immunity'], ['Splash']);
+      const flyer = lines('Dragonite @ Leftovers', ['Ability: Inner Focus'], ['Fly']);
+      const real = scripted(flyer, snorlax);
+      step(real, { p1: { kind: 'move', slot: 1 }, p2: { kind: 'move', slot: 1 } });
+      const held = truthOf(real).sides.p1.active?.volatiles;
+      expect(held?.['twoturnmove']).toBeDefined();
+      expect(held?.['fly']).toBeDefined();
+      const d = describeTruth(real, 'p1', prngSeedOf(real));
+      const bareD: PositionDescription = {
+        ...d,
+        looking: {
+          ...d.looking,
+          team: d.looking.team.map((p) => ({ ...p, effects: p.effects.map((e) => ({ id: e.id, began: d.turn - 1, ...(e.exact?.move !== undefined ? { move: e.exact.move } : {}) })) })),
+        },
+      };
+      const rebuilt = truthOf(rebuild(bareD)).sides.p1.active?.volatiles;
+      expect(rebuilt?.['twoturnmove']?.duration).toBe(held?.['twoturnmove']?.duration);
+      expect(rebuilt?.['fly']?.duration).toBe(held?.['fly']?.duration);
     });
 
     it('a rampage seen k turns after it began rebuilds without exact numbers, for k of 1, 2 and 3', () => {
