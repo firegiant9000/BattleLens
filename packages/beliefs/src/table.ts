@@ -187,6 +187,7 @@ export function parseSetTable(value: unknown): SetTable {
     if (name === '') fail('species', 'empty species name');
     const sets = rawSpecies[name];
     if (!Array.isArray(sets)) fail(where, 'not an array');
+    if (sets.length === 0) fail(where, 'no sets');
     const parsed = sets.map((s, i) => parseTableSet(s, `${where}[${i}]`));
     const keys = parsed.map(setKey);
     const seen = new Set<string>();

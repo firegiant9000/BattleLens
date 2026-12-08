@@ -102,6 +102,7 @@ describe('the set table', () => {
       Garchomp: [...[tableSet(5), tableSet(5, { item: 'lifeorb' })].sort((a, b) => (setKey(a) < setKey(b) ? -1 : 1)), tableSet(3)],
     },
   });
+  refusedContent('a species with no sets', { ...base, species: { Pikachu: [] } });
   refusedContent('no teams', { ...base, teams: 0 });
   refusedContent('a negative first seed', { ...base, firstSeed: -1 });
   refusedContent('more Pokémon than six per team', { ...base, teams: 10, species: { Pikachu: [tableSet(61)] } });

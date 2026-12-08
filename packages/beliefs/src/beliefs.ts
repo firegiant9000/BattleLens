@@ -48,6 +48,9 @@ function startSets(species: string, table: SetTable): TableSet[] {
   if (present.length === 0) {
     throw new AdapterError('unlisted-species', `the set table ${table.id} has no sets for ${species}`);
   }
+  if (present.every((key) => table.species[key]!.length === 0)) {
+    throw new AdapterError('unlisted-species', `the set table ${table.id} has no sets for ${species}`);
+  }
   const merged = new Map<string, TableSet>();
   for (const key of present) {
     for (const set of table.species[key]!) {
