@@ -1,7 +1,7 @@
 import { AdapterError } from '@battlelens/core';
 import type { Seed, SideId } from '@battlelens/core';
 import type { OwnPokemon, PlayerView } from '@battlelens/player-view';
-import { speciesInfo } from '@battlelens/sim-adapter';
+import { moveInfo, speciesInfo } from '@battlelens/sim-adapter';
 import type { LookingPokemon, OpposingPokemon, PositionDescription, PositionEffect, PositionSet } from '@battlelens/sim-adapter';
 
 /*
@@ -24,7 +24,9 @@ import type { LookingPokemon, OpposingPokemon, PositionDescription, PositionEffe
  *   request's level, IV 31 and EV 84 (the random-battle default), shared with no rule of play but Revival Blessing
  *   own bench Pokémon the tracker has not seen: appeared false, enteredTurn null, zero boosts (only an active one throws; a fainted one
  *   gets appeared false and the HP stand-in above)
- *   own choicelock: read from the request (choiceLockOf); under Struggle only, the locked move is the one used most, at 0 PP
+ *   own choicelock: read from the request (choiceLockOf); under Struggle only, the locked move is the one with the largest share
+ *   of its PP used (at least half), at 0 PP; a move disabled another way (Taunt, Torment, Disable, Gigaton Hammer...) that
+ *   leaves the same request is taken for a Choice lock
  * Silent volatiles the tracker never sees (lockedmove, the opposing choicelock, twoturnmove, truant, unburden, stall, ...) are missing
  * from the description as well; and `typechange` / `typeadd` leave `types` unset (see EFFECT_IDS).
  */
@@ -135,19 +137,27 @@ function hpStatFits(format: PlayerView['format'], own: OwnPokemon, maxHp: number
 
 /**
  * The move an own active Pokémon holding a Choice item is locked into, as its request shows it: every move but one disabled,
- * or only Struggle offered (the locked move has no PP left; then the request names none, and the move with the most uses
- * the tracker counted stands for it, with 0 PP). `empty` is the second case. Null when the request shows no lock.
+ * or only Struggle offered with a move the tracker counted used at least half its maximum PP (Pressure can drain two a use):
+ * then the locked move ran out, the request names none, and the move with the largest share of its PP used stands for it,
+ * with 0 PP. `empty` is the second case. Null when the request shows no lock, or Struggle comes with no move that used.
+ * A move disabled some other way (Taunt, Torment, Disable, Imprison, Throat Chop, Heal Block, Gravity, Gigaton Hammer and
+ * Blood Moon) can show the same request, and is then described as a Choice lock: decision 0042 names it.
  */
 function choiceLockOf(view: PlayerView, own: OwnPokemon, tracker: TrackedPokemon | undefined): { move: string; empty: boolean } | null {
   const listed = view.activeRequest?.moves ?? [];
   if (!own.active || !own.item.startsWith('choice') || own.moves.length < 2) return null;
   if (listed.length === 1 && listed[0]?.id === 'struggle') {
     const uses = tracker?.moveUses ?? {};
-    const most = [...own.moves].sort((a, b) => (uses[b.id] ?? 0) - (uses[a.id] ?? 0))[0];
-    return most === undefined || (uses[most.id] ?? 0) === 0 ? null : { move: most.id, empty: true };
+    const spent = own.moves
+      .map((m) => ({ id: m.id, share: (uses[m.id] ?? 0) / moveInfo(view.format, m.id).maxPp }))
+      .filter((m) => m.share >= 0.5)
+      .sort((a, b) => b.share - a.share)[0];
+    return spent === undefined ? null : { move: spent.id, empty: true };
   }
   const usable = listed.filter((m) => !m.disabled);
-  return listed.length === own.moves.length && usable.length === 1 && usable[0] !== undefined ? { move: usable[0].id, empty: false } : null;
+  const move = usable.length === 1 && listed.length === own.moves.length ? usable[0]?.id : undefined;
+  // A move the slots do not hold (a copied or Mimicked one) is no lock the description can name.
+  return move !== undefined && own.moves.some((m) => m.id === move) ? { move, empty: false } : null;
 }
 
 function lookingPokemon(view: PlayerView, own: OwnPokemon, tracker: TrackedPokemon | undefined): LookingPokemon {
@@ -180,8 +190,13 @@ function lookingPokemon(view: PlayerView, own: OwnPokemon, tracker: TrackedPokem
     ateBerry: tracker?.ateBerry ?? false,
     ability: own.ability,
     terastallized: own.terastallized,
-    // The request lists PP only for the active Pokémon's moves; for the bench, rebuild takes the maximum less these uses.
-    moveUses: tracker?.moveUses ?? {},
+    // The request lists PP only for the active Pokémon's moves; for the bench, rebuild takes the maximum less these uses. A
+    // transformed Pokémon's slots are the copied moves at 5 PP each time it transforms, and rebuild sets them from the uses
+    // alone: those are what its request shows used, not the tracker's count over the whole battle.
+    moveUses:
+      tracker?.transformedInto != null
+        ? Object.fromEntries(activeMoves.flatMap((a) => (a.pp === null || a.maxPp === null ? [] : [[a.id, a.maxPp - a.pp]])))
+        : tracker?.moveUses ?? {},
     lastMove: null,
     transformedInto: tracker?.transformedInto ?? null,
     ...(tracker?.transformedInto != null && { baseSpecies: tracker.firstSpecies }),

@@ -33,7 +33,8 @@ export interface TrackedPokemon {
   readonly gender: string;
   /** The item id it last ate or used up itself (not one knocked off or taken); empty for none, and after Harvest or Recycle.
    * Known gaps, where the stream does not say what the truth holds: Natural Gift sets the truth's `lastItem` but prints no
-   * `-enditem`; Pickup clears a target's `lastItem` silently; Cud Chew's second eating prints an `[eat]` line for a berry
+   * `-enditem`; a Flung Micle Berry ends with the same untagged line as the end of its boost, which is not counted, though
+   * the truth sets `lastItem`; Pickup clears a target's `lastItem` silently; Cud Chew's second eating prints an `[eat]` line for a berry
    * already counted, which is wrong only if another item was used up in between; G-Max Replenish (it gives a used berry
    * back) is not in gen 9 random battles. */
   readonly lastItem: string;

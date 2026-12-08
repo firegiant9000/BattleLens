@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { AdapterError, SimulatorError } from '@battlelens/core';
 import type { SideId } from '@battlelens/core';
 import type { PlayerView } from '@battlelens/player-view';
-import { REBUILD_EFFECTS, rebuild, requestOf, speciesInfo } from '@battlelens/sim-adapter';
+import { REBUILD_EFFECTS, moveInfo, rebuild, requestOf, speciesInfo } from '@battlelens/sim-adapter';
 import { seed4, tierSize } from '@battlelens/testkit';
 import { EFFECT_IDS, describeView } from '../src/describe.js';
-import { play } from './played.js';
+import { FORMAT, play } from './played.js';
 import type { Position } from './played.js';
 
 const SEED = seed4(77);
@@ -169,13 +169,40 @@ describe('describeView', () => {
       expect(offered(description).map((m) => m.disabled)).toEqual(active.moves.map((_, i) => i !== 1));
     });
 
-    it('a Choice item holder offered only Struggle is locked into the move it used most, with 0 PP', () => {
+    const struggle = [{ id: 'struggle', pp: null, maxPp: null, disabled: false }];
+
+    it('a Choice item holder offered only Struggle is locked into the move with the largest share of its PP used, with 0 PP', () => {
       const used = active.moves[2]!.id;
-      const description = describeView(holding('choicespecs', [{ id: 'struggle', pp: null, maxPp: null, disabled: false }], { [used]: 3 }), sets, SEED);
+      const other = active.moves[0]!.id;
+      const half = Math.ceil(moveInfo(FORMAT, used).maxPp / 2);
+      const description = describeView(holding('choicespecs', struggle, { [used]: half, [other]: 1 }), sets, SEED);
       const described = description.looking.team.find((p) => p.active)!;
       expect(described.effects).toContainEqual({ id: 'choicelock', began: null, move: used });
       expect(described.moves.find((m) => m.id === used)!.pp).toBe(0);
       expect(offered(description).map((m) => m.id)).toEqual(['struggle']);
+    });
+
+    it('Struggle only with no move used half its PP is no lock, and no move is set to 0 PP', () => {
+      const used = active.moves[2]!.id;
+      const few = Math.ceil(moveInfo(FORMAT, used).maxPp / 2) - 1;
+      const described = describeView(holding('choicespecs', struggle, { [used]: few }), sets, SEED).looking.team.find((p) => p.active)!;
+      expect(described.effects.some((e) => e.id === 'choicelock')).toBe(false);
+      expect(described.moves.some((m) => m.pp === 0)).toBe(false);
+    });
+
+    it('a usable move the slots do not hold (Mimic, a copied move) is no lock', () => {
+      const foreign = listed.map((m, i) => (i === 1 ? { ...m, id: 'mimicked' } : m));
+      const described = describeView(holding('choiceband', foreign), sets, SEED).looking.team.find((p) => p.active)!;
+      expect(described.effects.some((e) => e.id === 'choicelock')).toBe(false);
+    });
+
+    it('a transformed active takes its uses from the PP its request shows, not from the tracker\'s count over the battle', () => {
+      const copied = [{ id: 'earthquake', pp: 2, maxPp: 5, disabled: false }, { id: 'swordsdance', pp: 5, maxPp: 5, disabled: false }];
+      const changed: PlayerView = {
+        ...withSide(view, view.side, (s) => withPokemon(s, trackedIndex, (p) => ({ ...p, transformedInto: 'Garchomp', firstSpecies: p.species, moveUses: { earthquake: 7 } }))),
+        activeRequest: { ...view.activeRequest!, moves: copied },
+      };
+      expect(describeView(changed, sets, SEED).looking.team.find((p) => p.active)!.moveUses).toEqual({ earthquake: 3, swordsdance: 0 });
     });
 
     it('no lock without a Choice item, or when more than one move is usable', () => {

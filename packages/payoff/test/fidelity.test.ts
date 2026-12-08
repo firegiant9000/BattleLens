@@ -204,7 +204,8 @@ describe('rebuild fidelity from a tracked view', () => {
   });
 
   it('is reproducible: game 0 gives these numbers', () => {
-    // The numbers change with any stand-in group fixed: update them in the same commit.
+    // The numbers change with any stand-in group fixed: update them in the same commit. The cap of a shown 99 at one below the
+    // maximum HP took identical from 298 to 297: game 3 turn 29, a Dedenne's middle of range now rounds its damage line to 40, not 41.
     expect(result.game0).toEqual({ compared: 73, identical: 64 });
     if (currentTier() === 'smoke') {
       expect([result.positions, result.compared, result.identical, result.leftOut, result.leftOutIllusion, result.errors.length, result.requestDifferences]).toEqual([

@@ -9,6 +9,8 @@ export interface MoveInfo {
   readonly category: 'Physical' | 'Special' | 'Status';
   /** True when one use can hit more than once (the simulator's `multihit` is set). */
   readonly multiHit: boolean;
+  /** The PP with PP Ups, as a battle's move slot has it at the start (the base PP for a move that takes no PP Ups). */
+  readonly maxPp: number;
 }
 
 /** A move as the format's data has it. An unknown move is a SimulatorError. */
@@ -16,7 +18,9 @@ export function moveInfo(format: FormatId, move: string): MoveInfo {
   const dex = ps.Dex.forFormat(requireFormat(format));
   const found = simulate(`reading the move ${JSON.stringify(move)}`, () => dex.moves.get(move));
   if (!found.exists) throw new SimulatorError(`${format} has no move ${JSON.stringify(move)}`);
-  return { id: found.id, name: found.name, category: found.category, multiHit: Boolean(found.multihit) };
+  return { id: found.id, name: found.name, category: found.category, multiHit: Boolean(found.multihit),
+    maxPp: found.noPPBoosts ? found.pp : Math.floor((found.pp * 8) / 5),
+  };
 }
 
 export interface BaseStats {
