@@ -64,7 +64,8 @@ describe('the set table', () => {
     }
   });
 
-  it.runIf(currentTier() === 'full')('the committed table is rebuilt exactly from its seeds', { timeout: 1_800_000 }, () => {
+  // 15 minutes, below the nightly job's 30-minute limit, so a slow rebuild fails here as a named test instead of the job being cancelled.
+  it.runIf(currentTier() === 'full')('the committed table is rebuilt exactly from its seeds', { timeout: 900_000 }, () => {
     expect(buildSetTable({ ...SUITE_TABLE, format: FORMAT, simulator }).id).toBe(committed.id);
   });
 

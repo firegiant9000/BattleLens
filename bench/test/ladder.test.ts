@@ -148,18 +148,26 @@ describe('ladder suite', () => {
   });
 
   it('--seeds selects the range', { timeout: 120_000 }, () => {
+    // The reporting seeds are not for tests to play on: the agent throws at its first decision, so no game is played
+    // there, and the manifest, written before any game, still records the range.
     const manifestOf = (seeds: 'tuning' | 'reporting') => {
+      const { ladder, agents } = ladderOf(faulty([0, 1]), 1);
       const result = runLadder({
         repoRoot,
         resultsRoot: join(scratch, `seeds-${seeds}`),
         at: AT,
         command: ['test'],
         seeds,
-        pairs: 1,
-        matches: ['max-damage:moves-first'],
+        ladder,
+        agents,
         table: TABLE,
+        salt: SALT,
       });
-      const text = readFileSync(join(result.folders.player as string, 'manifest.json'), 'utf8');
+      const folder = result.folders.player as string;
+      const summary = JSON.parse(readFileSync(join(folder, 'summary.json'), 'utf8')) as { matches: MatchSummary[] };
+      expect(summary.matches[0]!.reportable).toBe(false);
+      expect(summary.matches[0]!.statistics).toBeNull();
+      const text = readFileSync(join(folder, 'manifest.json'), 'utf8');
       return JSON.parse(text) as { seeds: { battle: unknown[] } };
     };
     expect(manifestOf('reporting').seeds.battle[0]).toEqual(seed4(5_000_000));
