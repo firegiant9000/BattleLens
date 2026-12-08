@@ -1,6 +1,7 @@
 import { AdapterError } from '@battlelens/core';
 import type { Seed, SideId } from '@battlelens/core';
 import type { OwnPokemon, PlayerView } from '@battlelens/player-view';
+import { speciesInfo } from '@battlelens/sim-adapter';
 import type { LookingPokemon, OpposingPokemon, PositionDescription, PositionEffect, PositionSet } from '@battlelens/sim-adapter';
 
 /*
@@ -17,6 +18,8 @@ import type { LookingPokemon, OpposingPokemon, PositionDescription, PositionEffe
  *   exact, exactState    never set
  *   own Pokémon under an Illusion: taken from the tracker's active entry (the stream names it as the disguise); the own
  *   Pokémon the disguise is named after is described as not seen, whatever it did before (the tracker's one entry is the disguise's)
+ *   own fainted Pokémon with no maximum HP in the request or the tracker: the HP stat from the species' base HP, the request's
+ *   level, IV 31 and EV 84 (the random-battle default), shared with no rule of play but Revival Blessing
  *   own bench Pokémon the tracker has not seen: appeared false, enteredTurn null, zero boosts (only an active or fainted one throws)
  * Silent volatiles the tracker never sees (lockedmove, choicelock, twoturnmove, truant, unburden, stall, ...) are missing
  * from the description as well; and `typechange` / `typeadd` leave `types` unset (see EFFECT_IDS).
@@ -106,12 +109,27 @@ function conditionsOf(side: Tracked['sides'][SideId]): PositionEffect[] {
   return present(side.conditionStates.map((c) => effect(c.id, c.began, null, c.layers)));
 }
 
+/**
+ * The maximum HP of a fainted own Pokémon neither the request nor the tracker gives one for (a disguised Zoroark that fainted
+ * with no `|replace|`): the HP stat of the species' base HP at the request's level, IV 31 and EV 84, as the random-battle teams
+ * have it (gen9 teams.js: ev 85 for HP, floor(85 / 4) = floor(84 / 4)). It matters only for Revival Blessing; a team that
+ * lowered the HP EV to fit its item makes it a little high.
+ */
+function standInMaxHp(format: PlayerView['format'], own: OwnPokemon): number {
+  const base = speciesInfo(format, own.species).baseStats.hp;
+  if (base === 1) return 1;
+  return Math.floor(((2 * base + 31 + Math.floor(84 / 4)) * own.level) / 100) + own.level + 10;
+}
+
 function lookingPokemon(view: PlayerView, own: OwnPokemon, tracker: TrackedPokemon | undefined): LookingPokemon {
-  if (tracker === undefined && (own.active || own.fainted)) {
-    fail(`the tracker has no Pokémon of the name ${own.name} on the ${view.side} side, though it is ${own.active ? 'active' : 'fainted'}`);
+  if (tracker === undefined && own.active) {
+    fail(`the tracker has no Pokémon of the name ${own.name} on the ${view.side} side, though it is active`);
   }
-  const maxHp = own.maxHp ?? tracker?.maxHp;
-  if (maxHp === undefined || maxHp === null) fail(`the request gives no maximum HP for ${own.name} and the tracker has none`);
+  let maxHp = own.maxHp ?? tracker?.maxHp;
+  if (maxHp === undefined || maxHp === null) {
+    if (!own.fainted) fail(`the request gives no maximum HP for ${own.name} and the tracker has none`);
+    maxHp = standInMaxHp(view.format, own);
+  }
   const activeMoves = own.active ? view.activeRequest?.moves ?? [] : [];
   return {
     name: own.name,
@@ -145,12 +163,13 @@ function lookingPokemon(view: PlayerView, own: OwnPokemon, tracker: TrackedPokem
 
 /**
  * The tracked ability, else the set's. The stream names Calyrex's ability `asone` (its message), which is no ability of the
- * simulator: the set's `asoneglastrier` or `asonespectrier` stands for it.
+ * simulator, and then `unnerve` (the second line of As One, which the client keeps): the set's `asoneglastrier` or
+ * `asonespectrier` stands for either.
  */
 function abilityOf(tracked: TrackedPokemon, set: PositionSet): string {
   const id = tracked.ability?.id;
   if (id === undefined) return set.ability;
-  return id === 'asone' && set.ability.startsWith('asone') ? set.ability : id;
+  return (id === 'asone' || id === 'unnerve') && set.ability.startsWith('asone') ? set.ability : id;
 }
 
 function opposingPokemon(tracked: TrackedPokemon, set: PositionSet, active: boolean): OpposingPokemon {
@@ -202,11 +221,16 @@ export function describeView(view: PlayerView, sets: readonly PositionSet[], see
   // An own Pokémon under an Illusion is shown by the stream under the name it imitates, which may be another Pokémon of the own
   // team (the last one of the party). The request's active Pokémon, when the tracker has no entry of its name, is then the
   // tracker's active entry, and the Pokémon named like that entry is described as not yet seen (its entry is the disguise's).
+  // Whenever the names differ the active is the tracker's active entry (an entry of the request's name, kept from before a reveal,
+  // is stale), and only an Illusion can make them differ.
   const requested = view.team.find((p) => p.active);
-  const disguise =
-    requested !== undefined && own.active !== null && own.active.name !== requested.name && !own.team.some((t) => t.name === requested.name)
-      ? own.active
-      : undefined;
+  let disguise: TrackedPokemon | undefined;
+  if (requested !== undefined && own.active !== null && own.active.name !== requested.name) {
+    if (requested.ability !== 'illusion') {
+      fail(`the request's active ${requested.name} is tracked as ${own.active.name}, and its ability is ${requested.ability}, not illusion`);
+    }
+    disguise = own.active;
+  }
   const team = view.team.map((pokemon) => {
     if (disguise === undefined) return lookingPokemon(view, pokemon, own.team.find((t) => t.name === pokemon.name));
     return lookingPokemon(view, pokemon, pokemon.active ? disguise : pokemon.name === disguise.name ? undefined : own.team.find((t) => t.name === pokemon.name));

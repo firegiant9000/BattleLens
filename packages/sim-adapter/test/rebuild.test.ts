@@ -752,6 +752,20 @@ describe('rebuild', () => {
         expect(() => rebuild(description)).toThrow(/woken/);
       });
 
+      it('a Rest sleeper that was benched for turns and came back with no tries given is accepted, one in play the whole time is not', () => {
+        const real = scripted(sleeper, blissey);
+        step(real, { p1: { kind: 'move', slot: 2 }, p2: { kind: 'move', slot: 2 } });
+        step(real, { p1: { kind: 'move', slot: 1 }, p2: { kind: 'move', slot: 2 } });
+        const noTries = (edit: Partial<PositionPokemon>): PositionDescription => {
+          const d = asleep(real, { statusSource: 'rest', ...edit });
+          const { statusAttempts: _statusAttempts, ...rest } = d.looking.team[0] as LookingPokemon;
+          return { ...d, turn: 5, looking: { ...d.looking, team: [rest as LookingPokemon, ...d.looking.team.slice(1)] } };
+        };
+        const back = rebuild(noTries({ statusBegan: 0, enteredTurn: 4 }));
+        expect(team(back, 'p1')[0]?.statusState).toMatchObject({ startTime: 3 });
+        expect(() => rebuild(noTries({ statusBegan: 0, enteredTurn: 0 }))).toThrow(/woken/);
+      });
+
       it('a Rest that has been tried once has 2 turns left; more tries than it can have are refused', () => {
         const real = scripted(sleeper, blissey);
         step(real, { p1: { kind: 'move', slot: 2 }, p2: { kind: 'move', slot: 2 } });

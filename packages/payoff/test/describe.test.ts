@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AdapterError, SimulatorError } from '@battlelens/core';
 import type { SideId } from '@battlelens/core';
 import type { PlayerView } from '@battlelens/player-view';
-import { REBUILD_EFFECTS, rebuild } from '@battlelens/sim-adapter';
+import { REBUILD_EFFECTS, rebuild, speciesInfo } from '@battlelens/sim-adapter';
 import { seed4, tierSize } from '@battlelens/testkit';
 import { EFFECT_IDS, describeView } from '../src/describe.js';
 import { play } from './played.js';
@@ -105,6 +105,28 @@ describe('describeView', () => {
     const asOne = sets.map((s, i) => (i === 0 ? { ...s, ability: 'asoneglastrier' } : s));
     expect(describeView(shown, asOne, SEED).opposing.team[0]!.ability).toBe('asoneglastrier');
     expect(describeView(shown, sets, SEED).opposing.team[0]!.ability).toBe('asone');
+    // The second line of As One is Unnerve, which the client keeps for the active Calyrex.
+    const unnerve = withSide(view, foe, (s) => withPokemon(s, 0, (p) => ({ ...p, ability: { id: 'unnerve', original: true } })));
+    expect(describeView(unnerve, asOne, SEED).opposing.team[0]!.ability).toBe('asoneglastrier');
+    expect(describeView(unnerve, sets, SEED).opposing.team[0]!.ability).toBe('unnerve');
+  });
+
+  it('an own fainted Pokémon with no maximum HP in the request or the tracker has the stand-in maximum HP', () => {
+    const { view, sets } = first;
+    const own = view.side;
+    const index = view.team.findIndex((p) => !p.active);
+    const bench = view.team[index]!;
+    const faint = { ...view, team: view.team.map((p, i) => (i === index ? { ...p, fainted: true, hp: 0, maxHp: null } : p)) };
+    const without = withSide(faint, own, (s) => ({ ...s, team: s.team.filter((p) => p.name !== bench.name) }));
+    const base = speciesInfo(view.format, bench.species).baseStats.hp;
+    const expected = base === 1 ? 1 : Math.floor(((2 * base + 31 + 21) * bench.level) / 100) + bench.level + 10;
+    const looked = describeView(without, sets, SEED).looking.team[index]!;
+    expect(looked.maxHp).toBe(expected);
+    expect(looked.hp).toEqual({ numerator: 0, denominator: expected });
+    expect(looked.appeared).toBe(false);
+    // The same stand-in is the HP the request gives, for a Pokémon that has not fainted.
+    const live = { ...view, team: view.team.map((p, i) => (i === index ? { ...p, fainted: false, hp: bench.maxHp ?? 1, maxHp: null } : p)) };
+    throwsPosition(() => describeView(withSide(live, own, (s) => ({ ...s, team: s.team.filter((p) => p.name !== bench.name) })), sets, SEED), /no maximum HP/);
   });
 
   it('an own fainted Pokémon takes its maximum HP from the tracker', () => {
@@ -116,10 +138,6 @@ describe('describeView', () => {
     expect(looked.maxHp).toBe(active.maxHp);
     expect(looked.hp).toEqual({ numerator: 0, denominator: active.maxHp });
     expect(looked.fainted).toBe(true);
-    // With no tracked entry either, there is no maximum HP to give.
-    const own = view.side;
-    const without = withSide(faint, own, (s) => ({ ...s, team: s.team.filter((p) => p.name !== active.name) }));
-    throwsPosition(() => describeView(without, sets, SEED), /tracker has no Pok/);
   });
 
   it('an own Pokémon under an Illusion is described from the tracker\'s active entry', () => {
@@ -136,6 +154,87 @@ describe('describeView', () => {
     expect(active.enteredTurn).toBe(tracked.active!.enteredTurn);
     const named = description.looking.team.find((p) => !p.active && p.name === tracked.active!.name);
     if (named !== undefined) expect(named.appeared).toBe(false);
+  });
+
+  describe('an Illusion that is disguised again after a reveal', () => {
+    // The own active is tracked under the name of an own bench Pokémon, the entry named like the request's active is the stale one
+    // from before the reveal, and the bench Pokémon of the disguise's name has the tracked entry of the disguise.
+    const base = moves.find((p) => p.view.team.some((o) => !o.active) && p.view.tracked.sides[p.view.side].active !== null) as Position;
+    const view0 = base.view;
+    const own = view0.side;
+    const real = view0.team.find((p) => p.active)!;
+    const benched = view0.team.find((p) => !p.active)!;
+    const entry = view0.tracked.sides[own].active!;
+    const zero = { atk: 0, def: 0, spa: 0, spd: 0, spe: 0, accuracy: 0, evasion: 0 };
+    const disguised = (ability: string): PlayerView => {
+      const disguise: TrackedPokemon = {
+        ...entry,
+        name: benched.name,
+        boosts: { ...zero, atk: 2 },
+        enteredTurn: 4,
+        statusBegan: 3,
+        effects: [{ id: 'taunt', began: 4, move: null }],
+      };
+      const stale: TrackedPokemon = { ...entry, name: real.name, boosts: { ...zero, spe: 3 }, effects: [], enteredTurn: 1 };
+      const sideView = view0.tracked.sides[own];
+      const rest = sideView.team.filter((t) => t.name !== real.name && t.name !== benched.name);
+      const team = [stale, disguise, ...rest];
+      return {
+        ...view0,
+        team: view0.team.map((p) => (p.active ? { ...p, ability } : p)),
+        tracked: { ...view0.tracked, sides: { ...view0.tracked.sides, [own]: { ...sideView, team, active: disguise, activeIndex: 1 } } },
+      };
+    };
+
+    it('describes the active from the tracker\'s active entry, and the namesake on the bench as not seen', () => {
+      const description = describeView(disguised('illusion'), base.sets, SEED);
+      const active = description.looking.team.find((p) => p.active)!;
+      expect(active.name).toBe(real.name);
+      expect(active.boosts.atk).toBe(2);
+      expect(active.boosts.spe).toBe(0);
+      expect(active.enteredTurn).toBe(4);
+      expect(active.statusBegan).toBe(3);
+      expect(active.effects.map((e) => e.id)).toEqual(['taunt']);
+      const namesake = description.looking.team.find((p) => p.name === benched.name)!;
+      expect(namesake.active).toBe(false);
+      expect(namesake.appeared).toBe(false);
+      expect(namesake.boosts).toEqual(zero);
+      expect(namesake.effects).toEqual([]);
+    });
+
+    it('a name that differs without an Illusion throws', () => {
+      throwsPosition(() => describeView(disguised('pressure'), base.sets, SEED), /not illusion/);
+    });
+  });
+
+  describe('the states of the position the view shows are described, by the simulator\'s id', () => {
+    const foeOf = (v: PlayerView): SideId => other(v.side);
+    it('a side condition with layers, weather, terrain and a field effect', () => {
+      const { view, sets } = first;
+      const foe = foeOf(view);
+      const set = withSide(view, foe, (s) => ({
+        ...s,
+        conditionStates: [{ id: 'spikes', began: 2, layers: 3 }, { id: 'reflect', began: 3, layers: 1 }],
+      }));
+      const shown = {
+        ...set,
+        tracked: { ...set.tracked, weather: 'raindance', weatherBegan: 2, terrain: { id: 'grassyterrain', began: 3 }, fieldEffects: [{ id: 'trickroom', began: 4 }] },
+      } as PlayerView;
+      const d = describeView(shown, sets, SEED);
+      expect(d.opposing.conditions).toEqual([{ id: 'spikes', began: 2, layers: 3 }, { id: 'reflect', began: 3 }]);
+      expect(d.weather).toEqual({ id: 'raindance', began: 2 });
+      expect(d.terrain).toEqual({ id: 'grassyterrain', began: 3 });
+      expect(d.field).toEqual([{ id: 'trickroom', began: 4 }]);
+    });
+
+    it('a trapping move is partiallytrapped, with the move', () => {
+      const { view, sets } = first;
+      const shown = withSide(view, foeOf(view), (s) =>
+        withPokemon(s, s.activeIndex!, (p) => ({ ...p, effects: [{ id: 'firespin', began: 2, move: null }] })),
+      );
+      const active = describeView(shown, sets, SEED).opposing.team.find((p) => p.active)!;
+      expect(active.effects).toEqual([{ id: 'partiallytrapped', began: 2, move: 'firespin' }]);
+    });
   });
 
   it('teraUsed of each side is the tracker\'s, whatever the request or the Tera types say', () => {
@@ -207,7 +306,7 @@ describe('describeView', () => {
       throwsPosition(() => describeView(view, first.sets, SEED), /no turn it came in/);
     });
 
-    it('an own active Pokémon the tracker has no entry for', () => {
+    it('an own active Pokémon the tracker has no entry for (with no active entry to stand for it)', () => {
       const own = first.view.side;
       const name = first.view.team.find((p) => p.active)!.name;
       const view = withSide(first.view, own, (s) => ({ ...s, team: s.team.filter((p) => p.name !== name) }));
@@ -219,15 +318,19 @@ describe('describeView', () => {
     it('every id that maps to an effect is one rebuild can set, or one it refuses', () => {
       const mapped = [...new Set(Object.values(EFFECT_IDS).filter((id): id is string => id !== null))];
       const refused: string[] = [];
+      // The baseline, with no effect added, rebuilds, so a refusal below is the effect's.
+      const baseline = positions.find((p) => p.bothMove) as Position;
+      expect(() => rebuild(describeView(baseline.view, baseline.sets, SEED))).not.toThrow();
       for (const id of mapped) {
         if (REBUILD_EFFECTS.includes(id)) continue;
         refused.push(id);
-        const foe = other(first.view.side);
-        const view = withSide(first.view, foe, (s) =>
+        const foe = other(baseline.view.side);
+        const view = withSide(baseline.view, foe, (s) =>
           withPokemon(s, s.activeIndex!, (p) => ({ ...p, effects: [{ id, began: 1, move: null }] })),
         );
-        const description = describeView(view, first.sets, SEED);
+        const description = describeView(view, baseline.sets, SEED);
         expect(() => rebuild(description), id).toThrow(SimulatorError);
+        expect(() => rebuild(description), id).toThrow(new RegExp(id));
       }
       expect(refused.length).toBeGreaterThan(0);
     });
