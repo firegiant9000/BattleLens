@@ -166,9 +166,18 @@ guess `FIXED_GUESS`. It keeps nothing between games. It exports `FIXED_GUESS`, `
 `maxDamageExplained` and the helpers above. A tracker line it cannot read, or a query the calculator
 refuses, throws, and the arena compromises the game (section 3).
 
-Third-party imports: none. It imports `core`, `calc-adapter` and `player-view` (section 2), and the
-row also lists `beliefs` and `payoff`; `beliefs` exists since wave 5, `payoff` is added by a later wave,
-and the check accepts a row that names a package that is not there.
+`belief-max-damage.ts` (wave 6, decision 0038) holds `beliefMaxDamage(table)`, the same rule with one guess
+for each set the belief of the opposing active Pokémon still holds, each with the set's weight. The set gives
+the nature, EVs and IVs; the item and ability are the set's unless the view has seen otherwise (`defendersOf`).
+The table is an argument, because no package reads it from a file (decision 0035); the agent names it in its
+`info.datasets`. It makes one `player-view` per game, calls `beliefsOf` on every request that has an opposing
+active Pokémon, and keeps nothing between games. A species that is not in the table compromises the game with
+the detail `unlisted-species`. It exports `beliefMaxDamage`, `beliefMaxDamageExplained`, `defendersOf` and
+`BeliefDamageExplanation`.
+
+Third-party imports: none. It imports `core`, `calc-adapter`, `player-view` and, since wave 6, `beliefs`
+(section 2); the row also lists `payoff`, which is added by a later wave, and the check accepts a row that
+names a package that is not there. The row already listed `beliefs`, so wave 6 changed no row.
 
 ### `packages/beliefs`
 
@@ -277,7 +286,11 @@ generated teams. It writes `player/` and `oracle/` folders under the results fol
 
 Stage 2 wave 4, decision 0034. Also in `bench/`, so the import table does not cover it. `npm run
 bench:ladder` plays the matches of the ladder of the specification (6.12) that exist so far: `max-damage`
-against `moves-first` and against `oracle-max-damage`, 1,000 pairs each by default. The pairs come from a
+against `moves-first` and against `oracle-max-damage`, and, since wave 6 (decision 0038), `belief-max-damage`
+against `max-damage`, `moves-first` and `oracle-max-damage`: five matches, 1,000 pairs each by default.
+`ladderAgents(table)` takes the set table as an argument and `RunLadderOptions.table` is required; the
+command loads the committed table file, and the manifest records its id as `table` beside `salt` on every
+run, with or without a `belief-max-damage` match. The pairs come from a
 seed range of `bench/suites/shared/seeds.ts` (`--seeds tuning`, the default, or `reporting`; the reporting
 seeds are for the final report only). A match with more than 5% of its pairs incomplete has no statistics:
 its line gives the pair counts and no figure of strength. Compromised games are counted by reason and by
@@ -341,7 +354,7 @@ The `player-view` row came in Stage 2 wave 3 (decision 0032), after which the ch
 (`docs/REPRODUCING.md`).
 The `reasoning-agents` row came in Stage 2 wave 4 (decision 0034), after which the check covered 128
 files. The `beliefs` row came in Stage 2's wave 5 (decisions 0035 to 0037), after which the check covered
-140 files. `payoff` does not exist yet; a row may name a package that is not there.
+140 files; wave 6 (decision 0038) changed no row, and the check covered 143 files after it. `payoff` does not exist yet; a row may name a package that is not there.
 A package folder that has no row in the table is a finding (`UNKNOWN-PACKAGE`), so a new package
 needs a row in the same change. The table keeps ground truth out of `tracker` and keeps `testkit` out of everything else.
 

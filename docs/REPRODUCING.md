@@ -165,7 +165,7 @@ commit that changes only documents does not change it. The rows for `npm run tes
 | `npm run verify:preserved` after the historical re-run | Verified in CI: 88 files unchanged | Verified in CI: 88 files unchanged |
 | `npm run bench:throughput` | Not run in CI. Its code is tested at small sizes by `npm test` | Not run in CI. Its code is tested at small sizes by `npm test` |
 | `npm run bench:baseline` | Not run in CI. Its code is tested at a very small size by `npm test`. Run once at the default size on the development machine (decision 0025) | Not run in CI. Its code is tested at a very small size by `npm test` |
-| `npm run bench:ladder` | Not run in CI. Its code is tested at a very small size by `npm test`. Run once on the tuning seeds, 1,000 pairs a match, on the development machine at `7356de7` (decision 0034) | Not run in CI. Its code is tested at a very small size by `npm test` |
+| `npm run bench:ladder` | Not run in CI. Its code is tested at a very small size by `npm test`. It plays five matches and loads the committed set table (`fixtures/sets/gen9randombattle.json`) on every run, writing its id to the manifest. Run on the tuning seeds, 1,000 pairs a match: the first two matches at `7356de7` (decision 0034) and the three of `belief-max-damage` at `0228de1` (decision 0038), on the development machine | Not run in CI. Its code is tested at a very small size by `npm test` |
 | `npm run bench:sets` | The command itself is not run in CI. It builds the set table (200,000 teams, about five minutes) into `fixtures/sets/gen9randombattle.json`, which is committed (decision 0035). `bench/test/sets.test.ts` runs in the CI smoke tier (`npm test`) at a small size, and its exact-rebuild test runs only in the nightly full tier (`.github/workflows/nightly.yml`, `npm run repro:full`, 30-minute job limit) | The same tests, at the same tiers |
 | `npm run bench:beliefs` | Not run in CI. Its code is tested by `bench/test/beliefs.test.ts` at 8 games in `npm test` and 100 games in the nightly full tier. Run once at the default size (1,000 games) on the development machine at `4c09515` (clean tree; decision 0037) | Not run in CI. The same tests, at the same tiers |
 | `npm run docs:formats` | Run on the development machine only | Untested. A test in `npm test` compares its output function with the committed file on both systems |
@@ -280,6 +280,15 @@ The CI runs behind this table:
   `scripts/test/check-boundaries.test.ts`. The wave adds two commands: `npm run bench:sets` (it built the
   committed table) and `npm run bench:beliefs`, run once at 1,000 games at `4c09515` (clean tree; decision
   0037 has the numbers).
+- Stage 2 wave 6 (branch `stage2/belief-max-damage`, decision 0038, tasks S2-24 and S2-25): measured with
+  `npm run repro` on the development machine (Windows) at `0228de1`, the last code commit (the working tree
+  held only this wave's documents): `repro: OK, 4 steps passed`, 66 test files and 1335 tests (1334 passed, 1
+  skipped: the exact rebuild of the set table, which runs in the full tier only) against 65 and 1320 at the end
+  of wave 5, 88 preserved files matching, 143 files passing the boundary check (140 before). The new test file
+  is `packages/reasoning-agents/test/same-rule.test.ts`; the tests added to existing files are in
+  `packages/reasoning-agents/test/agents.test.ts` and `bench/test/ladder.test.ts`. The wave adds no command:
+  `npm run bench:ladder` gained three matches, run on the tuning seeds at `0228de1` (clean tree; 1,000 pairs a
+  match; decision 0038 has the lines, which are not a reported result).
 
 The three verifications the specification asks for on both systems are in that CI run: `npm ci`
 from the committed lockfile leaves `package-lock.json` unchanged; `npm run repro` and
