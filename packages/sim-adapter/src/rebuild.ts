@@ -801,6 +801,9 @@ function verifyActives(actives: Record<SideId, Pokemon>, ordered: Record<SideId,
 }
 
 function applyTransform(battle: Battle, p: Pokemon, d: Described, target: Pokemon): void {
+  // Transform sets the copied ability and starts it unless it equals the one it replaces (pokemon.js, setAbility with
+  // `isTransform`); a start event here would act on the new battle's state, so the ability is the target's already.
+  p.ability = target.ability;
   if (!p.transformInto(target)) {
     // The simulator refuses a fainted target, a target with a Substitute or an Illusion: assign what it would have copied.
     p.species = target.species;
@@ -819,6 +822,8 @@ function applyTransform(battle: Battle, p: Pokemon, d: Described, target: Pokemo
     p.types = [...exact.types];
   }
   setAbility(battle, p, d);
+  // Transform copies the target's `timesAttacked`; the described Pokémon's own count wins where it is given.
+  if (exact?.timesAttacked !== undefined) p.timesAttacked = exact.timesAttacked;
   for (const slot of p.moveSlots) {
     slot.pp = Math.max(0, slot.maxpp - (d.moveUses[slot.id] ?? 0));
     slot.used = slot.pp < slot.maxpp;
@@ -922,6 +927,7 @@ function setVolatile(battle: Battle, p: Pokemon, d: Described, foe: Pokemon, eff
   if (id === 'protosynthesis' || id === 'quarkdrive') {
     state['bestStat'] = exact?.bestStat ?? p.getBestStat(true, true);
     // A Booster Energy that has been eaten keeps the boost without the weather or terrain; the item is the sign of it.
+    // A guess from `lastItem`, named in decision 0040: the description has no flag for it.
     state['fromBooster'] = toId(d.lastItem) === 'boosterenergy';
   }
   // Values a player cannot count: the stand-ins, conditional on the turns since the effect began.

@@ -181,21 +181,32 @@ interface Difference {
   readonly line: string;
   /** The first differing line of the real log and of the rebuilt one; null for a request difference. */
   readonly logLines: readonly [string | undefined, string | undefined] | null;
-  /** True when the only difference is the Illusion Level Mod hint printed in one log and not the other. */
-  readonly illusionHintOnly: boolean;
+  /** The names of the set-aside line kinds that made the logs differ (a line present in one log only); empty for a difference no group explains. */
+  readonly setAside: readonly string[];
 }
 
 /** The hint the simulator prints (once per battle) the first time an Illusion user's level is hidden (abilities.js, Illusion). */
 const ILLUSION_LEVEL_HINT = "|-hint|Illusion Level Mod is active, so this Pokémon's true level was hidden.";
+/** The line a Palafin prints when it comes back in as Hero (abilities.js, Zero to Hero). */
+const HERO_MESSAGE = /^|-activate|[^|]*|ability: Zero to Hero$/;
 
 /**
- * Differences the description cannot carry, each named. `illusion-level-mod-hint`: `battle.hints` is a per-battle set and
- * that hint prints the first time only, so a rebuilt battle may print it when the real battle already showed it (or the
- * reverse). Only that one line is set aside; every other line and the request must still be identical.
+ * Differences the description cannot carry, each named. A group is one kind of line present in one log only; only that line is
+ * set aside, and every other line and the request must still be identical.
+ * A group is a line of one kind in one log more than in the other (a hint printed once, a message the description cannot carry).
+ * - `illusion-level-mod-hint`: `battle.hints` is a per-battle set and that hint prints the first time only, so a rebuilt battle
+ *   may print it when the real battle already showed it (or the reverse).
+ * - `palafin-hero-message`: a benched Palafin-Hero that has not yet been back in as Hero has its message flag reset in the real
+ *   battle (it prints on its next entry); the description cannot say so (the known gap named in rebuild.ts).
  */
-const KNOWN_GROUPS: readonly { readonly name: string; readonly matches: (difference: Difference) => boolean }[] = [
-  { name: 'illusion-level-mod-hint', matches: (d) => d.illusionHintOnly },
+const SET_ASIDE: readonly { readonly name: string; readonly matches: (line: string | undefined) => boolean }[] = [
+  { name: 'illusion-level-mod-hint', matches: (line) => line === ILLUSION_LEVEL_HINT },
+  { name: 'palafin-hero-message', matches: (line) => line !== undefined && HERO_MESSAGE.test(line) },
 ];
+const KNOWN_GROUPS: readonly { readonly name: string; readonly matches: (difference: Difference) => boolean }[] = SET_ASIDE.map(({ name }) => ({
+  name,
+  matches: (difference) => difference.setAside.length === 1 && difference.setAside[0] === name,
+}));
 
 function nextTurnDifference(real: SimBattle, description: PositionDescription, looking: SideId, game: number): Difference | null {
   const copy = restore(snapshot(real));
@@ -206,26 +217,30 @@ function nextTurnDifference(real: SimBattle, description: PositionDescription, l
   step(rebuilt, actions);
   const want = [...withoutClock(logOf(copy).slice(before.copy))];
   const got = [...withoutClock(logOf(rebuilt).slice(before.rebuilt))];
-  let hintSetAside = false;
-  // The hint may be set aside only when exactly one log holds it; when both do, any difference is a real one.
-  const bothHaveHint = want.includes(ILLUSION_LEVEL_HINT) && got.includes(ILLUSION_LEVEL_HINT);
+  const asideKinds = new Set<string>();
+  // A line of a kind may be set aside only from the log that holds more of that kind than the other, and only as many as the difference.
+  const surplus = new Map(SET_ASIDE.map((kind) => [kind.name, { want: want.filter(kind.matches).length - got.filter(kind.matches).length, got: got.filter(kind.matches).length - want.filter(kind.matches).length }]));
   for (let i = 0; i < Math.max(want.length, got.length); i++) {
     if (want[i] === got[i]) continue;
     // The one line that may be present in only one log: remove it from that log and go on comparing from the same place.
-    if (!bothHaveHint && want[i] === ILLUSION_LEVEL_HINT) {
+    const wantKind = SET_ASIDE.find((kind) => kind.matches(want[i]) && (surplus.get(kind.name)?.want ?? 0) > 0);
+    const gotKind = SET_ASIDE.find((kind) => kind.matches(got[i]) && (surplus.get(kind.name)?.got ?? 0) > 0);
+    if (wantKind !== undefined) {
       want.splice(i--, 1);
-      hintSetAside = true;
-    } else if (!bothHaveHint && got[i] === ILLUSION_LEVEL_HINT) {
+      (surplus.get(wantKind.name) as { want: number }).want--;
+      asideKinds.add(wantKind.name);
+    } else if (gotKind !== undefined) {
       got.splice(i--, 1);
-      hintSetAside = true;
+      (surplus.get(gotKind.name) as { got: number }).got--;
+      asideKinds.add(gotKind.name);
     } else {
-      return { line: `log line ${i}: real ${JSON.stringify(want[i])}, rebuilt ${JSON.stringify(got[i])}`, logLines: [want[i], got[i]], illusionHintOnly: false };
+      return { line: `log line ${i}: real ${JSON.stringify(want[i])}, rebuilt ${JSON.stringify(got[i])}`, logLines: [want[i], got[i]], setAside: [] };
     }
   }
   const wantRequest = JSON.stringify(requestWithoutCounter(copy, looking));
   const gotRequest = JSON.stringify(requestWithoutCounter(rebuilt, looking));
-  if (wantRequest !== gotRequest) return { line: `request: real ${wantRequest}, rebuilt ${gotRequest}`, logLines: null, illusionHintOnly: false };
-  return hintSetAside ? { line: 'the Illusion Level Mod hint in one log only', logLines: null, illusionHintOnly: true } : null;
+  if (wantRequest !== gotRequest) return { line: `request: real ${wantRequest}, rebuilt ${gotRequest}`, logLines: null, setAside: [] };
+  return asideKinds.size > 0 ? { line: `a line in one log only: ${[...asideKinds].join(', ')}`, logLines: null, setAside: [...asideKinds] } : null;
 }
 
 /** A team as the importer reads it. */
@@ -920,6 +935,105 @@ describe('rebuild', () => {
       expect(volatiles(flying, 'p1')['twoturnmove']).toMatchObject({ duration: 1 });
       const bench = d.looking.team.map((p) => (p.active ? p : { ...p, transformedInto: 'Pikachu' }));
       if (bench.some((p) => !p.active)) expect(() => rebuild({ ...d, looking: { ...d.looking, team: bench } })).toThrow(/not active/);
+    });
+
+    it("a description shaped like a player's view (turn each effect began, no exact numbers) rebuilds at every seeded position, with the turns left of the fixed-length effects", { timeout: 240_000 }, () => {
+      const EXTENDING = ['lightclay', 'damprock', 'heatrock', 'smoothrock', 'icyrock', 'terrainextender'];
+      const DETERMINISTIC = ['tailwind', 'trickroom', 'reflect', 'lightscreen', 'auroraveil', 'raindance', 'sunnyday', 'sandstorm', 'snowscape', 'hail',
+        'electricterrain', 'grassyterrain', 'mistyterrain', 'psychicterrain'];
+      const counts = { positions: 0, effects: 0, checked: 0, equal: 0, skippedItemOrAbility: 0, skippedStartedAfterTheTurnEnd: 0, withoutDuration: 0 };
+      // An effect a replacement's switch-in starts after the turn's end has its full length at the next request, as one that began a turn later would;
+      // a player's view puts its start in the turn before, so such an effect is set aside and counted.
+      const lateStart = new Set<string>();
+      const different: string[] = [];
+      for (let game = 0; game < GAMES; game++) {
+        const firstSeen = new Map<string, number>();
+        const lastLeft = new Map<string, number>();
+        play(game, (real) => {
+          const looking = SIDES[positionCounter++ % 2] as SideId;
+          const description = describeTruth(real, looking, prngSeedOf(real));
+          const turn = description.turn;
+          const present = new Set<string>();
+          // The turn it began is the turn before the position it is first seen at (the turn whose log section shows it start).
+          const stripOne = (scope: string, effect: PositionEffect): PositionEffect => {
+            const key = `${scope}:${effect.id}:${effect.exact?.order ?? ''}`;
+            present.add(key);
+            // More turns left than at the last position: it ended and began again in between, which a player's view shows.
+            const left = effect.exact?.duration;
+            const before = lastLeft.get(key);
+            if (left !== undefined && before !== undefined && left > before) {
+              firstSeen.delete(key);
+              lateStart.delete(key);
+            }
+            if (left !== undefined) lastLeft.set(key, left);
+            if (!firstSeen.has(key)) {
+              firstSeen.set(key, turn);
+              if (effect.exact?.duration === (effect.id === 'tailwind' ? 4 : 5)) lateStart.add(key);
+            }
+            const move = effect.id === 'partiallytrapped' ? effect.exact?.source : effect.move ?? effect.exact?.move;
+            return { id: effect.id, began: (firstSeen.get(key) as number) - 1, ...(move !== undefined ? { move } : {}), ...(effect.layers !== undefined ? { layers: effect.layers } : {}) };
+          };
+          type Stripped = { conditions: readonly PositionEffect[]; slotConditions: readonly PositionEffect[]; team: readonly PositionPokemon[] };
+          const stripSide = <T extends Stripped>(side: T, id: SideId): T => ({
+            ...side,
+            conditions: side.conditions.map((e) => stripOne(`${id}:c`, e)),
+            slotConditions: side.slotConditions.map((e) => stripOne(`${id}:s`, e)),
+            team: side.team.map((p) => {
+              const { statusExact: _status, ...rest } = p as PositionPokemon & { statusExact?: EffectTruth };
+              return { ...rest, effects: p.effects.map((e) => stripOne(`${id}:v:${p.name}`, e)) };
+            }),
+          }) as T;
+          const stripped: PositionDescription = {
+            ...description,
+            weather: description.weather === null ? null : stripOne('w', description.weather),
+            terrain: description.terrain === null ? null : stripOne('t', description.terrain),
+            field: description.field.map((e) => stripOne('f', e)),
+            looking: stripSide(description.looking, description.lookingSide),
+            opposing: stripSide(description.opposing, other(description.lookingSide)),
+          };
+          for (const key of [...firstSeen.keys()]) {
+            if (present.has(key)) continue;
+            firstSeen.delete(key);
+            lastLeft.delete(key);
+            lateStart.delete(key);
+          }
+          counts.positions++;
+          const rebuilt = rebuild(stripped);
+          const truth = truthOf(rebuilt);
+          const everyone = [...description.looking.team, ...description.opposing.team];
+          const extendable = everyone.some((p) => EXTENDING.includes(p.item) || p.ability === 'persistent');
+          const compare = (what: string, realEffect: PositionEffect | undefined, left: number | undefined, key: string): void => {
+            if (realEffect === undefined) return;
+            counts.effects++;
+            if (!DETERMINISTIC.includes(realEffect.id)) return;
+            if (realEffect.exact?.duration === undefined) {
+              counts.withoutDuration++;
+              return;
+            }
+            if (extendable) {
+              counts.skippedItemOrAbility++;
+              return;
+            }
+            if (lateStart.has(key)) {
+              counts.skippedStartedAfterTheTurnEnd++;
+              return;
+            }
+            counts.checked++;
+            if (left === realEffect.exact.duration) counts.equal++;
+            else different.push(`game ${game} turn ${turn} ${what} ${realEffect.id}: real ${realEffect.exact.duration}, rebuilt ${left}`);
+          };
+          compare('weather', description.weather ?? undefined, truth.weather?.duration, `w:${description.weather?.id}:`);
+          compare('terrain', description.terrain ?? undefined, truth.terrain?.duration, `t:${description.terrain?.id}:`);
+          for (const e of description.field) compare('field', e, truth.field[e.id]?.duration, `f:${e.id}:${e.exact?.order ?? ''}`);
+          for (const side of SIDES) {
+            const described = side === description.lookingSide ? description.looking : description.opposing;
+            for (const e of described.conditions) compare(side, e, truth.sides[side].conditions[e.id]?.duration, `${side}:c:${e.id}:${e.exact?.order ?? ''}`);
+          }
+        });
+      }
+      console.log(`player-view pass: ${JSON.stringify(counts)}, differences ${different.length}`);
+      expect(different).toEqual([]);
+      expect(counts.positions).toBeGreaterThan(tierSize({ smoke: 40, full: 200 }));
     });
 
   });
