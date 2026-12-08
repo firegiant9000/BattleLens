@@ -24,9 +24,9 @@ Stage 1. This document notes those changes where they apply.
 
 | Folder | What it holds |
 | --- | --- |
-| `packages/` | The nine workspace packages: six from Stage 0, `agents`, `arena` and `oracle-agents` from Stage 1 (npm workspaces, source only; decision 0003). |
-| `fixtures/` | `teams/` (four handwritten fixture teams) and `golden/` (recorded expected values). |
-| `bench/` | The throughput benchmark (`bench/suites/throughput/`), the baseline suite (`bench/suites/baseline/`) and their tests (`bench/test/`). Each run writes new dated folders, under `bench/results/` unless another results folder is named on the command line. |
+| `packages/` | The twelve workspace packages: six from Stage 0, `agents`, `arena` and `oracle-agents` from Stage 1, `player-view`, `reasoning-agents` and `beliefs` from Stage 2 (npm workspaces, source only; decision 0003). |
+| `fixtures/` | `teams/` (four handwritten fixture teams) `golden/` (recorded expected values) and `sets/` (the committed set table, decision 0035). |
+| `bench/` | The throughput benchmark (`bench/suites/throughput/`), the baseline suite (`bench/suites/baseline/`), the ladder suite (`bench/suites/ladder/`), the set table program (`bench/suites/sets/`), the belief measurement (`bench/suites/beliefs/`), the seed ranges they share (`bench/suites/shared/seeds.ts`) and their tests (`bench/test/`). Each run writes new dated folders, under `bench/results/` unless another results folder is named on the command line. |
 | `scripts/` | Node programs: `repro.mjs`, `repro-historical.mjs` with `historical-normalize.mjs`, `check-boundaries.mjs`, `verify-preserved.mjs`, `write-format-support.mjs`. Tests of the first four are in `scripts/test/`. |
 | `research/` | The research track. `research/ml/` holds one Python replication of a round-2 result. Isolated from everything else. |
 | `models/` | `registry.json`, an empty list. |
@@ -77,7 +77,11 @@ and exposes plain functions. It exports (from `packages/sim-adapter/src/index.ts
   side, action)` submits one side's choice and runs the turn once every side that has to act has chosen;
   it was added in Stage 1 so a refused side can be asked again (decision 0019). `step` is unchanged.
 - Reading a battle: `logOf` (the omniscient log), `playerLogOf` (the lines addressed to one side),
-  `requestOf` (a side's own request), `truthOf` (ground truth: both teams, exact HP, effects).
+  `requestOf` (a side's own request), `truthOf` (ground truth: both teams, exact HP, effects, each
+  Pokémon's name, fainted flag and the set it was created with, and the field's effects; decision 0030;
+  and the simulator's start order of each effect and major status (`order`, `statusOrder`), the times a
+  Pokémon has been switched in (`switchIns`) and the move that set a partial trap (`source`); decision
+  0031).
 - Actions: `legalActions(battle, side, view)`, type `LegalAction` (defined in `core`,
   re-exported). Each move is listed plain and then with the `mega`, `ultra` and `terastallize` variants
   the request offers, then Z-Moves, then switches. Dynamax and the X and Y Mega choices still throw
@@ -85,7 +89,7 @@ and exposes plain functions. It exports (from `packages/sim-adapter/src/index.ts
 - Teams and data: `generateTeam`, `importTeam`, `leadWith`, `teamSize`, `validateTeam`,
   `fieldableSpecies`, `moveInfo`, `speciesInfo`.
 - Types: `CreateOptions`, `StepActions`, `BattleStatus`, `BattleTruth`, `SideTruth`, `PokemonTruth`,
-  `MoveTruth`, `EffectTruth`, `EffectsTruth`, `BoostTable`, `StatTable`, `BattleStats`, `BaseStats`,
+  `MoveTruth`, `CreatedSet`, `EffectTruth`, `EffectsTruth`, `BoostTable`, `StatTable`, `BattleStats`, `BaseStats`,
   `MoveInfo`, `SpeciesInfo`.
 
 `fieldableSpecies` mirrors only `gen9randombattle`; Generation 7 teams come from `generateTeam`, which
@@ -100,7 +104,10 @@ package is `pokemon-showdown/dist/sim/battle.js`, for the function that divides 
 Damage rolls from `@smogon/calc`, for a position described in plain data. It exports `damageRolls`,
 `calcSpeciesName`, `supportsSpecies`, `normaliseDamage`, `COSMETIC_FORME_BASE` and the types
 `DamageQuery`, `DamageRolls`, `CalcPokemon`, `CalcSide`, `CalcField`, `CalcStats`, `CalcBoosts`,
-`CalcBattleStats`, `CalcEffect`, `CalcEffects` and `CalcMode`. A species or value the calculator
+`CalcBattleStats`, `CalcEffect`, `CalcEffects` and `CalcMode`. Decision 0032 added `moveCategory` and its type `MoveCategory` (a
+move's category in the calculator's data), `maxHpOf` (the maximum HP the calculator computes) and the
+`statsGiven` flag of `CalcPokemon` (a Pokémon described by its stats, which takes the path a transformed
+one takes). A species or value the calculator
 cannot handle makes `damageRolls` throw an `AdapterError`; a failure is never turned into zero
 (section 3). Where the calculator itself answers 0 (Super Fang and Ruination, on the known-mismatch
 list), that 0 is passed on. Decision 0008 has the corrections the adapter applies to the calculator's
@@ -112,16 +119,89 @@ Third-party imports: `@smogon/calc`, and only here. Generation 9 only.
 
 A wrapper of the Showdown protocol client. It is fed protocol lines as strings and returns a plain-data
 view of what those lines have shown. It exports `createTracker`, `feed`, `viewOf` and the types
-`Tracker`, `TrackedBattle`, `TrackedSide`, `TrackedPokemon` and `TrackedBoosts`. No `@pkmn/*` object
+`Tracker`, `TrackedBattle`, `TrackedSide`, `TrackedPokemon`, `TrackedBoosts`, `TrackedItem` and
+`TrackedAbility`, `TrackedEffect`, `TrackedCondition` and `TrackedFieldEffect`. A side's view lists its
+whole team (`team`, `activeIndex`, `size`, `faintedCount`), and a Pokémon's lists its level, fainted flag,
+first forme, item, ability, Tera type and the uses of each move (decision 0030). It also gives the turn
+each thing began (decision 0031): a Pokémon's `enteredTurn`, `statusBegan` (sleep and bad poison) and
+`effects`, a side's `conditionStates` (each condition with its layers), and the battle's `weatherBegan`,
+`terrain` and `fieldEffects`. No `@pkmn/*` object
 leaves the package. It has no side parameter: whose HP is exact is a property of the stream it was
-fed. `feed` throws `AdapterError('protocol-exception')` when the client throws, and for three inputs the
+fed. `feed` throws `AdapterError('protocol-exception')` when the client throws, and for four inputs the
 client would drop silently: text that is not a protocol line, a line type the protocol library does
-not know, and a weather it has no name for. What the client does with a line of a known type is its
+not know, a weather it has no name for, and a terrain or field effect it has no name for. What the client does with a line of a known type is its
 own: a line naming a Pokémon the stream never showed is applied to the active one, and an HP text it
 cannot read changes nothing (`packages/tracker/src/tracker.ts`, decision 0009).
 
 Third-party imports: `@pkmn/*` (`@pkmn/client`, `@pkmn/data`, `@pkmn/dex`, `@pkmn/protocol`), and only
 here. It does not import `sim-adapter` (section 2 and `docs/INFORMATION_BOUNDARIES.md`).
+
+### `packages/player-view`
+
+What one player knows after each observation (decision 0032). `createPlayerView(start)` takes a
+`GameStart` and returns a function that takes one `PlayerObservation` and returns a `PlayerView`: the
+format, side and tracked turn, the request kind, the player's own team and active request, the legal
+actions as the observation lists them, and the `TrackedBattle` of the side's own stream (both sides). The own team and the
+active request are read from the request text by `readRequest`, which also reads the request's `side.id`
+and refuses a Pokémon whose ident is on the other side; `createPlayerView` refuses a request for another
+side before the tracker takes a line (decision 0039). The opposing side comes from a `tracker`
+fed the observation's new lines, which also shows the volatiles the client holds on an active Pokémon, except those the view holds elsewhere (the species, the Tera type, the item) (decision 0039). It exports `createPlayerView`, `readRequest` and the types `PlayerView`,
+`OwnPokemon`, `OwnMove`, `OwnRequest`, `ActiveRequest` and `RequestKind`. The request does not give a
+benched Pokémon's PP, a locked move's PP, the stats in effect of a transformed Pokémon or a fainted
+Pokémon's maximum HP. The view holds `null` for the PP and the maximum HP, and for a transformed Pokémon
+the stats the request shows, which are its own. Generation 9 singles only: a request of an earlier generation or with other than one active
+Pokémon throws. An observation for another format or side throws a plain `Error`, and a line the tracker
+cannot read throws its `AdapterError` unchanged; no error reason was added in wave 4 (section 3).
+
+Third-party imports: none. It imports `core` and `tracker` (section 2).
+
+### `packages/reasoning-agents`
+
+Agents that decide from a player's view (decisions 0033 and 0034). `explained.ts` holds `playerAgentOf`,
+which turns an agent that also returns its explanation into a `PlayerAgent`, and `requireRandomBattle`
+(a `start` for another format throws an `Error` naming `gen9randombattle`). `damage-rule.ts` holds
+`decideByDamage(view, defenders)`, the rule of `oracle-max-damage` from a view: the plain damaging move
+with the highest mean damage over a weighted list of guesses at the opposing Pokémon, the lowest slot on a
+tie, never a gimmick; and `hpFromFraction`. `max-damage.ts` holds `maxDamage`, which makes one
+`player-view` per game, feeds its own tracker through it and answers with `decideByDamage` on the single
+guess `FIXED_GUESS`. It keeps nothing between games. It exports `FIXED_GUESS`, `maxDamage`,
+`maxDamageExplained` and the helpers above. A tracker line it cannot read, or a query the calculator
+refuses, throws, and the arena compromises the game (section 3).
+
+`belief-max-damage.ts` (wave 6, decision 0038) holds `beliefMaxDamage(table)`, the same rule with one guess
+for each set the belief of the opposing active Pokémon still holds, each with the set's weight. The set gives
+the nature, EVs and IVs; the item and ability are the set's unless the view has seen otherwise (`defendersOf`).
+The table is an argument, because no package reads it from a file (decision 0035); the agent names it in its
+`info.datasets`. It makes one `player-view` per game, calls `beliefsOf` on every request that has an opposing
+active Pokémon, and keeps nothing between games. A species that is not in the table compromises the game with
+the detail `unlisted-species`. It exports `beliefMaxDamage`, `beliefMaxDamageExplained`, `defendersOf` and
+`BeliefDamageExplanation`.
+
+Third-party imports: none. It imports `core`, `calc-adapter`, `player-view` and, since wave 6, `beliefs`
+(section 2); the row also lists `payoff`, which is added by a later wave, and the check accepts a row that
+names a package that is not there. The row already listed `beliefs`, so wave 6 changed no row.
+
+### `packages/beliefs`
+
+What a player may believe about the opposing team (decisions 0035 to 0037). `table.ts` holds the set table
+as a value: `SetTable` (the format, the simulator version, the number of teams, the first seed, and for each
+species the sets that the generator gave it, with their counts, largest first, then by `setKey`), `setKey`
+(one text per distinct set), `setTableHash`, `makeSetTable` (adds the hash and the id
+`sets-<format>-<first 16 characters of the hash>`) and `parseSetTable`, a strict parser. `beliefs.ts` holds
+`beliefsOf(view, table)`, which gives each Pokémon of the opposing tracked team the sets it may have and
+their weights (the counts, less the sets that disagree with the moves, an original item or ability, or a
+Tera type the view shows); `startBelief`, the same with no evidence; and `sampleSets`, which draws one set
+for each belief. A first-shown Greninja, Rockruff, Terapagos or Minior stands for every table key it can be
+(decision 0036). When no set fits, the belief is the start with `fits: false`. A species the table does not
+list throws `AdapterError('unlisted-species')` (section 3). The package reads no file and no ground truth:
+the table is passed in.
+
+Third-party imports: none (`node:crypto` for the hash). It imports `core` and `player-view` (section 2).
+
+The table is built by a program outside `packages/`, `bench/suites/sets/` (`npm run bench:sets`): it
+generates 200,000 teams from recorded seeds with the simulator's own generator and counts, for each species,
+the set each Pokémon was created with. The result is committed as `fixtures/sets/gen9randombattle.json`
+(decision 0035). Tests, `bench/` and `scripts/` load it and hand it to the beliefs.
 
 ### `packages/testkit`
 
@@ -135,7 +215,9 @@ may hold ground truth. It exports:
   (random play with a tracker fed one side's stream and compared with truth).
 - The calculator differential: `runDifferential`, `differentialProblems`, `parseKnownMismatches`,
   `totalCounters`.
-- The tracker's seven checks: `trackerMismatches`, `TRACKER_CHECKS`, `HAZARD_IDS`.
+- The tracker's 22 checks (seven of decision 0009, eight of decision 0030, seven of decision 0031):
+  `trackerMismatches`, `TRACKER_CHECKS`, `HAZARD_IDS`, `EFFECT_IDS`, and the types `TruthHistory` and
+  `TurnHistory` for its optional fourth parameter, with `EMPTY_TURN_HISTORY` and `extendTurnHistory`.
 - The record and option types of those drivers and checks.
 
 Third-party imports: none. Its dependencies are the other four `@battlelens/*` packages named above.
@@ -202,6 +284,33 @@ generated teams. It writes `player/` and `oracle/` folders under the results fol
 `bench/suites/baseline/suite.ts` has the code and `run.ts` the command line. The command is in
 `docs/REPRODUCING.md`.
 
+### The ladder suite (`bench/suites/ladder/`)
+
+Stage 2 wave 4, decision 0034. Also in `bench/`, so the import table does not cover it. `npm run
+bench:ladder` plays the matches of the ladder of the specification (6.12) that exist so far: `max-damage`
+against `moves-first` and against `oracle-max-damage`, and, since wave 6 (decision 0038), `belief-max-damage`
+against `max-damage`, `moves-first` and `oracle-max-damage`: five matches, 1,000 pairs each by default.
+`ladderAgents(table)` takes the set table as an argument and `RunLadderOptions.table` is required; the
+command loads the committed table file, and the manifest records its id as `table` beside `salt` on every
+run, with or without a `belief-max-damage` match. The pairs come from a
+seed range of `bench/suites/shared/seeds.ts` (`--seeds tuning`, the default, or `reporting`; the reporting
+seeds are for the final report only). A match with more than 5% of its pairs incomplete has no statistics:
+its line gives the pair counts and no figure of strength. Compromised games are counted by reason and by
+detail. It writes `player/` and `oracle/` folders as the baseline suite does, each with `manifest.json`,
+`games.jsonl` and `summary.json`. `suite.ts` has the code and `run.ts` the command line (options `--seeds`,
+`--pairs`, `--matches`, `--results-dir`, `--stamp`, `--salt`). The command is in `docs/REPRODUCING.md`.
+
+### The set table program and the belief measurement (`bench/suites/sets/`, `bench/suites/beliefs/`)
+
+Stage 2 wave 5, decisions 0035 and 0037. Also in `bench/`, so the import table does not cover them.
+`npm run bench:sets` builds the set table (`build.ts` the code, `run.ts` the command line; options include
+`--replace` to overwrite the committed file). `npm run bench:beliefs` plays 1,000 games of the measurement
+seeds, `max-damage` against `max-damage`, with an oracle side that, at every decision, compares what
+`beliefsOf` gives each opposing Pokémon with the set the truth created it with, and counts the cases by turn
+and the cause of every miss. It writes `oracle/<stamp>-beliefs/` with `manifest.json`, `games.jsonl` and
+`summary.json` (options `--games`, `--results-dir`, `--stamp`, `--salt`). `suite.ts` has the code. The
+commands are in `docs/REPRODUCING.md`.
+
 ## 2. Import rules
 
 `scripts/check-boundaries.mjs` (`npm run check:boundaries`) reads every `.ts`, `.mts`, `.cts`, `.js`,
@@ -229,16 +338,25 @@ packages it may import are:
 | `sim-adapter` | `core` |
 | `calc-adapter` | `core` |
 | `tracker` | `core` |
+| `player-view` | `core`, `tracker` |
 | `testkit` | `core`, `sim-adapter`, `calc-adapter`, `tracker` |
 | `agents` | `core` |
 | `arena` | `core`, `formats`, `sim-adapter` |
 | `oracle-agents` | `core`, `sim-adapter`, `calc-adapter`, `arena` |
+| `beliefs` | `core`, `player-view` |
+| `reasoning-agents` | `core`, `calc-adapter`, `player-view`, `beliefs`, `payoff` |
 
-The last three rows were added in Stage 1 (decisions 0020 and 0023); the boundary check covered 88
-files at the end of wave 3 (74 before), 92 at the end of wave 4, 95 at the end of wave 5 and 101 at
-the end of wave 6, 105 at the end of wave 7 and 108 at the end of wave 8 (the baseline suite and its
-test add three files). The suite's imports of `agents`, `arena` and `oracle-agents` are in `bench/`,
-which the table does not cover. A package's own tests may import any of them.
+The `player-view`, `beliefs` and `reasoning-agents` rows came in Stage 2 (see below); the other rows
+came in Stage 1 (decisions 0020 and 0023). The boundary check covered 88 files at the end of wave 3
+(74 before), 92 at the end of wave 4, 95 at the end of wave 5 and 101 at the end of wave 6, 105 at the
+end of wave 7 and 108 at the end of wave 8 (the baseline suite and its test add three files). The
+suite's imports of `agents`, `arena` and `oracle-agents` are in `bench/`, which the table does not
+cover. A package's own tests may import any of them.
+The `player-view` row came in Stage 2 wave 3 (decision 0032), after which the check covered 116 files
+(`docs/REPRODUCING.md`).
+The `reasoning-agents` row came in Stage 2 wave 4 (decision 0034), after which the check covered 128
+files. The `beliefs` row came in Stage 2's wave 5 (decisions 0035 to 0037), after which the check covered
+140 files; wave 6 (decision 0038) changed no row, and the check covered 143 files after it. `payoff` does not exist yet; a row may name a package that is not there.
 A package folder that has no row in the table is a finding (`UNKNOWN-PACKAGE`), so a new package
 needs a row in the same change. The table keeps ground truth out of `tracker` and keeps `testkit` out of everything else.
 
@@ -300,7 +418,7 @@ The types, in `packages/core/src/errors.ts`:
 | --- | --- |
 | `IllegalChoiceError` | The simulator refused a choice, or accepted it without the modifier it was given. Carries `side`, `choice` and `reason`. |
 | `SimulatorError` | The simulator failed, or was asked for something it cannot do (an unknown format id, a team that unpacks to nothing, a missing action in `step`). |
-| `AdapterError` | An adapter could not answer. Carries a `reason`: `unsupported-species`, `calculator-exception` or `protocol-exception`. |
+| `AdapterError` | An adapter could not answer. Carries a `reason`: `unsupported-species`, `calculator-exception`, `protocol-exception` or `unlisted-species` (the set table has no sets for a species the view shows). |
 
 A wrong argument type, such as a parsed object given to `restore`, is a plain `TypeError`.
 
@@ -351,7 +469,7 @@ supported on Linux only.
 - **Golden files**, `fixtures/golden/`: recorded expected values that tests compare against
   (`calc-unsupported.json`, `clone-fidelity.json`, `known-mismatches.json`).
 - **Benchmark**, `bench/`: the throughput benchmark, run with `npm run bench:throughput`, and the
-  baseline suite, run with `npm run bench:baseline`. Each run writes new dated folders under
+  baseline suite, run with `npm run bench:baseline`, the ladder suite, run with `npm run bench:ladder`, the set table program, run with `npm run bench:sets`, and the belief measurement, run with `npm run bench:beliefs`. Each run writes new dated folders under
   `bench/results/` and refuses to write into an existing one (decisions 0010 and 0025).
 - **Reproduction**: `npm run repro` runs the type-check, the smoke tests, `verify:preserved` and
   `check:boundaries`, and exits non-zero if any step failed. `npm run repro:historical` re-runs five

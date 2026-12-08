@@ -4,7 +4,7 @@ Date: 2026-12-04. Status: accepted.
 
 ## Context
 
-The eighth wave of `docs/STAGE1_PLAN.md` (tasks S1-25 and S1-26) adds the baseline suite and closes
+The eighth wave of the Stage 1 implementation plan (tasks S1-25 and S1-26) adds the baseline suite and closes
 Stage 1. This record says what the suite plays and writes, what it decided where
 `docs/STAGE1_SPEC.md` left the choice to the builder, the lines of the one run at the default size,
 what those numbers do and do not show, and what the check of spec section 7 found.

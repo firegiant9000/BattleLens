@@ -73,6 +73,9 @@ const EMPTY_COUNTERS: FormatCounters = {
   crits: 0,
   critsInside: 0,
   naiveCritsInside: 0,
+  statsCompared: 0,
+  statsDifferent: 0,
+  categoryDifferent: 0,
 };
 
 const percent =(inside: number, total: number): string => (total === 0 ? 'n/a' : `${((100 * inside) / total).toFixed(2)}%`);
@@ -105,7 +108,7 @@ describe('S0-09: calculator against simulator, turn-one single-hit damage', () =
       const { record, errors } = runDifferential(Array.from({ length: matchups }, (_, i) => randomMatchup(i)));
       return { counters: record.formats[RANDOM], mismatches: record.mismatches.length, errors };
     };
-    const zero = { ...EMPTY_COUNTERS, cases: 2, defenderFirst: 24 };
+    const zero = { ...EMPTY_COUNTERS, cases: 2, defenderFirst: 24, statsCompared: 2 };
     const five = {
       ...EMPTY_COUNTERS,
       cases: 14,
@@ -118,6 +121,7 @@ describe('S0-09: calculator against simulator, turn-one single-hit damage', () =
       crits: 2,
       critsInside: 2,
       naiveCritsInside: 2,
+      statsCompared: 14,
     };
     for (let run = 0; run < 2; run++) {
       expect(counts(1)).toEqual({ counters: zero, mismatches: 0, errors: [] });
@@ -141,6 +145,9 @@ describe('S0-09: calculator against simulator, turn-one single-hit damage', () =
       crits: 1000,
       critsInside: 1000,
       naiveCritsInside: 800,
+      statsCompared: 0,
+      statsDifferent: 0,
+      categoryDifferent: 0,
       ...changes,
     });
     const mismatch = (matchup = 'A -> B', kind: 'hit' | 'crit' = 'hit', format: FormatId = OU): Mismatch => ({
@@ -224,6 +231,18 @@ describe('S0-09: calculator against simulator, turn-one single-hit damage', () =
       const same = counters({ naiveHitsInside: 1000, naiveCritsInside: 1000 });
       for (const tier of ['smoke', 'full'] as const) {
         expect(differentialProblems(record({ gen9ou: same }), [], tier)).toEqual([expect.stringMatching(/does not score strictly lower/)]);
+      }
+    });
+
+    it('fails a stats description or a move category that differs, in both tiers, and passes a clean record that compared stats', () => {
+      for (const tier of ['smoke', 'full'] as const) {
+        expect(differentialProblems(record({ gen9ou: counters({ statsCompared: 500 }) }), [], tier)).toEqual([]);
+        expect(differentialProblems(record({ gen9ou: counters({ statsCompared: 500, statsDifferent: 1 }) }), [], tier)).toEqual([
+          expect.stringMatching(/^gen9ou: 1 of 500 .*stats/),
+        ]);
+        expect(differentialProblems(record({ gen9ou: counters({ categoryDifferent: 1 }) }), [], tier)).toEqual([
+          expect.stringMatching(/^gen9ou: 1 .*categor/),
+        ]);
       }
     });
 

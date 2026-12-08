@@ -8,6 +8,7 @@ export type {
   BattleTruth,
   BattleStats,
   BoostTable,
+  CreatedSet,
   EffectTruth,
   EffectsTruth,
   MoveTruth,

@@ -44,8 +44,9 @@ What a spectator stream would contain in the pinned simulator version has not be
 
 Ground truth means the full opposing team, the seed, exact opposing HP, and anything else a player
 could not see. It is allowed only in `testkit`, in tests and in `bench/` (specification, section 7).
-The functions that expose it are `truthOf`, `logOf` and `snapshot` (a snapshot string holds the whole
-battle, both teams included); `legalActions` with `view: 'omniscient'` reads real state too. The doc
+The functions that expose it are `truthOf` (which since decision 0030 also reports each Pokémon's
+protocol name, its fainted flag, the set it was created with, and the field's effects, and since decision 0031 the simulator's numbering of each effect and status, its count of switch-ins and the move that set a partial trap), `logOf` and
+`snapshot` (a snapshot string holds the whole battle, both teams included); `legalActions` with `view: 'omniscient'` reads real state too. The doc
 comment of `truthOf` says it is "for tests and benchmarks, never for analysis code".
 
 Since wave 6 (decision 0023) ground truth may also go to an **oracle agent**, through
@@ -63,8 +64,23 @@ in `bench/`, so ground truth is allowed there (above). Its oracle rows are not a
 
 This is why `packages/tracker` is isolated. It receives a player-view stream and nothing else, and
 in `packages/*/src` only `testkit`, `arena` and `oracle-agents` import `sim-adapter`, and only
-`testkit` and `oracle-agents` import `calc-adapter`. A package's own tests may import any package
-(section 6).
+`testkit`, `oracle-agents` and `reasoning-agents` import `calc-adapter`. `packages/player-view` (decision 0032) holds what
+a player knows and imports `core` and `tracker` only: it reads the player's own request and feeds the
+tracker the lines handed to that side, so it holds no ground truth. It refuses a request for another side
+(decision 0039), so the other side's team cannot enter the view through a request. `packages/reasoning-agents`
+(decision 0034) builds on it: a `reasoning-agents` agent feeds its own tracker through `player-view`, one
+view per game, and imports `core`, `calc-adapter`, `player-view`, `beliefs` and `payoff` (`payoff` is not
+there yet), never `sim-adapter` or `tracker` directly. `packages/beliefs` (decisions 0035 to 0037) imports
+`core` and `player-view` only. It reads the opposing team from a view, never from the simulator, and it
+is handed the set table as a value. The table is built from the simulator's own team generator with
+recorded seeds: nothing is downloaded and no set is written by hand. A program outside `packages/`
+(`bench/suites/sets/`) builds it, and it is committed as `fixtures/sets/gen9randombattle.json`; no package
+reads it from a file, and tests, `bench/` and `scripts/` load it and pass it in. The table says how often
+the generator gave each set across a sample of teams, which is public information about the format and
+nothing about a particular game. A package's own tests may import any package (section 6).
+`belief-max-damage` (decision 0038) reads only the view it builds from what is handed to its own side (its request and lines)
+and the table passed to it. It takes what the view has seen of the opposing Pokémon's item and ability in
+front of the set's own, and nothing else from outside the view.
 
 ## 3. What the tracker receives
 
@@ -187,14 +203,25 @@ The check is a test design, not a feature of the tracker. `runTrackerGame` in `t
 2. at each decision point feeds the tracker the new lines of `playerLogOf(battle, own)` only. It
    also checks that the lines already fed have not changed, and records a change as an error;
 3. reads `viewOf(tracker)` and `truthOf(battle)` and passes both to `trackerMismatches(view, truth,
-   own)`, a pure function that compares two plain values and returns the failed checks, or `null`
+   own, history)`, a pure function that compares two plain values (and, from the first decision point
+   on, the species truth gave each Pokémon, which the driver records) and returns the failed checks, or `null`
    for a position that is not compared (a side has no active Pokémon, or an active Pokémon has 0 HP).
 
 The tracker only ever receives the stream. The truth goes into the comparison function and nowhere
-else, so the tracker cannot see what it is being compared with. The seven checks are own HP, opposing
-HP, status, stat stages, weather, hazards, and that the opposing Pokémon's revealed moves are a subset
-of its real moves (checked against the whole opposing team when it has an unexposed Illusion user;
-decision 0009). Opposing HP is compared as a fraction, within one point. The driver returns
+else, so the tracker cannot see what it is being compared with. The first seven checks are own HP,
+opposing HP, status, stat stages, weather, hazards, and that the opposing Pokémon's revealed moves are a
+subset of its real moves (checked against the whole opposing team when it has an unexposed Illusion
+user; decision 0009). Eight more (decision 0030) hold the whole tracked team of both sides: the team,
+the counts, the level, the fainted flags, the item, the ability, the Tera type and the uses of each
+move. Seven more (decision 0031) hold when things began and what is in play: the turn each active
+Pokémon came in, the turn a sleep or bad poison began, the effects on the active Pokémon, the side
+conditions with their layers, the terrain, the field effects and the turn the weather began: 22 checks in
+all. The dates are held against a history the driver builds from the truths of successive decision points
+(`TurnHistory`, `extendTurnHistory`): what is present now and was absent at the point before began at the
+turn of that point, with the simulator's own numbering of each effect (`order`, `statusOrder`) and count of
+switch-ins (`switchIns`) deciding whether something started again. Truth reaches all of these only as the
+argument of the comparison, as for the first seven, and the history is built from it by the driver, never
+by the tracker. Opposing HP is compared as a fraction, within one point. The driver returns
 `{ record, errors }`, and the tests assert `errors` is empty and that each check was exercised at
 least once.
 
@@ -206,14 +233,20 @@ exists only to test that a wrong feed is caught.
 | Rule | Enforced by | How |
 | --- | --- | --- |
 | `pokemon-showdown` only in `sim-adapter`, `@smogon/calc` only in `calc-adapter`, `@pkmn/*` only in `tracker` | the boundary check | `scripts/check-boundaries.mjs`, rule `THIRD-PARTY` |
-| `tracker` does not import `sim-adapter`; `testkit` and `oracle-agents` import the adapters, and `arena` imports `sim-adapter` | the boundary check | table of allowed `@battlelens/*` imports, rule `PACKAGE-IMPORT`; its `src/` only. Tests may import any package |
+| `tracker` does not import `sim-adapter`; `testkit` and `oracle-agents` import both adapters, `arena` imports `sim-adapter`, and `reasoning-agents` imports `calc-adapter` | the boundary check | table of allowed `@battlelens/*` imports, rule `PACKAGE-IMPORT`; its `src/` only. Tests may import any package |
 | `agents` imports `core` only; `arena` imports `core`, `formats` and `sim-adapter` | the boundary check | the same table, rows added in wave 3 (decision 0020); `src/` only |
+| `player-view` imports `core` and `tracker` | the boundary check | the same table, row added in Stage 2 wave 3 (decision 0032); `src/` only: its `src/` may not import `sim-adapter`, `calc-adapter` or `testkit`. Its tests may import any package |
+| `reasoning-agents` imports `core`, `calc-adapter`, `player-view`, `beliefs` and `payoff`; it reads no ground truth | the boundary check, and review | the same table, row added in Stage 2 wave 4 (decision 0034); `belief-max-damage` (wave 6, decision 0038) is the first agent in it to import `beliefs`, and the row did not change; `src/` only. The check keeps `sim-adapter`, `tracker` and `testkit` out of its `src/`; that it calls no `truthOf`, `logOf`, `snapshot` or `generateTeam` is by review. Its tests may import any package |
+| `beliefs` imports `core` and `player-view`; it reads no ground truth and no file | the boundary check, and review | the same table, row added in Stage 2 wave 5 (decision 0035); `src/` only. The check keeps `sim-adapter`, `calc-adapter`, `tracker`, `arena` and `testkit` out of its `src/`; that it calls no `truthOf`, `logOf`, `snapshot` or `generateTeam` and reads no file is by review. Its tests may import any package |
+| The set table is built from the simulator's generator with recorded seeds, by a program outside `packages/` | the program, a test and review | `bench/suites/sets/` (decision 0035). A test at the full tier rebuilds the table from its seeds and compares the id, so the committed file cannot drift from the program; a smaller test at every tier regenerates a slice. That no package reads the file is by review |
+| A `reasoning-agents` agent keeps nothing between games | test and review | the forget test of `packages/reasoning-agents/test/agents.test.ts` (test 14 of the specification): an instance that has played game A plays game B with a record equal to a fresh instance's, and game A is checked to have had decisions. It shows that what one `start` call builds does not carry into the next game (the "fresh" instance is the same module-level agent object, so all per-game state lives inside `start`); it cannot detect state kept at module level, which remains held by review. A new agent is added to its `AGENTS` list |
 | A new package cannot skip the table | the boundary check | rule `UNKNOWN-PACKAGE` |
 | `packages/` opens no network connection | the boundary check, partly | rule `NETWORK`: network modules, `fetch`, `WebSocket`, `XMLHttpRequest`, `EventSource`. Not through a dependency or an alias |
 | Nothing under `packages/`, `bench/` or `scripts/` has a relative import into `research/` or `experiments/` | the boundary check | rule `PRESERVED`. `research/` itself is not scanned, and a read by path is not an import (review) |
 | Snapshots cross as strings | the adapter's interface and types; a cast is left to review | `snapshot` returns a string, `restore` throws a `TypeError` for anything else, `SimBattle` is opaque in its type. At run time the handle is the simulator's object, and `testkit` and `bench/` hold one, so a cast there would reach `fromJSON` |
 | `tracker` receives a player-view stream only | test design and review | `feed` takes any strings and has no side parameter; the driver feeds `playerLogOf` only. See the row on `logOf` below |
-| The tracker never sees the truth it is compared with | test design | `trackerMismatches` is a pure function over two values, and the tracker's API cannot take a truth |
+| The tracker never sees the truth it is compared with | test design | `trackerMismatches` is a pure function over two values (and the history the driver took from truth), and the tracker's API cannot take a truth. The tracker gets the first forme of a Pokémon from the lines, not from truth (decision 0030) |
+| The tracker's checks hold what the stream shows, with named exceptions | tests | the 22 checks in `packages/testkit/src/tracker-check.ts`; each exception (team preview, Illusion, Transform and Mimic, As One, a first-line forme, Leppa Berry) has its cause in a comment and a test, and decision 0030 lists them; decision 0031 names two (the eleven effect ids with no simulator volatile, which are not compared, and a sleep or bad poison date on an Illusion side, which passes when any holder's date matches) and lists the cases its checks cannot see (Baton Pass, a restart of weather, terrain or a field effect that does not lengthen it). A case in a list of latent cases is held by review until a sample shows it |
 | Ground truth only in `testkit`, tests and `bench` | the boundary check for `packages/` | no package `src/` other than `testkit`, `arena` and `oracle-agents` may import `sim-adapter`. `bench/` and `scripts/` are not restricted by the table. Since wave 6 the arena also hands truth to an oracle agent (section 2) |
 | `oracle-agents` imports `core`, `sim-adapter`, `calc-adapter` and `arena` | the boundary check | the same table, row added in wave 6 (decision 0023); `src/` only: its `src/` may not import `testkit`, `tracker`, `formats` or `agents`. Its tests may import any package |
 | Only the arena builds an `OracleObservation` | review | `oracleObservation` is exported from the `arena` index, so any package may import it; the check does not see which function is called |

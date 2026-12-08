@@ -1,0 +1,13 @@
+{
+  "name": "@battlelens/beliefs",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "description": "What a player can believe about the opposing team: the set table as a value, and beliefs computed from it.",
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@battlelens/core": "0.0.0",
+    "@battlelens/player-view": "0.0.0"
+  }
+}

@@ -39,7 +39,13 @@ describe('tracker', () => {
     expect(view).toEqual({
       turn: 0,
       weather: null,
-      sides: { p1: { active: null, conditions: [] }, p2: { active: null, conditions: [] } },
+      weatherBegan: null,
+      terrain: null,
+      fieldEffects: [],
+      sides: {
+        p1: { active: null, activeIndex: null, team: [], size: 6, faintedCount: 0, conditions: [], conditionStates: [] },
+        p2: { active: null, activeIndex: null, team: [], size: 6, faintedCount: 0, conditions: [], conditionStates: [] },
+      },
     });
   });
 
@@ -52,20 +58,42 @@ describe('tracker', () => {
   it('shows a switch-in with species, HP, no status, no boosts and no moves', () => {
     const tracker = started();
     expect(p1(tracker).active).toEqual({
+      name: 'Blissey',
+      firstSpecies: 'Blissey',
+      level: 100,
+      fainted: false,
       species: 'Blissey',
       hp: 651,
       maxHp: 651,
       status: '',
       boosts: ZERO_BOOSTS,
       moves: [],
+      item: { state: 'unseen' },
+      ability: null,
+      teraType: null,
+      moveUses: {},
+      enteredTurn: 0,
+      statusBegan: null,
+      effects: [],
     });
     expect(p2(tracker).active).toEqual({
+      name: 'Caterpie',
+      firstSpecies: 'Caterpie',
+      level: 1,
+      fainted: false,
       species: 'Caterpie',
       hp: 100,
       maxHp: 100,
       status: '',
       boosts: ZERO_BOOSTS,
       moves: [],
+      item: { state: 'unseen' },
+      ability: null,
+      teraType: null,
+      moveUses: {},
+      enteredTurn: 0,
+      statusBegan: null,
+      effects: [],
     });
   });
 
@@ -274,12 +302,23 @@ describe('tracker', () => {
     expect(p1(tracker).active?.species).toBe('Blissey');
     feed(tracker, ['|switch|p2a: Magikarp|Magikarp, L1, M|100/100']);
     expect(p2(tracker).active).toEqual({
+      name: 'Magikarp',
+      firstSpecies: 'Magikarp',
+      level: 1,
+      fainted: false,
       species: 'Magikarp',
       hp: 100,
       maxHp: 100,
       status: '',
       boosts: ZERO_BOOSTS,
       moves: [],
+      item: { state: 'unseen' },
+      ability: null,
+      teraType: null,
+      moveUses: {},
+      enteredTurn: 0,
+      statusBegan: null,
+      effects: [],
     });
   });
 
@@ -320,7 +359,335 @@ describe('tracker', () => {
     });
   });
 
+  describe('the whole team', () => {
+    it('lists every Pokemon the stream has shown, in the order shown, and which is active', () => {
+      const tracker = started(
+        '|-damage|p2a: Caterpie|40/100',
+        '|-status|p2a: Caterpie|brn',
+        '|switch|p2a: Magikarp|Magikarp, L1, M|100/100',
+      );
+      const side = p2(tracker);
+      expect(side.team.map((member) => member.name)).toEqual(['Caterpie', 'Magikarp']);
+      expect(side.activeIndex).toBe(1);
+      expect(side.active).toEqual(side.team[1]);
+      expect(side.team[0]).toMatchObject({ hp: 40, maxHp: 100, status: 'brn' });
+      expect(p1(tracker).team.map((member) => member.name)).toEqual(['Blissey']);
+      expect(p1(tracker).activeIndex).toBe(0);
+    });
+
+    it('lists a Pokemon that was dragged in', () => {
+      const tracker = started('|drag|p1a: Chansey|Chansey, F|250/250');
+      expect(p1(tracker).team.map((member) => member.name)).toEqual(['Blissey', 'Chansey']);
+      expect(p1(tracker).activeIndex).toBe(1);
+    });
+
+    it('reads level, size and the fainted count', () => {
+      const tracker = started(
+        '|switch|p1a: Garchomp|Garchomp, L77, M|250/250',
+        '|-damage|p1a: Garchomp|0 fnt',
+        '|faint|p1a: Garchomp',
+      );
+      const side = p1(tracker);
+      expect(side.size).toBe(2);
+      expect(side.faintedCount).toBe(1);
+      expect(side.team[0]).toMatchObject({ name: 'Blissey', level: 100, fainted: false });
+      expect(side.team[1]).toMatchObject({ name: 'Garchomp', level: 77, fainted: true, hp: 0 });
+      expect(p2(tracker).faintedCount).toBe(0);
+      expect(p2(tracker).team[0]?.level).toBe(1);
+    });
+
+    it('keeps firstSpecies when the forme changes', () => {
+      const tracker = started(
+        '|switch|p2a: Mimikyu|Mimikyu, L88, F|100/100',
+        '|detailschange|p2a: Mimikyu|Mimikyu-Busted, L88, F',
+      );
+      expect(p2(tracker).active).toMatchObject({ species: 'Mimikyu-Busted', firstSpecies: 'Mimikyu' });
+      expect(p2(tracker).team[1]).toMatchObject({ species: 'Mimikyu-Busted', firstSpecies: 'Mimikyu' });
+    });
+
+    it('keeps firstSpecies when a volatile forme change shows another forme', () => {
+      const tracker = started(
+        '|switch|p2a: Aegislash|Aegislash, L80, M|100/100',
+        '|-formechange|p2a: Aegislash|Aegislash-Blade',
+      );
+      expect(p2(tracker).active).toMatchObject({ species: 'Aegislash-Blade', firstSpecies: 'Aegislash' });
+    });
+
+    it('has no active and no activeIndex after a faint, until the replacement is shown', () => {
+      const tracker = started('|-damage|p2a: Caterpie|0 fnt', '|faint|p2a: Caterpie');
+      expect(p2(tracker).active).toBeNull();
+      expect(p2(tracker).activeIndex).toBeNull();
+      expect(p2(tracker).team[0]).toMatchObject({ name: 'Caterpie', fainted: true });
+      feed(tracker, ['|switch|p2a: Magikarp|Magikarp, L1, M|100/100']);
+      expect(p2(tracker).activeIndex).toBe(1);
+      expect(p2(tracker).faintedCount).toBe(1);
+    });
+
+    it('holds one entry for a Terastallized Pokemon that switches out, back in and faints', () => {
+      const tracker = started(
+        '|switch|p2a: Morpeko|Morpeko, L80, M|100/100',
+        '|-terastallize|p2a: Morpeko|Electric',
+        '|switch|p2a: Caterpie|Caterpie, L1, M|100/100',
+        '|switch|p2a: Morpeko|Morpeko, L80, M|100/100',
+        '|-damage|p2a: Morpeko|0 fnt',
+        '|faint|p2a: Morpeko',
+      );
+      const side = p2(tracker);
+      expect(side.team.map((member) => member.name)).toEqual(['Caterpie', 'Morpeko']);
+      // The client clears the Tera type of a fainted Pokémon; the earlier entry's copy must not bring it back.
+      expect(side.team[1]).toMatchObject({ fainted: true, hp: 0, firstSpecies: 'Morpeko', teraType: null });
+      expect(side.faintedCount).toBe(1);
+      expect(side.active).toBeNull();
+      expect(side.activeIndex).toBeNull();
+    });
+
+    it('takes the state of the earlier of two same-name entries when that one is the active Pokemon', () => {
+      // Details that differ give two client entries of one name; the switch back in finds the first (L80).
+      const tracker = started(
+        '|switch|p2a: Morpeko|Morpeko, L80, M|100/100',
+        '|switch|p2a: Caterpie|Caterpie, L1, M|100/100',
+        '|switch|p2a: Morpeko|Morpeko, L81, M|90/100',
+        '|switch|p2a: Caterpie|Caterpie, L1, M|100/100',
+        '|switch|p2a: Morpeko|Morpeko, L80, M|50/100',
+      );
+      const side = p2(tracker);
+      expect(side.team.map((member) => [member.name, member.hp, member.level])).toEqual([
+        ['Caterpie', 100, 1],
+        ['Morpeko', 50, 80],
+      ]);
+      expect(side.activeIndex).toBe(1);
+    });
+
+    it('holds a benched Pokemon fainted when another entry of its name fainted, and the active one alive', () => {
+      // A faint is shown under the name, which an Illusion user shares with the Pokemon it imitates.
+      const tracker = started(
+        '|switch|p2a: Morpeko|Morpeko, L81, M|90/100',
+        '|-damage|p2a: Morpeko|0 fnt',
+        '|faint|p2a: Morpeko',
+        '|switch|p2a: Morpeko|Morpeko, L80, M|100/100',
+        '|switch|p2a: Caterpie|Caterpie, L1, M|100/100',
+      );
+      const side = p2(tracker);
+      expect(side.team.map((member) => [member.name, member.fainted, member.hp])).toEqual([
+        ['Caterpie', false, 100],
+        ['Morpeko', true, 0],
+      ]);
+      expect(side.faintedCount).toBe(1);
+      const back = started(
+        '|switch|p2a: Morpeko|Morpeko, L81, M|90/100',
+        '|-damage|p2a: Morpeko|0 fnt',
+        '|faint|p2a: Morpeko',
+        '|switch|p2a: Morpeko|Morpeko, L80, M|100/100',
+      );
+      expect(p2(back).team.map((member) => [member.name, member.fainted])).toEqual([['Caterpie', false], ['Morpeko', false]]);
+    });
+
+    it('keeps the Tera type of the live Pokemon when a fainted entry of its name came before it', () => {
+      const tracker = started(
+        '|switch|p2a: Morpeko|Morpeko, L81, M|90/100',
+        '|-damage|p2a: Morpeko|0 fnt',
+        '|faint|p2a: Morpeko',
+        '|switch|p2a: Morpeko|Morpeko, L80, M|100/100',
+        '|-terastallize|p2a: Morpeko|Electric',
+      );
+      const side = p2(tracker);
+      expect(side.team.map((member) => [member.name, member.fainted, member.teraType])).toEqual([
+        ['Caterpie', false, null],
+        ['Morpeko', false, 'Electric'],
+      ]);
+      expect(side.faintedCount).toBe(0);
+    });
+
+    it('keeps the moves a Terastallized Pokemon showed before it left', () => {
+      const tracker = started(
+        '|switch|p2a: Morpeko|Morpeko, L80, M|100/100',
+        '|-terastallize|p2a: Morpeko|Electric',
+        '|move|p2a: Morpeko|Aura Wheel|p1a: Blissey',
+        '|switch|p2a: Caterpie|Caterpie, L1, M|100/100',
+        '|switch|p2a: Morpeko|Morpeko, L80, M|50/100',
+      );
+      const side = p2(tracker);
+      expect(side.team).toHaveLength(2);
+      expect(side.active).toMatchObject({ name: 'Morpeko', hp: 50, moves: ['aurawheel'] });
+      expect(side.activeIndex).toBe(1);
+    });
+  });
+
+  describe('what a Pokemon carries and has used', () => {
+    it('an item is unseen, then held, then gone', () => {
+      const tracker = started();
+      expect(p2(tracker).active!.item).toEqual({ state: 'unseen' });
+      feed(tracker, ['|-item|p2a: Caterpie|Leftovers|[from] ability: Frisk|[of] p1a: Blissey']);
+      expect(p2(tracker).active!.item).toEqual({ state: 'held', id: 'leftovers', original: true });
+      feed(tracker, ['|-enditem|p2a: Caterpie|Leftovers|[from] move: Knock Off|[of] p1a: Blissey']);
+      expect(p2(tracker).active!.item).toEqual({ state: 'gone', id: 'leftovers', original: true });
+    });
+
+    it('an item shown only as it is lost is gone with its id', () => {
+      const tracker = started('|-enditem|p2a: Caterpie|Sitrus Berry|[eat]');
+      expect(p2(tracker).active!.item).toEqual({ state: 'gone', id: 'sitrusberry', original: true });
+    });
+
+    it('an item that came by Trick is held and not original', () => {
+      const tracker = started(
+        '|-activate|p2a: Caterpie|move: Trick|[of] p1a: Blissey',
+        '|-item|p2a: Caterpie|Choice Scarf|[from] move: Trick',
+        '|-item|p1a: Blissey|Leftovers|[from] move: Trick',
+      );
+      expect(p2(tracker).active!.item).toEqual({ state: 'held', id: 'choicescarf', original: false });
+      expect(p1(tracker).active!.item).toEqual({ state: 'held', id: 'leftovers', original: false });
+    });
+
+    it('an item that came by Pickup is held and not original', () => {
+      const tracker = started('|-item|p2a: Caterpie|Leftovers|[from] ability: Pickup');
+      expect(p2(tracker).active!.item).toEqual({ state: 'held', id: 'leftovers', original: false });
+    });
+
+    it('an item that came by Thief is not original for the thief, and is gone for the victim', () => {
+      const tracker = started('|-item|p2a: Caterpie|Leftovers|[from] move: Thief|[of] p1a: Blissey');
+      expect(p2(tracker).active!.item).toEqual({ state: 'held', id: 'leftovers', original: false });
+      expect(p1(tracker).active!.item).toEqual({ state: 'gone', id: 'leftovers', original: true });
+    });
+
+    it('an ability is null until shown, and not original after Skill Swap', () => {
+      const tracker = started();
+      expect(p2(tracker).active!.ability).toBeNull();
+      feed(tracker, ['|-ability|p2a: Caterpie|Shield Dust']);
+      expect(p2(tracker).active!.ability).toEqual({ id: 'shielddust', original: true });
+      feed(tracker, [
+        '|-activate|p2a: Caterpie|move: Skill Swap|p1a: Blissey|[ability] Natural Cure|[ability2] Shield Dust',
+      ]);
+      expect(p2(tracker).active!.ability).toEqual({ id: 'naturalcure', original: false });
+      expect(p1(tracker).active!.ability).toEqual({ id: 'shielddust', original: false });
+    });
+
+    it('a forme with one ability gives it, and a forme with several leaves it unknown (the client names the first)', () => {
+      const tracker = started('|switch|p2a: Scizor|Scizor, F|100/100');
+      expect(p2(tracker).active!.ability).toBeNull();
+      feed(tracker, ['|detailschange|p2a: Scizor|Scizor-Mega, F', '|-mega|p2a: Scizor|Scizor|Scizorite']);
+      expect(p2(tracker).active!.ability).toEqual({ id: 'technician', original: true });
+      // A fainted Mega Pokémon reverts silently; Scizor has Swarm, Technician and Light Metal, and none was shown.
+      feed(tracker, ['|faint|p2a: Scizor', '|detailschange|p2: Scizor|Scizor, F|[silent]']);
+      expect(p2(tracker).team[1]!.ability).toBeNull();
+    });
+
+    it('an ability the stream shows after a forme change is known', () => {
+      const tracker = started('|switch|p2a: Scizor|Scizor, F|100/100');
+      feed(tracker, ['|detailschange|p2a: Scizor|Scizor-Mega, F', '|detailschange|p2a: Scizor|Scizor, F']);
+      expect(p2(tracker).team[1]!.ability).toBeNull();
+      feed(tracker, ['|-ability|p2a: Scizor|Light Metal']);
+      expect(p2(tracker).team[1]!.ability).toEqual({ id: 'lightmetal', original: true });
+    });
+
+    it('a transformer whose target ability was not shown has no known ability, and a shown one is not original', () => {
+      const tracker = started(
+        '|switch|p2a: Ditto|Ditto, L80|100/100',
+        '|-ability|p2a: Ditto|Imposter|boost',
+        '|-transform|p2a: Ditto|p1a: Blissey|[from] ability: Imposter',
+      );
+      expect(p2(tracker).active!.ability).toBeNull();
+      feed(tracker, ['|-ability|p1a: Blissey|Natural Cure']);
+      const known = started(
+        '|-ability|p1a: Blissey|Natural Cure',
+        '|switch|p2a: Ditto|Ditto, L80|100/100',
+        '|-transform|p2a: Ditto|p1a: Blissey|[from] ability: Imposter',
+      );
+      expect(p2(known).active!.ability).toEqual({ id: 'naturalcure', original: false });
+    });
+
+    it('a Pokemon with a copied ability that switches out has its own back', () => {
+      const tracker = started(
+        '|switch|p2a: Ditto|Ditto, L80|100/100',
+        '|-ability|p2a: Ditto|Imposter|boost',
+        '|-transform|p2a: Ditto|p1a: Blissey|[from] ability: Imposter',
+        '|switch|p2a: Caterpie|Caterpie, L1, M|100/100',
+        '|switch|p2a: Ditto|Ditto, L80|100/100',
+      );
+      expect(p2(tracker).active!.ability).toEqual({ id: 'imposter', original: true });
+    });
+
+    it('an ability taken by Mummy is not original', () => {
+      const tracker = started('|-ability|p2a: Caterpie|Mummy|[from] ability: Mummy|[of] p1a: Blissey');
+      expect(p2(tracker).active!.ability).toEqual({ id: 'mummy', original: false });
+    });
+
+    it('a Tera type appears with |-terastallize|', () => {
+      const tracker = started();
+      expect(p2(tracker).active!.teraType).toBeNull();
+      feed(tracker, ['|-terastallize|p2a: Caterpie|Water']);
+      expect(p2(tracker).active!.teraType).toBe('Water');
+    });
+
+    it('counts each use of a move', () => {
+      const tracker = started(
+        '|move|p2a: Caterpie|Earthquake|p1a: Blissey',
+        '|move|p2a: Caterpie|Protect|p2a: Caterpie',
+        '|move|p2a: Caterpie|Earthquake|p1a: Blissey',
+      );
+      expect(p2(tracker).active!.moveUses).toEqual({ earthquake: 2, protect: 1 });
+    });
+
+    it('a move called by another move is not counted as a use of its own', () => {
+      const tracker = started(
+        '|move|p2a: Caterpie|Sleep Talk|p2a: Caterpie',
+        '|move|p2a: Caterpie|Earthquake|p1a: Blissey|[from] move: Sleep Talk',
+        '|move|p2a: Caterpie|Outrage|p1a: Blissey|[from]lockedmove',
+        '|move|p2a: Caterpie|Struggle|p1a: Blissey',
+      );
+      const uses = p2(tracker).active!.moveUses;
+      expect(uses.sleeptalk).toBe(1);
+      expect(uses.earthquake ?? 0).toBe(0);
+      expect(uses.outrage ?? 0).toBe(0);
+      expect(uses.struggle).toBeUndefined();
+    });
+
+    it('keeps the uses of a move a Terastallized Pokemon showed before it left', () => {
+      const tracker = started(
+        '|switch|p2a: Morpeko|Morpeko, L80, M|100/100',
+        '|move|p2a: Morpeko|Aura Wheel|p1a: Blissey',
+        '|-terastallize|p2a: Morpeko|Electric',
+        '|move|p2a: Morpeko|Aura Wheel|p1a: Blissey',
+        '|switch|p2a: Caterpie|Caterpie, L1, M|100/100',
+        '|switch|p2a: Morpeko|Morpeko, L80, M|100/100',
+        '|move|p2a: Morpeko|Protect|p2a: Morpeko',
+      );
+      const side = p2(tracker);
+      expect(side.team).toHaveLength(2);
+      expect(side.active).toMatchObject({
+        moves: ['aurawheel', 'protect'],
+        moveUses: { aurawheel: 2, protect: 1 },
+        teraType: 'Electric',
+      });
+    });
+
+    it('keeps the item, ability and Tera type of a Terastallized Pokemon that left and came back', () => {
+      const tracker = started(
+        '|switch|p2a: Morpeko|Morpeko, L80, M|100/100',
+        '|-item|p2a: Morpeko|Leftovers|[from] ability: Frisk|[of] p1a: Blissey',
+        '|-ability|p2a: Morpeko|Hunger Switch',
+        '|-terastallize|p2a: Morpeko|Electric',
+        '|switch|p2a: Caterpie|Caterpie, L1, M|100/100',
+        '|switch|p2a: Morpeko|Morpeko, L80, M|100/100',
+        '|-enditem|p2a: Morpeko|Leftovers|[from] move: Knock Off|[of] p1a: Blissey',
+      );
+      const side = p2(tracker);
+      expect(side.team).toHaveLength(2);
+      expect(side.active).toMatchObject({
+        name: 'Morpeko',
+        teraType: 'Electric',
+        ability: { id: 'hungerswitch', original: true },
+        item: { state: 'gone', id: 'leftovers', original: true },
+      });
+    });
+  });
+
   describe('a view', () => {
+    it('with the team is plain data', () => {
+      const tracker = started('|switch|p2a: Magikarp|Magikarp, L1, M|100/100', '|faint|p1a: Blissey');
+      const view = viewOf(tracker);
+      expect(JSON.parse(JSON.stringify(view))).toEqual(view);
+    });
+
     it('is plain data that survives a JSON round trip', () => {
       const tracker = started(
         '|-weather|RainDance',
@@ -347,5 +714,320 @@ describe('tracker', () => {
       expect(before).toEqual(snapshot);
       expect(viewOf(tracker)).not.toEqual(snapshot);
     });
+  });
+});
+
+describe('tracker turns and effects', () => {
+  const P1_SECOND = '|switch|p1a: Chansey|Chansey, F|450/450';
+  const P2_SECOND = '|switch|p2a: Pidgey|Pidgey, L1, M|100/100';
+
+  it('a Pokémon that comes in on turn 4 has enteredTurn 4, and again the new turn when it returns', () => {
+    const tracker = started('|turn|1', '|turn|2', '|turn|3', '|turn|4', P1_SECOND);
+    expect(viewOf(tracker).sides.p1.team.map((p) => [p.name, p.enteredTurn])).toEqual([
+      ['Blissey', 0],
+      ['Chansey', 4],
+    ]);
+    feed(tracker, ['|turn|5', '|turn|6', '|switch|p1a: Blissey|Blissey, F|651/651']);
+    const { team } = viewOf(tracker).sides.p1;
+    expect(team.map((p) => p.enteredTurn)).toEqual([6, 4]);
+  });
+
+  it('sleep and bad poison carry the turn they began; other statuses and a cured status carry null', () => {
+    const tracker = started('|turn|1', '|turn|2', '|-status|p1a: Blissey|slp', '|-status|p2a: Caterpie|brn');
+    expect(p1(tracker).active?.statusBegan).toBe(2);
+    expect(p2(tracker).active?.statusBegan).toBeNull();
+    feed(tracker, ['|turn|3', '|-curestatus|p1a: Blissey|slp', '|turn|4', '|-status|p1a: Blissey|tox']);
+    expect(p1(tracker).active?.statusBegan).toBe(4);
+    feed(tracker, ['|turn|5', P1_SECOND]);
+    expect(p1(tracker).team[0]?.statusBegan).toBe(4);
+    feed(tracker, ['|-curestatus|p1a: Chansey|tox']);
+    expect(p1(tracker).team[0]?.statusBegan).toBe(4);
+    feed(tracker, ['|switch|p1a: Blissey|Blissey, F|651/651', '|-curestatus|p1a: Blissey|tox']);
+    expect(p1(tracker).active?.statusBegan).toBeNull();
+  });
+
+  it('an effect appears with its turn and its move, and goes with |-end|', () => {
+    const tracker = started(
+      '|turn|1',
+      '|turn|2',
+      '|turn|3',
+      '|move|p2a: Caterpie|Protect|p2a: Caterpie',
+      '|-start|p2a: Caterpie|Encore',
+      '|-start|p1a: Blissey|Disable|Seismic Toss',
+      '|-start|p1a: Blissey|move: Taunt',
+      '|-start|p1a: Blissey|confusion',
+      '|-start|p1a: Blissey|perish3',
+      '|-start|p1a: Blissey|Taunt',
+    );
+    expect(p2(tracker).active?.effects).toEqual([{ id: 'encore', began: 3, move: 'protect' }]);
+    expect(p1(tracker).active?.effects).toEqual([
+      { id: 'confusion', began: 3, move: null },
+      { id: 'disable', began: 3, move: 'seismictoss' },
+      { id: 'perishsong', began: 3, move: null },
+      { id: 'taunt', began: 3, move: null },
+    ]);
+    feed(tracker, ['|turn|4', '|-start|p1a: Blissey|Taunt', '|-end|p2a: Caterpie|Encore', '|-curestatus|p1a: Blissey|confusion|[msg]']);
+    expect(p2(tracker).active?.effects).toEqual([]);
+    expect(p1(tracker).active?.effects.map((e) => [e.id, e.began])).toEqual([
+      ['disable', 3],
+      ['perishsong', 3],
+      ['taunt', 3],
+    ]);
+  });
+
+  it('effects go when the Pokémon switches out, and a Substitute has no HP in the view', () => {
+    const tracker = started('|turn|1', '|-start|p1a: Blissey|Substitute', '|-damage|p1a: Blissey|500/651');
+    const [effect] = p1(tracker).active!.effects;
+    expect(effect).toEqual({ id: 'substitute', began: 1, move: null });
+    expect(Object.keys(effect!).sort()).toEqual(['began', 'id', 'move']);
+    feed(tracker, ['|turn|2', P1_SECOND]);
+    expect(p1(tracker).team[0]?.effects).toEqual([]);
+    expect(p1(tracker).active?.effects).toEqual([]);
+    feed(tracker, ['|switch|p1a: Blissey|Blissey, F|500/651']);
+    expect(p1(tracker).active?.effects).toEqual([]);
+  });
+
+  it('an effect that starts again after ending carries the later turn', () => {
+    const tracker = started('|turn|1', '|-start|p2a: Caterpie|move: Taunt', '|turn|2', '|-start|p2a: Caterpie|move: Taunt');
+    expect(p2(tracker).active?.effects).toEqual([{ id: 'taunt', began: 1, move: null }]);
+    feed(tracker, ['|turn|3', '|-end|p2a: Caterpie|move: Taunt', '|turn|4', '|-start|p2a: Caterpie|move: Taunt']);
+    expect(p2(tracker).active?.effects).toEqual([{ id: 'taunt', began: 4, move: null }]);
+  });
+
+  it('Shed Tail gives the incoming Pokémon a Substitute from the switch turn; a Baton Pass copy keeps its turn', () => {
+    const tracker = started('|turn|1', '|-start|p1a: Blissey|move: Taunt', '|-start|p1a: Blissey|confusion', '|turn|2');
+    feed(tracker, ['|switch|p1a: Chansey|Chansey, F|450/450|[from] Baton Pass']);
+    expect(p1(tracker).active?.effects).toEqual([
+      { id: 'confusion', began: 1, move: null },
+      { id: 'taunt', began: 1, move: null },
+    ]);
+    expect(p1(tracker).active?.enteredTurn).toBe(2);
+    feed(tracker, ['|turn|3', '|-start|p2a: Caterpie|Substitute', '|turn|4', P2_SECOND.replace('|100/100', '|100/100|[from] Shed Tail')]);
+    expect(p2(tracker).active?.effects).toEqual([{ id: 'substitute', began: 4, move: null }]);
+    expect(p2(tracker).team[0]?.effects).toEqual([]);
+  });
+});
+
+describe('tracker turns and effects: removals and Illusion', () => {
+  const effectsOf = (tracker: Tracker) => p1(tracker).active?.effects.map((e) => e.id);
+
+  it('a Substitute is exactly id, turn and move', () => {
+    const tracker = started('|turn|1', '|-start|p1a: Blissey|Substitute');
+    expect(p1(tracker).active?.effects).toStrictEqual([{ id: 'substitute', began: 1, move: null }]);
+  });
+
+  it('a status ends Yawn', () => {
+    const tracker = started('|turn|1', '|-start|p1a: Blissey|move: Yawn', '|-start|p1a: Blissey|move: Taunt');
+    expect(effectsOf(tracker)).toEqual(['taunt', 'yawn']);
+    feed(tracker, ['|-status|p1a: Blissey|slp']);
+    expect(effectsOf(tracker)).toEqual(['taunt']);
+  });
+
+  it('a forme change or a details change ends a type change', () => {
+    const tracker = started('|turn|1', '|-start|p1a: Blissey|typechange|Water', '|-start|p1a: Blissey|move: Taunt');
+    expect(effectsOf(tracker)).toEqual(['taunt', 'typechange']);
+    feed(tracker, ['|-formechange|p1a: Blissey|Chansey']);
+    expect(effectsOf(tracker)).toEqual(['taunt']);
+    feed(tracker, ['|-start|p1a: Blissey|typechange|Fire', '|detailschange|p1a: Blissey|Chansey, F|651/651']);
+    expect(effectsOf(tracker)).toEqual(['taunt']);
+  });
+
+  it('Gravity ends Magnet Rise', () => {
+    const tracker = started('|turn|1', '|-start|p1a: Blissey|Magnet Rise');
+    expect(effectsOf(tracker)).toEqual(['magnetrise']);
+    feed(tracker, ['|-activate|p1a: Blissey|move: Gravity']);
+    expect(effectsOf(tracker)).toEqual([]);
+  });
+
+  it('an Illusion reveal keeps the turns of the disguising switch for the real Pokémon, and gives the disguise name back its own', () => {
+    const tracker = createTracker();
+    feed(tracker, [...HEADER.map((l) => l.replace('|teamsize|p2|2', '|teamsize|p2|3')), P1_IN, P2_IN, '|turn|1', '|turn|2']);
+    feed(tracker, [
+      '|turn|3',
+      '|switch|p2a: Chansey|Chansey, F|100/100',
+      '|-status|p2a: Chansey|slp',
+      '|turn|4',
+      '|-start|p2a: Chansey|move: Taunt',
+      '|turn|5',
+      '|replace|p2a: Zoroark|Zoroark, L50|100/100',
+    ]);
+    const { team, active } = p2(tracker);
+    expect(active?.name).toBe('Zoroark');
+    expect(active?.enteredTurn).toBe(3);
+    expect(active?.statusBegan).toBe(3);
+    expect(active?.effects).toEqual([{ id: 'taunt', began: 4, move: null }]);
+    const disguise = team.find((p) => p.name === 'Chansey');
+    expect(disguise?.enteredTurn).toBeNull();
+    expect(disguise?.statusBegan).toBeNull();
+    expect(disguise?.effects).toEqual([]);
+  });
+});
+
+describe('tracker effects the client adds on lines other than |-start|', () => {
+  const effectsOf = (side: typeof p1) => (tracker: Tracker) => side(tracker).active?.effects;
+
+  it('Destiny Bond on a |-singlemove| line shows with its turn and goes when the Pokémon moves again', () => {
+    const tracker = started('|turn|1', '|turn|2', '|-singlemove|p1a: Blissey|Destiny Bond');
+    expect(effectsOf(p1)(tracker)).toEqual([{ id: 'destinybond', began: 2, move: null }]);
+    feed(tracker, ['|turn|3', '|move|p1a: Blissey|Seismic Toss|p2a: Caterpie']);
+    expect(effectsOf(p1)(tracker)).toEqual([]);
+  });
+
+  it('a |-mustrecharge| line shows mustrecharge, which goes when the Pokémon has recharged', () => {
+    const tracker = started('|turn|1', '|move|p2a: Caterpie|Hyper Beam|p1a: Blissey', '|-mustrecharge|p2a: Caterpie');
+    expect(effectsOf(p2)(tracker)).toEqual([{ id: 'mustrecharge', began: 1, move: null }]);
+    feed(tracker, ['|turn|2', '|cant|p2a: Caterpie|recharge', '|move|p2a: Caterpie|Tackle|p1a: Blissey']);
+    expect(effectsOf(p2)(tracker)).toEqual([]);
+  });
+
+  it('Psych Up gives the user the target\'s Focus Energy, and a later copy without it takes it away', () => {
+    const tracker = started('|turn|1', '|-start|p2a: Caterpie|move: Focus Energy', '|turn|2');
+    feed(tracker, ['|-copyboost|p1a: Blissey|p2a: Caterpie|[from] move: Psych Up']);
+    expect(effectsOf(p1)(tracker)).toEqual([{ id: 'focusenergy', began: 2, move: null }]);
+    feed(tracker, ['|turn|3', '|-end|p2a: Caterpie|move: Focus Energy']);
+    feed(tracker, ['|-copyboost|p1a: Blissey|p2a: Caterpie|[from] move: Psych Up']);
+    expect(effectsOf(p1)(tracker)).toEqual([]);
+  });
+});
+
+describe('tracker traps, which the protocol announces only with |-activate|', () => {
+  it('a partial trap shows under its move with the turn, and goes with its |-end| line', () => {
+    const tracker = started('|turn|1', '|turn|2', '|-activate|p1a: Blissey|move: Fire Spin|[of] p2a: Caterpie');
+    expect(p1(tracker).active?.effects).toEqual([{ id: 'firespin', began: 2, move: null }]);
+    feed(tracker, ['|turn|3', '|-damage|p1a: Blissey|600/651|[from] move: Fire Spin|[partiallytrapped]']);
+    expect(p1(tracker).active?.effects.map((e) => e.id)).toEqual(['firespin']);
+    feed(tracker, ['|-end|p1a: Blissey|Fire Spin|[partiallytrapped]']);
+    expect(p1(tracker).active?.effects).toEqual([]);
+  });
+
+  it('a trapped Pokémon shows trapped until it switches out or the Pokémon that trapped it leaves', () => {
+    const tracker = started('|turn|1', '|-activate|p1a: Blissey|trapped');
+    expect(p1(tracker).active?.effects).toEqual([{ id: 'trapped', began: 1, move: null }]);
+    feed(tracker, ['|turn|2', '|switch|p2a: Pidgey|Pidgey, L1, M|100/100']);
+    expect(p1(tracker).active?.effects).toEqual([]);
+    feed(tracker, ['|-activate|p1a: Blissey|trapped', '|switch|p1a: Chansey|Chansey, F|450/450']);
+    expect(p1(tracker).active?.effects).toEqual([]);
+    expect(p1(tracker).team[0]?.effects).toEqual([]);
+  });
+});
+
+describe('tracker Illusion reveal and an earlier sleep', () => {
+  it('keeps the real Pokémon\'s own sleep turn when it comes back asleep under a disguise', () => {
+    const tracker = createTracker();
+    feed(tracker, [
+      ...HEADER.map((l) => l.replace('|teamsize|p2|2', '|teamsize|p2|3')),
+      P1_IN,
+      '|switch|p2a: Zoroark|Zoroark, L50|100/100',
+      '|turn|1',
+      '|turn|2',
+      '|-status|p2a: Zoroark|slp',
+      '|turn|3',
+      P2_IN,
+      '|turn|4',
+      '|turn|5',
+      '|turn|6',
+      '|switch|p2a: Chansey|Chansey, F|100/100 slp',
+      '|replace|p2a: Zoroark|Zoroark, L50|100/100 slp',
+    ]);
+    const active = p2(tracker).active;
+    expect(active?.name).toBe('Zoroark');
+    expect(active?.statusBegan).toBe(2);
+    expect(p2(tracker).team.find((p) => p.name === 'Chansey')?.statusBegan).toBeNull();
+  });
+});
+
+describe('tracker side conditions, weather, terrain and field', () => {
+  it('Spikes set twice has 2 layers and the turn of the first', () => {
+    const tracker = started(
+      '|turn|1',
+      '|-sidestart|p2: P2|Spikes',
+      '|turn|2',
+      '|turn|3',
+      '|-sidestart|p2: P2|Spikes',
+    );
+    expect(p2(tracker).conditionStates).toEqual([{ id: 'spikes', layers: 2, began: 1 }]);
+    expect(p1(tracker).conditionStates).toEqual([]);
+  });
+
+  it('a screen carries the turn it began and goes with |-sideend|', () => {
+    const tracker = started('|turn|1', '|turn|2', '|-sidestart|p1: P1|move: Reflect');
+    expect(p1(tracker).conditionStates).toEqual([{ id: 'reflect', layers: 1, began: 2 }]);
+    feed(tracker, ['|turn|3', '|-sideend|p1: P1|Reflect', '|turn|4', '|-sidestart|p1: P1|move: Reflect']);
+    expect(p1(tracker).conditionStates).toEqual([{ id: 'reflect', layers: 1, began: 4 }]);
+    feed(tracker, ['|-sideend|p1: P1|Reflect']);
+    expect(p1(tracker).conditionStates).toEqual([]);
+  });
+
+  it('Court Change moves the layers and the turns with the conditions', () => {
+    const tracker = started(
+      '|turn|1',
+      '|-sidestart|p1: P1|Spikes',
+      '|turn|2',
+      '|-sidestart|p1: P1|Spikes',
+      '|-sidestart|p2: P2|move: Reflect',
+      '|turn|3',
+      '|-swapsideconditions',
+    );
+    expect(p1(tracker).conditionStates).toEqual([{ id: 'reflect', layers: 1, began: 2 }]);
+    expect(p2(tracker).conditionStates).toEqual([{ id: 'spikes', layers: 2, began: 1 }]);
+  });
+
+  it('the weather keeps the turn it began through its upkeep lines, and loses it when it ends', () => {
+    const tracker = started('|turn|1', '|-weather|SunnyDay|[from] ability: Drought|[of] p1a: Blissey');
+    expect(viewOf(tracker).weather).toBe('sunnyday');
+    expect(viewOf(tracker).weatherBegan).toBe(1);
+    feed(tracker, ['|-weather|SunnyDay|[upkeep]', '|turn|2', '|-weather|SunnyDay|[upkeep]', '|turn|3']);
+    expect(viewOf(tracker).weatherBegan).toBe(1);
+    feed(tracker, ['|-weather|none']);
+    expect(viewOf(tracker).weather).toBeNull();
+    expect(viewOf(tracker).weatherBegan).toBeNull();
+    expect(viewOf(createTracker()).weatherBegan).toBeNull();
+  });
+
+  it('a terrain and Trick Room appear with their turns and go with |-fieldend|', () => {
+    const tracker = started(
+      '|turn|1',
+      '|-fieldstart|move: Electric Terrain',
+      '|turn|2',
+      '|-fieldstart|move: Trick Room',
+      '|-fieldstart|move: Gravity',
+      '|turn|3',
+      '|-fieldstart|move: Grassy Terrain',
+    );
+    expect(viewOf(tracker).terrain).toEqual({ id: 'grassyterrain', began: 3 });
+    expect(viewOf(tracker).fieldEffects).toEqual([
+      { id: 'gravity', began: 2 },
+      { id: 'trickroom', began: 2 },
+    ]);
+    feed(tracker, ['|-fieldend|move: Grassy Terrain', '|-fieldend|move: Trick Room']);
+    expect(viewOf(tracker).terrain).toBeNull();
+    expect(viewOf(tracker).fieldEffects).toEqual([{ id: 'gravity', began: 2 }]);
+    expect(viewOf(createTracker()).terrain).toBeNull();
+    expect(viewOf(createTracker()).fieldEffects).toEqual([]);
+  });
+
+  it('conditions and conditionStates name the same ids', () => {
+    const tracker = started(
+      '|turn|1',
+      '|-sidestart|p1: P1|move: Stealth Rock',
+      '|-sidestart|p1: P1|move: Future Sight',
+      '|-sidestart|p1: P1|Toxic Spikes',
+      '|-sidestart|p1: P1|move: Light Screen',
+    );
+    const side = p1(tracker);
+    expect(side.conditionStates.map((c) => c.id)).toEqual(side.conditions);
+    expect(side.conditions).toEqual(['lightscreen', 'stealthrock', 'toxicspikes']);
+  });
+
+  it('a field effect the tracker has no name for is refused', () => {
+    const tracker = started('|turn|1');
+    let error: unknown;
+    try {
+      feed(tracker, ['|-fieldstart|move: Fake Room']);
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeInstanceOf(AdapterError);
+    expect((error as AdapterError).reason).toBe('protocol-exception');
   });
 });

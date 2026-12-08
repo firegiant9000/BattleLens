@@ -96,6 +96,9 @@ has not changed.
 | --- | --- | --- |
 | `npm run bench:throughput` | Measures snapshot and restore time, one-turn evaluations per second, random playouts per second, and one against two worker processes. Writes `bench/results/<UTC timestamp>-throughput/` with `manifest.json`, `raw.json` and `output.txt` | Refuses to write into a folder that exists. Never part of a test. The numbers describe one machine at one commit and prove nothing about correctness (decision 0010). No result folder is committed |
 | `npm run bench:baseline -- [--pairs <n>] [--salt <32 hex>] [--results-dir <dir>] [--stamp <UTC stamp>]` | Plays three matches of paired games in `gen9randombattle` (`moves-first` vs `random`, `oracle-max-damage` vs `moves-first`, `oracle-max-damage` vs `random`), 200 pairs each by default. Writes `bench/results/player/<stamp>-baseline/` and `bench/results/oracle/<stamp>-baseline/`, each with `manifest.json`, `games.jsonl` and `summary.json`, and prints one line per match. `--salt` is the 32-lowercase-hex salt of the agent seeds; without it a random salt is drawn and written to each `manifest.json` as `salt`. To reproduce a run, pass the salt from its `manifest.json` (decision 0027) | Refuses to write into a folder that exists, before it plays anything. Exit 0 means it ran (compromised games are counted, not failures), 1 means it could not run, 2 means bad arguments. Never part of a test at the default size. The oracle rows use ground truth and are not a player-view result. No result folder is committed (decision 0025) |
+| `npm run bench:ladder -- [--seeds tuning\|reporting] [--pairs <n>] [--matches <agent:opponent>[,...]] [--salt <32 hex>] [--results-dir <dir>] [--stamp <UTC stamp>]` | Plays the matches of the ladder that exist (`max-damage` vs `moves-first`, `max-damage` vs `oracle-max-damage`), 1,000 pairs each by default, over the pairs of the tuning seeds (default) or the reporting seeds. Writes `bench/results/player/<stamp>-ladder-<seeds>/` and `bench/results/oracle/<stamp>-ladder-<seeds>/`, each with `manifest.json`, `games.jsonl` and `summary.json`, and prints one line per match. A match with more than 5% of its pairs incomplete is printed with its pair counts and no mean. `--matches` names a subset; an unknown name is a bad argument. `--salt` as for the baseline | Refuses to write into a folder that exists, and refuses a pair count out of range, before it plays anything. Exit 0 ran, 1 could not run, 2 bad arguments. Never part of a test at the default size. Start a long run from a clean tree with `--results-dir` outside the repository. The reporting seeds are for the final report only. No result folder is committed (decision 0034) |
+| `npm run bench:sets -- [--teams <n>] [--out <file>] [--replace]` | Builds the set table: generates the teams of the set table seeds with the simulator's own generator, counts for each species the sets its Pokémon were created with, and writes `fixtures/sets/gen9randombattle.json` (200,000 teams by default, about five minutes). Prints the id, the number of species and sets, and the file's size | Refuses to overwrite a file whose content differs unless `--replace` is given. The table is committed by design (decision 0035). Never part of a test at the default size |
+| `npm run bench:beliefs -- [--games <n>] [--results-dir <dir>] [--stamp <UTC stamp>] [--salt <32 hex>]` | Plays 1,000 games by default, game 0 of each pair of the measurement seeds, `max-damage` against `max-damage`; the first side is an oracle side that, at every decision, compares what `beliefsOf` gives each opposing Pokémon with the set truth created it with. Writes `bench/results/oracle/<stamp>-beliefs/` with `manifest.json`, `games.jsonl` and `summary.json` (the cases overall and by turn, the cause of every miss, the compromised games) and prints the lines and the time taken. `--salt` as for the baseline | Refuses to write into a folder that exists, before it plays anything. Exit 0 means the games were played (compromised games are printed, not failures), 1 could not run, 2 bad arguments. Never part of a test at the default size. Start a long run from a clean tree with `--results-dir` outside the repository. Uses ground truth and is not a player-view result. No result folder is committed (decision 0037) |
 | `npm run docs:formats` | Writes `docs/FORMAT_SUPPORT.md` from the format registry | Run it after changing `packages/formats/src/registry.ts`; a test fails when the file and the registry differ. Never edit the file by hand |
 
 ### Python: the research replication (Linux only)
@@ -162,6 +165,9 @@ commit that changes only documents does not change it. The rows for `npm run tes
 | `npm run verify:preserved` after the historical re-run | Verified in CI: 88 files unchanged | Verified in CI: 88 files unchanged |
 | `npm run bench:throughput` | Not run in CI. Its code is tested at small sizes by `npm test` | Not run in CI. Its code is tested at small sizes by `npm test` |
 | `npm run bench:baseline` | Not run in CI. Its code is tested at a very small size by `npm test`. Run once at the default size on the development machine (decision 0025) | Not run in CI. Its code is tested at a very small size by `npm test` |
+| `npm run bench:ladder` | Not run in CI. Its code is tested at a very small size by `npm test`. It plays five matches and loads the committed set table (`fixtures/sets/gen9randombattle.json`) on every run, writing its id to the manifest. Run on the tuning seeds, 1,000 pairs a match: the first two matches at `7356de7` (decision 0034) and the three of `belief-max-damage` at `0228de1` (decision 0038), on the development machine | Not run in CI. Its code is tested at a very small size by `npm test` |
+| `npm run bench:sets` | The command itself is not run in CI. It builds the set table (200,000 teams, about five minutes) into `fixtures/sets/gen9randombattle.json`, which is committed (decision 0035). `bench/test/sets.test.ts` runs in the CI smoke tier (`npm test`) at a small size, and its exact-rebuild test runs only in the nightly full tier (`.github/workflows/nightly.yml`, `npm run repro:full`, 30-minute job limit) | The same tests, at the same tiers |
+| `npm run bench:beliefs` | Not run in CI. Its code is tested by `bench/test/beliefs.test.ts` at 8 games in `npm test` and 100 games in the nightly full tier. Run once at the default size (1,000 games) on the development machine at `4c09515` (clean tree; decision 0037) | Not run in CI. The same tests, at the same tiers |
 | `npm run docs:formats` | Run on the development machine only | Untested. A test in `npm test` compares its output function with the committed file on both systems |
 | Python replication | Unsupported and untested | Verified in CI |
 
@@ -237,6 +243,61 @@ The CI runs behind this table:
   at `5ac2a3c`, 108 files passing the boundary check.
 - Stage 1 review fixes (branch `stage1/review-fixes`, decision 0027, task S1-28): 998 tests in 51 files,
   88 preserved files matching, 108 files passing the boundary check.
+- Stage 2 wave 1 (branch `stage2/tracked-team`, decision 0030, tasks S2-03 to S2-06): measured with
+  `npm run repro` on the development machine (Windows) at `4ab863a`, the last code commit: `repro: OK, 4
+  steps passed`, 52 test files and 1091 tests (51 and 998 at `f49a3e1`, the start of the wave), 88
+  preserved files matching, 109 files passing the boundary check (108 before). The new test file is `packages/sim-adapter/test/truth.test.ts`. The wave adds no command: its eight checks run in
+  `npm test` through `packages/testkit/test/tracker.test.ts`.
+- Stage 2 wave 2 (branch `stage2/tracked-effects`, decision 0031, tasks S2-07 to S2-10): measured with
+  `npm run repro` on the development machine (Windows) at `dc30304`, the last code commit: `repro: OK, 4
+  steps passed`, 52 test files and 1147 tests (52 and 1091 at `26762ba`, the start of the wave), 88
+  preserved files matching, 109 files passing the boundary check (109 before). The wave adds no test file
+  and no command: its seven checks run in `npm test` through `packages/testkit/test/tracker.test.ts`.
+- Stage 2 wave 3 (branch `stage2/player-view`, decision 0032, tasks S2-11 to S2-14): measured with
+  `npm run repro` on the development machine (Windows) at `38ecc47`, the last code commit: `repro: OK, 4
+  steps passed`, 55 test files and 1185 tests (52 and 1147 at `dc30304`, the end of wave 2), 88
+  preserved files matching, 116 files passing the boundary check (109 before). The new test files are
+  `packages/testkit/test/calc-stats.test.ts`, `packages/player-view/test/request.test.ts` and
+  `packages/player-view/test/view.test.ts`. The wave adds no command: they run in `npm test`.
+- Stage 2 wave 4 (branch `stage2/max-damage`, decision 0034, tasks S2-15 to S2-19): measured with
+  `npm run repro` from a clean tree on the development machine (Windows) at `4e5bc2e`, the last code
+  commit: `repro: OK, 4 steps passed`, 60 test files and 1225 tests (55 and 1185 at `38ecc47`, the end of
+  wave 3), 88 preserved files matching, 128 files passing the boundary check (116 before). The new test
+  files are `packages/reasoning-agents/test/damage-rule.test.ts`, `packages/reasoning-agents/test/max-damage.test.ts`,
+  `packages/reasoning-agents/test/agents.test.ts`, `bench/test/seeds.test.ts` and `bench/test/ladder.test.ts`.
+  The wave adds one command, `npm run bench:ladder`, run once on the tuning seeds at `7356de7` (clean
+  tree; two matches of 1,000 pairs; decision 0034 has the lines, which are not a reported result).
+- Stage 2 wave 5 (branch `stage2/beliefs`, decisions 0035 to 0037, tasks S2-20 to S2-23): measured with
+  `npm run repro` on the development machine (Windows) at `4c09515`, the last code commit (the working tree
+  held only this wave's documents and the `package.json` line order of the two new scripts, which no
+  test reads): `repro: OK, 4 steps passed`, 65 test files and 1320 tests (1319 passed, 1 skipped: the
+  exact rebuild of the set table, which runs in the full tier only) against 60 and 1225 at `4e5bc2e`, the
+  end of wave 4 (5 files and 95 tests more), 88 preserved files matching, 140 files passing the boundary
+  check (128 before). The new test files are `packages/beliefs/test/table.test.ts`,
+  `packages/beliefs/test/beliefs.test.ts`, `packages/beliefs/test/ditto-real.test.ts`,
+  `bench/test/sets.test.ts` and `bench/test/beliefs.test.ts`; the new tests of existing files are one in
+  `packages/core/test/errors.test.ts`, one in `packages/arena/test/compromised.test.ts` and two in
+  `scripts/test/check-boundaries.test.ts`. The wave adds two commands: `npm run bench:sets` (it built the
+  committed table) and `npm run bench:beliefs`, run once at 1,000 games at `4c09515` (clean tree; decision
+  0037 has the numbers).
+- Stage 2 wave 6 (branch `stage2/belief-max-damage`, decision 0038, tasks S2-24 and S2-25): measured with
+  `npm run repro` on the development machine (Windows) at `0228de1`, the last code commit (the working tree
+  held only this wave's documents): `repro: OK, 4 steps passed`, 66 test files and 1335 tests (1334 passed, 1
+  skipped: the exact rebuild of the set table, which runs in the full tier only) against 65 and 1320 at the end
+  of wave 5, 88 preserved files matching, 143 files passing the boundary check (140 before). The new test file
+  is `packages/reasoning-agents/test/same-rule.test.ts`; the tests added to existing files are in
+  `packages/reasoning-agents/test/agents.test.ts` and `bench/test/ladder.test.ts`. The wave adds no command:
+  `npm run bench:ladder` gained three matches, run on the tuning seeds at `0228de1` (clean tree; 1,000 pairs a
+  match; decision 0038 has the lines, which are not a reported result).
+- The review fixes (branch `stage2/review-fixes`, decision 0039): measured with `npm run repro` on the
+  development machine (Windows) at `fe43ab3`, the last code commit (clean tree): `repro: OK, 4 steps passed`,
+  66 test files and 1348 tests (1347 passed, 1 skipped: the exact rebuild of the set table, which runs in the
+  full tier only) against 66 and 1335 at the end of wave 6 (13 tests more, no new test file), 88 preserved
+  files matching, 143 files passing the boundary check (unchanged). The tests added are in
+  `packages/beliefs/test/beliefs.test.ts`, `packages/beliefs/test/table.test.ts`,
+  `packages/player-view/test/request.test.ts`, `packages/player-view/test/view.test.ts`,
+  `packages/testkit/test/tracker-check.test.ts` and `packages/tracker/test/tracker.test.ts`;
+  `bench/test/ladder.test.ts` and `bench/test/sets.test.ts` changed existing tests. The fixes add no command.
 
 The three verifications the specification asks for on both systems are in that CI run: `npm ci`
 from the committed lockfile leaves `package-lock.json` unchanged; `npm run repro` and

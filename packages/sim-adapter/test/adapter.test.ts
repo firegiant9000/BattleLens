@@ -465,7 +465,7 @@ describe('truthOf', () => {
     const battle = create({ format: AG, seed: SEED, teams: { p1: STRONG, p2: WEAK_THREE } });
     const empty = { active: null, team: expect.any(Array), conditions: {}, slotConditions: {} };
     const truth = truthOf(battle);
-    expect(truth).toEqual({ weather: null, terrain: null, sides: { p1: empty, p2: empty } });
+    expect(truth).toEqual({ field: {}, weather: null, terrain: null, sides: { p1: empty, p2: empty } });
     expect(truth.sides.p1.team.map((p) => p.species)).toEqual(['Pikachu', 'Blissey']);
     expect(truth.sides.p2.team.map((p) => p.species)).toEqual(['Magikarp', 'Feebas', 'Caterpie']);
   });
@@ -506,6 +506,29 @@ describe('truthOf', () => {
     });
   });
 
+  it('reports the move that set a partial trap as the volatile\'s source, and no other volatile has one', () => {
+    const spinner = set('Blissey', ['Ability: Natural Cure'], ['Fire Spin']);
+    const battle = started(team(spinner), team(BLISSEY));
+    // Fire Spin can miss; the seed is fixed, so the number of turns needed is too.
+    for (let turn = 0; turn < 6 && !truthOf(battle).sides.p2.active?.volatiles['partiallytrapped']; turn++) {
+      step(battle, { p1: MOVE_1, p2: MOVE_2 });
+    }
+    const { volatiles } = truthOf(battle).sides.p2.active!;
+    expect(volatiles['partiallytrapped']).toMatchObject({ source: 'firespin' });
+    for (const [id, volatile] of Object.entries(volatiles)) {
+      if (id !== 'partiallytrapped') expect(volatile).not.toHaveProperty('source');
+    }
+  });
+
+  it('gives no source to a volatile that is not a partial trap, though the simulator keeps its source effect', () => {
+    const taunter = set('Blissey', ['Ability: Natural Cure'], ['Taunt']);
+    const battle = started(team(taunter), team(BLISSEY));
+    step(battle, { p1: MOVE_1, p2: MOVE_2 });
+    const taunt = truthOf(battle).sides.p2.active?.volatiles['taunt'];
+    expect(taunt).toBeDefined();
+    expect(taunt).not.toHaveProperty('source');
+  });
+
   it('reports the weather and a screen, each with the turns it has left', () => {
     const ninetales = set('Ninetales-Alola @ Light Clay', ['Ability: Snow Warning'], ['Aurora Veil']);
     const battle = started(team(ninetales), team(BLISSEY));
@@ -514,7 +537,7 @@ describe('truthOf', () => {
     const truth = truthOf(battle);
     expect(truth.weather).toEqual({ id: 'snowscape', duration: 4 });
     // Eight turns with Light Clay, less the turn that has just ended.
-    expect(truth.sides.p1.conditions).toEqual({ auroraveil: { duration: 7 } });
+    expect(truth.sides.p1.conditions).toEqual({ auroraveil: { duration: 7, order: expect.any(Number) as number } });
     expect(truth.sides.p2.conditions).toEqual({});
   });
 
@@ -525,11 +548,11 @@ describe('truthOf', () => {
     const afterSubstitute = truthOf(battle).sides.p1.active;
     expect(afterSubstitute?.terastallized).toBe('Water');
     // A quarter of Blissey's 651 HP, rounded down.
-    expect(afterSubstitute?.volatiles).toEqual({ substitute: { hp: 162 } });
+    expect(afterSubstitute?.volatiles).toEqual({ substitute: { hp: 162, order: expect.any(Number) as number } });
     step(battle, { p1: MOVE_2, p2: MOVE_1 });
     expect(truthOf(battle).sides.p1.active?.volatiles).toEqual({
-      substitute: { hp: 162 },
-      stall: { counter: 3, duration: 1 },
+      substitute: { hp: 162, order: expect.any(Number) as number },
+      stall: { counter: 3, duration: 1, order: expect.any(Number) as number },
     });
   });
 
@@ -546,7 +569,7 @@ describe('truthOf', () => {
     const battle = started(team(slowking), team(BLISSEY));
     step(battle, { p1: MOVE_1, p2: MOVE_2 });
     const truth = truthOf(battle);
-    expect(truth.sides.p2.slotConditions).toEqual({ futuremove: { move: 'futuresight', endingTurn: 2 } });
+    expect(truth.sides.p2.slotConditions).toEqual({ futuremove: { move: 'futuresight', endingTurn: 2, order: expect.any(Number) as number } });
     expect(truth.sides.p1.slotConditions).toEqual({});
   });
 
@@ -647,9 +670,38 @@ describe('truthOf', () => {
     const spiker = set('Ferrothorn', ['Ability: Iron Barbs'], ['Spikes']);
     const battle = started(team(spiker), team(BLISSEY));
     step(battle, { p1: MOVE_1, p2: MOVE_1 });
-    expect(truthOf(battle).sides.p2.conditions).toEqual({ spikes: { layers: 1 } });
+    expect(truthOf(battle).sides.p2.conditions).toEqual({ spikes: { layers: 1, order: expect.any(Number) as number } });
     step(battle, { p1: MOVE_1, p2: MOVE_1 });
-    expect(truthOf(battle).sides.p2.conditions).toEqual({ spikes: { layers: 2 } });
+    expect(truthOf(battle).sides.p2.conditions).toEqual({ spikes: { layers: 2, order: expect.any(Number) as number } });
+  });
+
+  it('numbers a side condition anew when it is set again after it was removed, but not when a layer is added', () => {
+    const spiker = set('Ferrothorn', ['Ability: Iron Barbs'], ['Spikes', 'Splash']);
+    const defogger = set('Corviknight', ['Ability: Pressure'], ['Splash', 'Defog']);
+    const battle = started(team(spiker), team(defogger));
+    const orderOf = (): number | undefined => truthOf(battle).sides.p2.conditions['spikes']?.order;
+    step(battle, { p1: MOVE_1, p2: MOVE_1 });
+    const first = orderOf();
+    expect(first).toBeGreaterThan(0);
+    step(battle, { p1: MOVE_1, p2: MOVE_1 });
+    expect(orderOf()).toBe(first);
+    step(battle, { p1: MOVE_2, p2: MOVE_2 });
+    expect(truthOf(battle).sides.p2.conditions['spikes']).toBeUndefined();
+    step(battle, { p1: MOVE_1, p2: MOVE_1 });
+    expect(orderOf()).toBeGreaterThan(first ?? 0);
+  });
+
+  it('numbers a major status and a volatile', () => {
+    const blissey = set('Blissey', ['Ability: Natural Cure'], ['Substitute', 'Splash']);
+    const toxer = set('Toxapex', ['Ability: Regenerator'], ['Toxic', 'Splash']);
+    const battle = started(team(blissey), team(toxer));
+    step(battle, { p1: MOVE_2, p2: MOVE_1 });
+    step(battle, { p1: MOVE_1, p2: MOVE_2 });
+    const mon = truthOf(battle).sides.p1.active;
+    expect(mon?.volatiles['substitute']?.order).toBeGreaterThan(0);
+    expect(mon?.status).toBe('tox');
+    expect(mon?.statusOrder).toBeGreaterThan(0);
+    expect(truthOf(battle).sides.p2.active?.statusOrder).toBeUndefined();
   });
 
   it('reports no terrain at first and the terrain once it is set', () => {

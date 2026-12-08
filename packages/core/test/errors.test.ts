@@ -34,6 +34,12 @@ describe('AdapterError', () => {
     expect(error.message).toBe('the calculator cannot build Gastrodon-East');
   });
 
+  it('carries the reason unlisted-species', () => {
+    const error = new AdapterError('unlisted-species', 'the set table has no sets for Missingno');
+    expect(error.reason).toBe('unlisted-species');
+    expect(error.message).toBe('the set table has no sets for Missingno');
+  });
+
   it('keeps the original exception as its cause', () => {
     const original = new Error('Cannot read properties of undefined');
     const error = new AdapterError('calculator-exception', original.message, { cause: original });

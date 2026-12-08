@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { calculate, Field, Generations, Move, Pokemon } from '@smogon/calc';
 import { AdapterError } from '@battlelens/core';
-import { calcSpeciesName, damageRolls, normaliseDamage, supportsSpecies } from '../src/index.js';
+import { calcSpeciesName, damageRolls, maxHpOf, moveCategory, normaliseDamage, supportsSpecies } from '../src/index.js';
 import type { CalcField, CalcPokemon, CalcSide, DamageQuery } from '../src/index.js';
 
 const gen = Generations.get(9);
@@ -234,6 +234,106 @@ describe('a transformed Pokémon', () => {
     }
     expect(thrown).toBeInstanceOf(AdapterError);
     expect((thrown as AdapterError).reason).toBe('calculator-exception');
+  });
+});
+
+describe('a Pokémon described by its stats', () => {
+  const statsOf = (species: string, level: number): { maxHp: number; stats: NonNullable<CalcPokemon['stats']> } => {
+    const { hp, atk, def, spa, spd, spe } = new Pokemon(gen, species, { level, evs: ZERO, ivs: MAX_IV, nature: 'Serious' }).rawStats;
+    return { maxHp: hp, stats: { atk, def, spa, spd, spe } };
+  };
+  // A spread that is not the fixture's, so the stats differ from what the fixture gives.
+  const spread = { evs: { ...ZERO, atk: 252, hp: 4 }, ivs: { ...MAX_IV, spe: 0 }, nature: 'Adamant' };
+  const given = (p: CalcPokemon): CalcPokemon => {
+    const built = new Pokemon(gen, p.species, { level: p.level, evs: p.evs, ivs: p.ivs, nature: p.nature || 'Serious' }).rawStats;
+    return {
+      ...p,
+      hp: built.hp,
+      statsGiven: true,
+      maxHp: built.hp,
+      stats: { atk: built.atk, def: built.def, spa: built.spa, spd: built.spd, spe: built.spe },
+      evs: ZERO,
+      ivs: ZERO,
+      nature: '',
+    };
+  };
+
+  it.each(['corrected', 'naive'] as const)('gives the rolls of the same Pokémon described by its spread (%s)', (mode) => {
+    const attacker = pokemon({ ...spread, hp: new Pokemon(gen, 'Garchomp', { level: 100, ...spread }).rawStats.hp });
+    const defender = pokemon({ species: 'Heatran', ability: 'Flash Fire', evs: { ...ZERO, hp: 252, def: 100 }, nature: 'Bold' });
+    const defenderHp = new Pokemon(gen, 'Heatran', { level: 100, evs: defender.evs, ivs: defender.ivs, nature: 'Bold' }).rawStats.hp;
+    const defenderFull = { ...defender, hp: defenderHp };
+    for (const move of ['earthquake', 'Outrage', 'Stone Edge', 'swordsdance']) {
+      const plain = damageRolls(query({ move, mode, attacker: side(attacker), defender: side(defenderFull) }));
+      const described = damageRolls(query({ move, mode, attacker: side(given(attacker)), defender: side(given(defenderFull)) }));
+      expect(described).toEqual(plain);
+    }
+  });
+
+  it('does not read evs, ivs or nature', () => {
+    const base = given(pokemon());
+    const other = { ...base, evs: { ...ZERO, atk: 252 }, ivs: MAX_IV, nature: 'Adamant' };
+    expect(rollsOf(query({ move: 'earthquake', attacker: side(other) }))).toEqual(rollsOf(query({ move: 'earthquake', attacker: side(base) })));
+  });
+
+  it.each([
+    ['no maximum HP', { stats: statsOf('Garchomp', 100).stats }],
+    ['no stats', { maxHp: fullHp('Garchomp') }],
+  ])('statsGiven with %s throws calculator-exception', (_what, fields) => {
+    const { maxHp: _maxHp, stats: _stats, ...rest } = pokemon();
+    const attacker: CalcPokemon = { ...rest, statsGiven: true, ...fields };
+    for (const mode of ['corrected', 'naive'] as const) {
+      let thrown: unknown;
+      try {
+        damageRolls(query({ move: 'earthquake', mode, attacker: side(attacker) }));
+      } catch (error) {
+        thrown = error;
+      }
+      expect(thrown).toBeInstanceOf(AdapterError);
+      expect((thrown as AdapterError).reason).toBe('calculator-exception');
+    }
+  });
+});
+
+describe('moveCategory', () => {
+  it.each([
+    ['thunderbolt', 'Special'],
+    ['Earthquake', 'Physical'],
+    ['toxic', 'Status'],
+  ])('moveCategory(%s) is %s', (move, category) => {
+    expect(moveCategory(move)).toBe(category);
+  });
+
+  it('of a move the calculator does not know throws calculator-exception', () => {
+    let thrown: unknown;
+    try {
+      moveCategory('notamove');
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(AdapterError);
+    expect((thrown as AdapterError).reason).toBe('calculator-exception');
+  });
+});
+
+describe('maxHpOf', () => {
+  it('is the calculator\'s maximum HP, and 1 for Shedinja', () => {
+    expect(maxHpOf({ species: 'Garchomp', level: 100, evs: ZERO, ivs: MAX_IV })).toBe(fullHp('Garchomp'));
+    expect(maxHpOf({ species: 'Garchomp', level: 50, evs: { ...ZERO, hp: 252 }, ivs: MAX_IV })).toBe(
+      new Pokemon(gen, 'Garchomp', { level: 50, evs: { ...ZERO, hp: 252 }, ivs: MAX_IV, nature: 'Serious' }).rawStats.hp,
+    );
+    expect(maxHpOf({ species: 'Shedinja', level: 100, evs: ZERO, ivs: MAX_IV })).toBe(1);
+  });
+
+  it('of a species the calculator cannot build throws unsupported-species', () => {
+    let thrown: unknown;
+    try {
+      maxHpOf({ species: 'Notamon', level: 100, evs: ZERO, ivs: MAX_IV });
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(AdapterError);
+    expect((thrown as AdapterError).reason).toBe('unsupported-species');
   });
 });
 

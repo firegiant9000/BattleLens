@@ -17,7 +17,7 @@
         {
           "name": "Choice lock: the lock is tied to Knock Off",
           "at": "truth.sides.p1.active.volatiles",
-          "equals": { "choicelock": { "move": "knockoff" } }
+          "equals": { "choicelock": { "move": "knockoff", "order": 4 } }
         },
         {
           "name": "PP: Knock Off is at 31 of 32 after one use",
@@ -32,7 +32,7 @@
         {
           "name": "Entry hazard: Stealth Rock is on p1's side",
           "at": "truth.sides.p1.conditions",
-          "equals": { "stealthrock": {} }
+          "equals": { "stealthrock": { "order": 5 } }
         }
       ],
       "turn 3: Aurora Veil in snow, Protect twice": [
@@ -44,19 +44,19 @@
         {
           "name": "Screen: Aurora Veil has 7 turns left (8 with Light Clay, less the turn that ended)",
           "at": "truth.sides.p1.conditions",
-          "equals": { "stealthrock": {}, "auroraveil": { "duration": 7 } }
+          "equals": { "stealthrock": { "order": 5 }, "auroraveil": { "duration": 7, "order": 10 } }
         },
         {
           "name": "Protect counter: the stall counter is 3 after one successful Protect",
           "at": "truth.sides.p2.active.volatiles",
-          "equals": { "stall": { "counter": 3, "duration": 1 } }
+          "equals": { "stall": { "counter": 3, "duration": 1, "order": 9 } }
         }
       ],
       "turn 4: Encore": [
         {
           "name": "Encore: Blissey is held to Protect for 2 more turns",
           "at": "truth.sides.p2.active.volatiles.encore",
-          "equals": { "move": "protect", "duration": 2 }
+          "equals": { "move": "protect", "duration": 2, "order": 11 }
         },
         {
           "name": "Encore: exactly one move is offered",
@@ -68,14 +68,14 @@
         {
           "name": "Volatiles after Disable was blocked: Encore and the Protect counter, and no Disable",
           "at": "truth.sides.p2.active.volatiles",
-          "equals": { "encore": { "move": "protect", "duration": 1 }, "stall": { "counter": 3, "duration": 1 } }
+          "equals": { "encore": { "move": "protect", "duration": 1, "order": 11 }, "stall": { "counter": 3, "duration": 1, "order": 13 } }
         }
       ],
       "turn 7: Future Sight": [
         {
           "name": "Delayed move: Future Sight is pending on p2's slot, due on turn 8",
           "at": "truth.sides.p2.slotConditions",
-          "equals": { "futuremove": { "move": "futuresight", "endingTurn": 8 } }
+          "equals": { "futuremove": { "move": "futuresight", "endingTurn": 8, "order": 16 } }
         }
       ]
     },
@@ -130,7 +130,7 @@
         {
           "name": "Substitute: it has 75 HP",
           "at": "truth.sides.p1.active.volatiles.substitute",
-          "equals": { "hp": 75 }
+          "equals": { "hp": 75, "order": 10 }
         },
         {
           "name": "Tera: the Tera type is Water, which is also the temporary type change",
@@ -154,7 +154,7 @@
         {
           "name": "Disable: Seismic Toss is disabled for 3 more turns",
           "at": "truth.sides.p2.active.volatiles",
-          "equals": { "disable": { "move": "seismictoss", "duration": 3 } }
+          "equals": { "disable": { "move": "seismictoss", "duration": 3, "order": 5 } }
         },
         {
           "name": "Disable: Seismic Toss is not offered",
@@ -180,7 +180,7 @@
         {
           "name": "Disable: 1 turn left",
           "at": "truth.sides.p2.active.volatiles",
-          "equals": { "disable": { "move": "seismictoss", "duration": 1 } }
+          "equals": { "disable": { "move": "seismictoss", "duration": 1, "order": 5 } }
         },
         {
           "name": "Disable: Seismic Toss is still not offered",
@@ -233,7 +233,7 @@
         {
           "name": "Taunt: 2 more turns",
           "at": "truth.sides.p2.active.volatiles",
-          "equals": { "taunt": { "duration": 2 } }
+          "equals": { "taunt": { "duration": 2, "order": 4 } }
         },
         {
           "name": "Taunt: the status moves Chilly Reception and Thunder Wave are not offered",
@@ -250,7 +250,7 @@
         {
           "name": "Taunt: 1 turn left",
           "at": "truth.sides.p2.active.volatiles",
-          "equals": { "taunt": { "duration": 1 } }
+          "equals": { "taunt": { "duration": 1, "order": 4 } }
         },
         {
           "name": "Taunt: the status moves are still not offered",

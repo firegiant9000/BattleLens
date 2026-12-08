@@ -50,10 +50,13 @@ const ALLOWED_PACKAGE_IMPORTS = {
   'sim-adapter': ['core'],
   'calc-adapter': ['core'],
   tracker: ['core'],
+  'player-view': ['core', 'tracker'],
+  beliefs: ['core', 'player-view'],
   agents: ['core'],
   arena: ['core', 'formats', 'sim-adapter'],
   'oracle-agents': ['core', 'sim-adapter', 'calc-adapter', 'arena'],
   testkit: ['core', 'sim-adapter', 'calc-adapter', 'tracker'],
+  'reasoning-agents': ['core', 'calc-adapter', 'player-view', 'beliefs', 'payoff'],
 };
 
 // Third-party module -> the one folder that may import it.

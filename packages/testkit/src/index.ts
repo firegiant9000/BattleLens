@@ -23,5 +23,12 @@ export type {
   TrackerGameRecord,
   TrackerGameResult,
 } from './tracker-game.js';
-export { HAZARD_IDS, TRACKER_CHECKS, trackerMismatches } from './tracker-check.js';
-export type { TrackerCheck, TrackerMismatch } from './tracker-check.js';
+export {
+  EFFECT_IDS,
+  EMPTY_TURN_HISTORY,
+  HAZARD_IDS,
+  TRACKER_CHECKS,
+  extendTurnHistory,
+  trackerMismatches,
+} from './tracker-check.js';
+export type { HistoryPoint, TrackerCheck, TrackerMismatch, TruthHistory, TurnHistory } from './tracker-check.js';

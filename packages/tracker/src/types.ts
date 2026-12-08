@@ -11,8 +11,25 @@ export interface TrackedBoosts {
   readonly evasion: number;
 }
 
+/** `original` is false once the stream has shown the item or ability came from elsewhere (Trick, Thief, Skill Swap, Mummy). */
+export type TrackedItem =
+  | { readonly state: 'unseen' }
+  | { readonly state: 'held'; readonly id: string; readonly original: boolean }
+  | { readonly state: 'gone'; readonly id: string | null; readonly original: boolean }; // id: what it was, when the stream named it
+
+export interface TrackedAbility {
+  readonly id: string;
+  readonly original: boolean;
+}
+
 /** What the protocol stream has shown about one Pokémon. */
 export interface TrackedPokemon {
+  /** The name its protocol lines call it by; unique within its side. */
+  readonly name: string;
+  /** The forme the first line that showed it gave. It never changes, whatever the forme becomes. */
+  readonly firstSpecies: string;
+  readonly level: number;
+  readonly fainted: boolean;
   /** The name of the forme the stream shows, for example `Charizard-Mega-Y`. */
   readonly species: string;
   /**
@@ -33,6 +50,37 @@ export interface TrackedPokemon {
    * the Pokémon that was imitated.
    */
   readonly moves: readonly string[];
+  /** The item: not shown yet, held, or lost (eaten, knocked off, tricked away and the like). */
+  readonly item: TrackedItem;
+  /** The ability the stream shows; `null` until it shows one. */
+  readonly ability: TrackedAbility | null;
+  /** The type name it Terastallized into, for example `Water`; `null` until it has. */
+  readonly teraType: string | null;
+  /**
+   * For each id in `moves`, how many times the stream showed it used. A move another move called
+   * (Sleep Talk, Metronome), a move continued by a lock (Outrage) and Struggle are not counted.
+   */
+  readonly moveUses: Readonly<Record<string, number>>;
+  /**
+   * The turn the stream was at when it showed the Pokémon come in (switch or drag), the last time it did;
+   * `null` for one the stream showed without a switch. A lead has turn 0. An Illusion reveal is not a
+   * new arrival. A Baton Pass or Shed Tail switch is a new arrival, so the turn is that of the last `switch` or
+   * `drag` line that brought it in, whichever move or item made the switch.
+   */
+  readonly enteredTurn: number | null;
+  /** For `slp` and `tox`, the turn of the line that gave the status; `null` for any other status or none. */
+  readonly statusBegan: number | null;
+  /** The effects on it the stream showed start and not end, sorted by id; empty unless it is the active Pokémon. */
+  readonly effects: readonly TrackedEffect[];
+}
+
+export interface TrackedEffect {
+  /** The protocol's id: `confusion`, `substitute`, `leechseed`, `taunt`, `encore`... */
+  readonly id: string;
+  /** The turn of the line that started it. */
+  readonly began: number;
+  /** The move it is tied to where the stream names one (Encore, Disable), as an id; `null` otherwise. */
+  readonly move: string | null;
 }
 
 export interface TrackedSide {
@@ -41,8 +89,35 @@ export interface TrackedSide {
    * the active Pokémon fainted until its replacement is shown: the protocol client empties the slot.
    */
   readonly active: TrackedPokemon | null;
+  /**
+   * Every Pokémon of the side the stream has shown, in the order first shown, one entry per name. One
+   * on the bench keeps the HP, status and moves it had when it left. `active` equals `team[activeIndex]`.
+   */
+  readonly team: readonly TrackedPokemon[];
+  /** The index in `team` of `active`; `null` exactly when `active` is `null`. */
+  readonly activeIndex: number | null;
+  /** How many Pokémon the side has, as the stream's team size line says (6 until it does). */
+  readonly size: number;
+  /** How many entries of `team` are fainted. */
+  readonly faintedCount: number;
   /** The ids of the side conditions in effect (entry hazards, screens and the like), sorted. */
   readonly conditions: readonly string[];
+  /** The same conditions with their layers and the turn the first layer began, sorted by id; its ids are exactly `conditions`. */
+  readonly conditionStates: readonly TrackedCondition[];
+}
+
+export interface TrackedCondition {
+  readonly id: string;
+  /** Spikes and Toxic Spikes count up with each layer; every other condition has 1. */
+  readonly layers: number;
+  /** The turn of the line that set the first layer; the turn the client was at when it was fed. */
+  readonly began: number;
+}
+
+export interface TrackedFieldEffect {
+  readonly id: string;
+  /** The turn of the line that started it. */
+  readonly began: number;
 }
 
 /** The battle as one protocol stream has shown it. It holds nothing the stream did not carry. */
@@ -51,5 +126,11 @@ export interface TrackedBattle {
   readonly turn: number;
   /** The weather's id as the protocol and the simulator write it (`sunnyday`, `desolateland`), or `null`. */
   readonly weather: string | null;
+  /** The turn of the `|-weather|` line that set it (an `[upkeep]` line does not change it); `null` exactly when `weather` is. */
+  readonly weatherBegan: number | null;
+  /** The terrain, by the id the simulator writes (`electricterrain`), or `null`. */
+  readonly terrain: TrackedFieldEffect | null;
+  /** Trick Room, Gravity and the like, sorted by id. */
+  readonly fieldEffects: readonly TrackedFieldEffect[];
   readonly sides: Readonly<Record<SideId, TrackedSide>>;
 }

@@ -37,6 +37,14 @@ const CASES: readonly (readonly [string, () => unknown, string, string | null])[
     'calculator-error',
     'calculator-exception',
   ],
+  [
+    'a thrown AdapterError for a species the set table does not list',
+    () => {
+      throw new AdapterError('unlisted-species', 'no sets');
+    },
+    'calculator-error',
+    'unlisted-species',
+  ],
 ];
 
 /** Behaves as random; at its `nth` decision answers with `third(observation)`. Counts the calls of each side. */

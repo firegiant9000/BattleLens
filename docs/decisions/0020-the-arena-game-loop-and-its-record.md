@@ -4,7 +4,7 @@ Date: 2026-12-03. Status: accepted.
 
 ## Context
 
-The third wave of `docs/STAGE1_PLAN.md` (tasks S1-09 to S1-12) builds the first agents and the first
+The third wave of the Stage 1 implementation plan (tasks S1-09 to S1-12) builds the first agents and the first
 arena code on the pieces of wave 2 (decision 0019): `choose`, `LegalAction`, `mulberry32` and the
 player-view types of `core`. This record says what the wave built, what it decided where the
 specification left the choice to the builder, and what it measured.
