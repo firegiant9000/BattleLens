@@ -611,6 +611,18 @@ describe('rebuild', () => {
       expect(nextTurnDifference(real, description, 'p2', 1)?.line).toBeUndefined();
     });
 
+    it("Double Shock's '???' type is accepted and kept", () => {
+      const pawmot = lines('Pawmot @ Leftovers', ['Ability: Volt Absorb'], ['Double Shock', 'Close Combat']);
+      const ferrothorn = lines('Ferrothorn @ Leftovers', ['Ability: Iron Barbs'], ['Iron Defense']);
+      const real = scripted(pawmot, ferrothorn);
+      step(real, { p1: { kind: 'move', slot: 1 }, p2: { kind: 'move', slot: 1 } });
+      const description = viewOf(real, 'p1');
+      const own = description.looking.team[0] as PositionPokemon;
+      expect(own.types).toEqual(['???', 'Fighting']);
+      expect(team(rebuild(description), 'p1')[0]?.types).toEqual(['???', 'Fighting']);
+      expect(nextTurnDifference(real, description, 'p1', 1)?.line).toBeUndefined();
+    });
+
     it('an Aegislash in Blade forme returns to Shield when it switches out', () => {
       const aegislash = lines('Aegislash @ Leftovers', ['Ability: Stance Change'], ['Shadow Ball', "King's Shield"]);
       const real = scripted(`${aegislash}\n\n${blissey}`, blissey);

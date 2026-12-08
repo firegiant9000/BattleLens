@@ -255,7 +255,8 @@ function validatePokemon(dex: Dex, side: SideId, pokemon: Described, turn: numbe
     throw new SimulatorError(`${who} has tried to move ${pokemon.statusAttempts} times while asleep`);
   }
   for (const type of pokemon.types ?? []) {
-    if (!dex.types.get(type).exists) throw new SimulatorError(`the format has no type ${JSON.stringify(type)} (${who})`);
+    // '???' is the type Burn Up and Double Shock leave in place of the one they remove; the dex has no entry for it.
+    if (type !== '???' && !dex.types.get(type).exists) throw new SimulatorError(`the format has no type ${JSON.stringify(type)} (${who})`);
   }
   checkTurnNumber(pokemon.enteredTurn, turn, `the turn ${who} entered`);
   for (const effect of pokemon.effects) {
