@@ -159,6 +159,7 @@ const ADAPTER_REASONS: ReadonlySet<string> = new Set<AdapterErrorReason>([
   'unsupported-species',
   'calculator-exception',
   'protocol-exception',
+  'unlisted-species',
 ]);
 
 /** The error's `reason` when it is one of the AdapterError reasons; null for anything else or a throwing read. */

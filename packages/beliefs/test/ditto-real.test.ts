@@ -84,21 +84,23 @@ describe('the belief about an Imposter Ditto in a played game', () => {
         const ownView = createPlayerView(game);
         return (observation): Action => {
           const own = ownView(observation);
+          // The inner agent is handed every observation, so its tracker sees every line; the switch replaces its answer.
+          const answer = decide(observation);
           const active = own.tracked.sides[own.side].active;
           if (own.team.find((p) => p.active)?.species === 'Ditto' && active !== null && active.species !== 'Ditto') {
             const out = observation.legalActions.find((a) => a.kind === 'switch');
             if (out !== undefined) return out;
           }
-          return decide(observation);
+          return answer;
         };
       },
     };
     const agents: Record<SideId, PlayerAgent> = { p1: leaving, p2: watching };
     // Each game is a different battle seed; p1 takes its transformed Ditto off the field, so p2 sees it before and
-    // while transformed (first game: it stays), and after it left. Some games end early on a calculator error of
-    // p1's agent, which is no concern of the belief.
+    // while transformed (first game: it stays), and after it left. No game may be compromised.
+    const compromised: unknown[] = [];
     for (let s = 0; s < 31; s++) {
-      playGame({
+      const record = playGame({
         format: RANDOM,
         seed: seed4(s),
         teams: { p1: team(TEAM_WITH_DITTO), p2: team(1022) },
@@ -106,7 +108,9 @@ describe('the belief about an Imposter Ditto in a played game', () => {
         agentSeeds: { p1: 1, p2: 2 },
         provenance: PROVENANCE,
       });
+      if (record.compromised !== null) compromised.push({ seed: s, ...record.compromised });
     }
+    expect(compromised).toEqual([]);
     expect(misses).toEqual([]);
     // The game really reached each phase the belief is asked about.
     expect([...phases.keys()].sort()).toEqual(['active-plain', 'active-transformed', 'bench-plain', 'left-after-transform']);

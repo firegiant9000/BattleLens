@@ -76,3 +76,7 @@ evidence". This record does, and records the map from a first-shown forme to the
 - Beliefs for a Pokémon first shown as a base species that may be the other forme are broader than they need to
   be (Greninja holds the sets of Greninja-Bond too); later evidence narrows them.
 - The new error reason is `unlisted-species` (`ARCHITECTURE.md`, section 3).
+- The arena's list of AdapterError reasons it records as the detail (`calculator-error`, spec 6.10) gains
+  `unlisted-species`. This is the one change to the arena, and spec 6.10 requires it: an agent's AdapterError is
+  recorded with its own reason as the detail. The record's schema and every Stage 1 interface are unchanged. The
+  later reason for a position that could not be rebuilt will be added to that list the same way.
