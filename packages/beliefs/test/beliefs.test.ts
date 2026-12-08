@@ -3,7 +3,7 @@ import type { SideId } from '@battlelens/core';
 import type { PlayerView } from '@battlelens/player-view';
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { beliefsOf, makeSetTable, sampleSets } from '../src/index.js';
+import { beliefsOf, makeSetTable, sampleSets, startBelief } from '../src/index.js';
 import type { Belief, PokemonSet, SetTable, Spread, TableSet } from '../src/index.js';
 
 const spread = (n: number): Spread => ({ hp: n, atk: n, def: n, spa: n, spd: n, spe: n });
@@ -75,6 +75,19 @@ const one = (shown: Shown, table: SetTable = TABLE): Belief => {
 
 const plainOf = ({ count: _count, ...set }: TableSet): PokemonSet => set;
 const sum = (belief: Belief): number => belief.sets.reduce((total, w) => total + w.weight, 0);
+
+describe('startBelief', () => {
+  it('is the belief with no evidence: the start of beliefsOf, for the species a Pokémon was first shown as', () => {
+    const start = startBelief('Garchomp', 'Garchomp', TABLE);
+    expect(start).toEqual(one({ firstSpecies: 'Garchomp', name: 'Garchomp' }));
+    expect(start.fits).toBe(true);
+    expect(start.sets.map((w) => w.weight)).toEqual([0.5, 0.3, 0.2]);
+  });
+
+  it('throws unlisted-species for a species the table lacks', () => {
+    expect(() => startBelief('x', 'Missingno', TABLE)).toThrow(AdapterError);
+  });
+});
 
 describe('beliefsOf', () => {
   it("with no evidence, the belief is the table's sets by count", () => {

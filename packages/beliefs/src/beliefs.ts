@@ -116,6 +116,11 @@ function weighted(sets: readonly TableSet[]): WeightedSet[] {
   return sets.map((set) => ({ set: plain(set), weight: set.count / total }));
 }
 
+/** The belief with no evidence: the sets of every table key the first-shown forme can stand for, by count. */
+export function startBelief(name: string, firstSpecies: string, table: SetTable): Belief {
+  return { name, species: firstSpecies, fits: true, sets: weighted(startSets(firstSpecies, table)) };
+}
+
 /** One belief per Pokémon of the opposing side's tracked team, in its order. */
 export function beliefsOf(view: PlayerView, table: SetTable): Belief[] {
   const opposing = view.tracked.sides[opponentOf(view.side)];
