@@ -25,6 +25,9 @@ import { classify, heroIdents, ILLUSION_LEVEL_HINT, nextTurn, withoutClock } fro
 const RANDOM = toFormatId('gen9randombattle');
 const SIDES: readonly SideId[] = ['p1', 'p2'];
 const GAMES = tierSize({ smoke: 14, full: 70 });
+// Each test below plays GAMES seeded games. At the full tier CI took up to about 140 s for one of them (Windows),
+// so the limit is the one rebuild-fidelity.test.ts uses, well inside the nightly job's 30 minutes.
+const SLOW = 600_000;
 
 function newBattle(game: number): SimBattle {
   return create({
@@ -185,7 +188,7 @@ function scripted(p1: string, p2: string): SimBattle {
 }
 
 describe('rebuild', () => {
-  it('the rebuilt battle is at the described turn, with a move request for both sides', { timeout: 60_000 }, () => {
+  it('the rebuilt battle is at the described turn, with a move request for both sides', { timeout: SLOW }, () => {
     const count = eachPlain(GAMES, (_real, description) => {
       const rebuilt = rebuild(description);
       expect(statusOf(rebuilt).turn).toBe(description.turn);
@@ -195,7 +198,7 @@ describe('rebuild', () => {
     expect(count).toBeGreaterThan(tierSize({ smoke: 40, full: 200 }));
   });
 
-  it("the looking side's request shows the stats, HP and moves of the real request", { timeout: 60_000 }, () => {
+  it("the looking side's request shows the stats, HP and moves of the real request", { timeout: SLOW }, () => {
     eachPlain(GAMES, (real, description, looking) => {
       const rebuilt = rebuild(description);
       const want = moveRequestOf(real, looking);
@@ -205,7 +208,7 @@ describe('rebuild', () => {
     });
   });
 
-  it('HP, fainted flags, status, stat stages, items, PP and Tera are the described ones', { timeout: 60_000 }, () => {
+  it('HP, fainted flags, status, stat stages, items, PP and Tera are the described ones', { timeout: SLOW }, () => {
     let opposingStatsKnown = 0;
     eachPlain(GAMES, (real, description, looking) => {
       const rebuilt = rebuild(description);
@@ -231,7 +234,7 @@ describe('rebuild', () => {
     expect(opposingStatsKnown).toBeGreaterThan(0);
   });
 
-  it('a bad poison keeps its stage, from exact and from the turn it began', { timeout: 120_000 }, () => {
+  it('a bad poison keeps its stage, from exact and from the turn it began', { timeout: SLOW }, () => {
     let fromExact = 0;
     let fromTurn = 0;
     const wrong: string[] = [];
@@ -341,7 +344,7 @@ describe('rebuild', () => {
     }
   });
 
-  it('opposing Pokémon that have not appeared are absent, and the side still has what the description says is left', { timeout: 60_000 }, () => {
+  it('opposing Pokémon that have not appeared are absent, and the side still has what the description says is left', { timeout: SLOW }, () => {
     const { description: base } = startOf(2);
     const looking = base.lookingSide;
     const opposing = other(looking);
@@ -431,7 +434,7 @@ describe('rebuild', () => {
     expect(() => rebuild(description)).toThrow(/no base species/);
   });
 
-  it('the same description gives the same next turn, and a JSON copy of it does too', { timeout: 60_000 }, () => {
+  it('the same description gives the same next turn, and a JSON copy of it does too', { timeout: SLOW }, () => {
     let played = 0;
     eachPlain(Math.ceil(GAMES / 2), (_real, description) => {
       const copy = JSON.parse(JSON.stringify(description)) as PositionDescription;
@@ -508,7 +511,7 @@ describe('rebuild', () => {
     });
   });
 
-  it('the next turn of the rebuilt battle is the real next turn: same log, same request', { timeout: 120_000 }, () => {
+  it('the next turn of the rebuilt battle is the real next turn: same log, same request', { timeout: SLOW }, () => {
     const unexplained: string[] = [];
     const groups: Record<string, number> = {};
     let identical = 0;
@@ -537,7 +540,7 @@ describe('rebuild', () => {
     expect(identical + Object.values(groups).reduce((a, b) => a + b, 0)).toBe(positions);
   });
 
-  it('the described stats survive the looking side switching out and back in, as in the real battle', { timeout: 120_000 }, () => {
+  it('the described stats survive the looking side switching out and back in, as in the real battle', { timeout: SLOW }, () => {
     const namesOf = (battle: SimBattle, side: SideId) => pokemonOf(moveRequestOf(battle, side)).map((p) => ({ ident: p.ident, stats: p.stats }));
     const slotOf = (battle: SimBattle, side: SideId, name: string) =>
       pokemonOf(moveRequestOf(battle, side)).findIndex((p) => String(p.ident).endsWith(`: ${name}`)) + 1;
@@ -937,7 +940,7 @@ describe('rebuild', () => {
       ).toThrow(/transformed/);
     });
 
-    it('every effect id in REBUILD_EFFECTS can be set and leaves the new battle without a half-started effect', { timeout: 120_000 }, () => {
+    it('every effect id in REBUILD_EFFECTS can be set and leaves the new battle without a half-started effect', { timeout: SLOW }, () => {
       const d = startOf(3).description;
       const move = activeMoves(d)[0]?.id as string;
       const sets = {
@@ -993,7 +996,7 @@ describe('rebuild', () => {
       };
     }
 
-    it('at every position of the seeded games the rebuilt effects, transform and boosts equal the real ones', { timeout: 120_000 }, () => {
+    it('at every position of the seeded games the rebuilt effects, transform and boosts equal the real ones', { timeout: SLOW }, () => {
       const seen: Record<string, number> = {};
       const count = eachPlain(GAMES, (real, description) => {
         const rebuilt = rebuild(description);
@@ -1182,7 +1185,7 @@ describe('rebuild', () => {
       if (bench.some((p) => !p.active)) expect(() => rebuild({ ...d, looking: { ...d.looking, team: bench } })).toThrow(/not active/);
     });
 
-    it("a description shaped like a player's view (turn each effect began, no exact numbers) rebuilds at every seeded position, with the turns left of the fixed-length effects", { timeout: 240_000 }, () => {
+    it("a description shaped like a player's view (turn each effect began, no exact numbers) rebuilds at every seeded position, with the turns left of the fixed-length effects", { timeout: SLOW }, () => {
       const EXTENDING = ['lightclay', 'damprock', 'heatrock', 'smoothrock', 'icyrock', 'terrainextender'];
       const DETERMINISTIC = ['tailwind', 'trickroom', 'reflect', 'lightscreen', 'auroraveil', 'raindance', 'sunnyday', 'sandstorm', 'snowscape', 'hail',
         'electricterrain', 'grassyterrain', 'mistyterrain', 'psychicterrain'];
