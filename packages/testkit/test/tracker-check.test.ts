@@ -887,8 +887,20 @@ describe('the turn checks', () => {
       const trapped = { volatiles: { partiallytrapped: { duration: 4, source: 'wrap' } } };
       const hTrap = hist({ effectsBegan: { p1: { partiallytrapped: 2 }, p2: {} } });
       expect(turnRun((p) => withP1(p, { effects: [] }, trapped), hTrap)).toEqual(['effects']);
-      expect(turnRun((p) => withP1(p, { effects: [{ id: 'firespin', began: 2, move: null }] }, trapped), hTrap)).toEqual(['effects']);
       expect(turnRun((p) => withP1(p, { effects: [{ id: 'wrap', began: 2, move: null }] }, trapped), hTrap)).toEqual([]);
+      // Another tracked effect that the forward check passes: only the reverse direction can fail this.
+      const both = { volatiles: { ...truthEncore.volatiles, ...trapped.volatiles } };
+      const hBoth = hist({ effectsBegan: { p1: { encore: 2, partiallytrapped: 2 }, p2: {} } });
+      expect(turnRun((p) => withP1(p, { effects: [encore] }, both), hBoth)).toEqual(['effects']);
+      expect(turnRun((p) => withP1(p, { effects: [encore, { id: 'wrap', began: 2, move: null }] }, both), hBoth)).toEqual([]);
+    });
+    it('accepts a tracked protect for any protecting move\'s volatile, and fails one the tracker lacks', () => {
+      const shield = { id: 'protect', began: 2, move: null };
+      const hShield = hist({ effectsBegan: { p1: { spikyshield: 2 }, p2: {} } });
+      const truthShield = { volatiles: { spikyshield: {} } };
+      expect(turnRun((p) => withP1(p, { effects: [shield] }, truthShield), hShield)).toEqual([]);
+      expect(turnRun((p) => withP1(p, { effects: [] }, truthShield), hShield)).toEqual(['effects']);
+      expect(turnRun((p) => withP1(p, { effects: [shield] }, {}), hShield)).toEqual(['effects']);
       // A truth volatile no row targets is not compared.
       expect(turnRun((p) => withP1(p, { effects: [] }, { volatiles: { somethingelse: {} } }))).toEqual([]);
     });

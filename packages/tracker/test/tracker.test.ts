@@ -885,6 +885,27 @@ describe('tracker effects the client adds on lines other than |-start|', () => {
   });
 });
 
+describe('tracker traps, which the protocol announces only with |-activate|', () => {
+  it('a partial trap shows under its move with the turn, and goes with its |-end| line', () => {
+    const tracker = started('|turn|1', '|turn|2', '|-activate|p1a: Blissey|move: Fire Spin|[of] p2a: Caterpie');
+    expect(p1(tracker).active?.effects).toEqual([{ id: 'firespin', began: 2, move: null }]);
+    feed(tracker, ['|turn|3', '|-damage|p1a: Blissey|600/651|[from] move: Fire Spin|[partiallytrapped]']);
+    expect(p1(tracker).active?.effects.map((e) => e.id)).toEqual(['firespin']);
+    feed(tracker, ['|-end|p1a: Blissey|Fire Spin|[partiallytrapped]']);
+    expect(p1(tracker).active?.effects).toEqual([]);
+  });
+
+  it('a trapped Pokémon shows trapped until it switches out or the Pokémon that trapped it leaves', () => {
+    const tracker = started('|turn|1', '|-activate|p1a: Blissey|trapped');
+    expect(p1(tracker).active?.effects).toEqual([{ id: 'trapped', began: 1, move: null }]);
+    feed(tracker, ['|turn|2', '|switch|p2a: Pidgey|Pidgey, L1, M|100/100']);
+    expect(p1(tracker).active?.effects).toEqual([]);
+    feed(tracker, ['|-activate|p1a: Blissey|trapped', '|switch|p1a: Chansey|Chansey, F|450/450']);
+    expect(p1(tracker).active?.effects).toEqual([]);
+    expect(p1(tracker).team[0]?.effects).toEqual([]);
+  });
+});
+
 describe('tracker Illusion reveal and an earlier sleep', () => {
   it('keeps the real Pokémon\'s own sleep turn when it comes back asleep under a disguise', () => {
     const tracker = createTracker();

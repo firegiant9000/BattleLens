@@ -195,6 +195,17 @@ export function extendTurnHistory(before: TurnHistory, previous: HistoryPoint | 
   };
 }
 
+/** The volatiles the simulator keeps for the protecting moves, which all show to the client as `-singleturn … Protect`. */
+export const PROTECT_FAMILY: readonly string[] = [
+  'protect',
+  'spikyshield',
+  'kingsshield',
+  'banefulbunker',
+  'obstruct',
+  'silktrap',
+  'burningbulwark',
+];
+
 /**
  * The simulator's volatile id for each effect id the tracker holds (the protocol's id, lower-cased, with
  * Stockpile, Perish Song and the two paradox abilities as one id each). A string row says the simulator
@@ -266,8 +277,30 @@ export const EFFECT_IDS: Readonly<Record<string, string | null>> = {
   thundercage: 'partiallytrapped',
   // One-turn effects the client files from `|-singleturn|` lines: each move's `volatileStatus` in its move data
   // (Protect, Roost), a condition of one turn.
-  protect: 'protect',
+  protect: 'protect', // also any of PROTECT_FAMILY: the other protecting moves write `-singleturn … Protect` too
   roost: 'roost',
+  maxguard: 'maxguard',
+  endure: 'endure',
+  followme: 'followme',
+  ragepowder: 'ragepowder',
+  spotlight: 'spotlight',
+  helpinghand: 'helpinghand',
+  magiccoat: 'magiccoat',
+  snatch: 'snatch',
+  grudge: 'grudge',
+  rage: 'rage',
+  beakblast: 'beakblast',
+  focuspunch: 'focuspunch',
+  shelltrap: 'shelltrap',
+  // Side conditions in the simulator (the move's `sideCondition`), which the client files as a volatile.
+  craftyshield: null,
+  matblock: null,
+  quickguard: null,
+  wideguard: null,
+  instruct: null, // the simulator writes `-singleturn` for Instruct and adds no volatile
+  // The effects the tracker takes from `-activate` lines (the client holds no volatile for them).
+  gmaxcentiferno: 'partiallytrapped',
+  gmaxsandblast: 'partiallytrapped',
   // Client-only: the client keeps an entry for these and the simulator keeps no volatile.
   typechange: null, // a type change is held in the Pokémon's types
   typeadd: null, // an added type (Forest's Curse, Trick-or-Treat) is held in the Pokémon's types
@@ -601,8 +634,10 @@ export function trackerMismatches(
         problems.push(`${effect.id} has no row in EFFECT_IDS`);
         continue;
       }
-      const simId = EFFECT_IDS[effect.id];
+      let simId = EFFECT_IDS[effect.id];
       if (simId === null || simId === undefined) continue;
+      // Every protecting move writes `-singleturn … Protect`; the simulator keeps the move's own volatile.
+      if (simId === 'protect') simId = PROTECT_FAMILY.find((id) => ownKey(actual.volatiles, id) !== undefined) ?? simId;
       const volatile = ownKey(actual.volatiles, simId);
       if (volatile === undefined) {
         problems.push(`${effect.id} not in truth's volatiles (${Object.keys(actual.volatiles).join(',') || 'none'})`);
@@ -620,8 +655,10 @@ export function trackerMismatches(
       }
     }
     // The other way: a volatile in the truth that some row targets must be tracked under a row that targets it.
-    const trackedTargets = new Set(tracked.effects.map((effect) => EFFECT_IDS[effect.id]).filter((id) => typeof id === 'string'));
-    const rowTargets = new Set(Object.values(EFFECT_IDS).filter((id): id is string => typeof id === 'string'));
+    const trackedTargets = new Set<string>(tracked.effects.map((effect) => EFFECT_IDS[effect.id]).filter((id) => typeof id === 'string'));
+    const rowTargets = new Set<string>(Object.values(EFFECT_IDS).filter((id): id is string => typeof id === 'string'));
+    if (trackedTargets.has('protect')) for (const id of PROTECT_FAMILY) trackedTargets.add(id);
+    for (const id of PROTECT_FAMILY) rowTargets.add(id);
     for (const simId of Object.keys(actual.volatiles)) {
       if (rowTargets.has(simId) && !trackedTargets.has(simId)) problems.push(`${simId} in truth's volatiles, not tracked`);
     }

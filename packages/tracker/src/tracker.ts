@@ -222,6 +222,12 @@ function noteTurns(
   if (key === null) return;
   const turn = state.battle.turn;
   const effects = state.effects;
+  if (type === 'switch' || type === 'drag' || type === 'faint') {
+    // The simulator ends `trapped` without a line when the Pokémon that trapped leaves, in singles the foe.
+    const foe = key.startsWith('p1') ? state.battle.p2.active[0] : state.battle.p1.active[0];
+    // The client keeps the volatile too, so it is taken from the client (`dropRemoved` then drops the entry).
+    foe?.removeVolatile('trapped' as Parameters<NonNullable<typeof foe>['removeVolatile']>[0]);
+  }
   if (type === 'switch' || type === 'drag') {
     const out = before.activeKey !== null ? effects.get(before.activeKey) : undefined;
     if (before.activeKey !== null) effects.delete(before.activeKey);
@@ -315,7 +321,14 @@ function dropRemoved(state: TrackerState): void {
  */
 function noteAdded(state: TrackerState): void {
   // Held by the view elsewhere (the species, the Terastallized type), so an entry would say it twice.
-  const inSpecies = new Set(['formechange', 'transform', 'terastallize']);
+  const inSpecies = new Set([
+    'formechange',
+    'transform',
+    'terastallize',
+    // The client's own marks for the held item (`|-enditem|`, `|-item|`), which the view's item field already says.
+    'itemremoved',
+    'airballoon',
+  ]);
   for (const [id, side] of [['p1', state.battle.p1], ['p2', state.battle.p2]] as const) {
     const active = side.active[0];
     if (!active) continue;
