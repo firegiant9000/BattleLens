@@ -6,11 +6,14 @@ import { playGame } from '@battlelens/arena';
 import type { GameRecord, OracleAgent, OracleObservation } from '@battlelens/arena';
 import { movesFirst } from '@battlelens/agents';
 import { oracleMaxDamage } from '@battlelens/oracle-agents';
-import { create, generateTeam, truthOf } from '@battlelens/sim-adapter';
+import { damageRolls } from '@battlelens/calc-adapter';
+import type { DamageRolls } from '@battlelens/calc-adapter';
+import { create, generateTeam, moveInfo, truthOf } from '@battlelens/sim-adapter';
 import { seed4, tierSize } from '@battlelens/testkit';
 import { createPlayerView } from '@battlelens/player-view';
 import type { PlayerView, TrackedPokemon } from '@battlelens/player-view';
-import { makeSetTable } from '@battlelens/beliefs';
+import { readFileSync } from 'node:fs';
+import { beliefsOf, makeSetTable, parseSetTable } from '@battlelens/beliefs';
 import type { Belief, PokemonSet, SetTable, TableSet } from '@battlelens/beliefs';
 import { beliefMaxDamage, beliefMaxDamageExplained, decideByDamage, defendersOf } from '../src/index.js';
 
@@ -81,14 +84,32 @@ const HP_MOVES: ReadonlySet<string> = new Set([
   'naturesmadness', 'superfang', 'ruination', 'finalgambit', 'endeavor', 'counter', 'mirrorcoat', 'metalburst',
 ]);
 
+/** The volatiles the calculator reads (corrected mode) and `decideByDamage` hands it as `{}`: the ability switches and boosted stats. */
+const DAMAGE_VOLATILES: ReadonlySet<string> = new Set(['flashfire', 'slowstart', 'unburden', 'protosynthesis', 'quarkdrive']);
+
 interface Difference {
   readonly battle: number;
   readonly turn: number;
-  readonly own: { readonly species: string; readonly firstSpecies: string; readonly transformed: boolean; readonly volatiles: readonly string[] };
-  readonly opposing: { readonly species: string; readonly firstSpecies: string; readonly truthSpecies: string; readonly transformed: boolean; readonly volatiles: readonly string[] };
+  readonly own: {
+    readonly species: string;
+    readonly firstSpecies: string;
+    readonly transformed: boolean;
+    readonly volatiles: readonly string[];
+    readonly effects: readonly string[];
+  };
+  readonly opposing: {
+    readonly species: string;
+    readonly firstSpecies: string;
+    readonly truthSpecies: string;
+    readonly transformed: boolean;
+    readonly volatiles: readonly string[];
+    readonly effects: readonly string[];
+  };
   readonly oracleAction: Action;
   readonly ruleAction: Action;
   readonly moves: readonly { readonly slot: number; readonly id: string; readonly mean: number | null }[];
+  /** The oracle's score for each damaging move (null for a status move), by the same query the oracle makes. */
+  readonly oracleScores: readonly { readonly slot: number; readonly id: string; readonly score: number | null }[];
   readonly hp: { readonly tracked: number; readonly truthHp: number; readonly truthMaxHp: number };
   readonly cause: Cause;
 }
@@ -101,13 +122,17 @@ function causeOf(f: Facts): Cause {
   if (f.opposing.transformed) return 'opposing-transformed';
   const differing = f.moves.filter((m) => m.slot === slotOf(f.oracleAction) || m.slot === slotOf(f.ruleAction));
   const fraction = f.hp.truthHp !== f.hp.truthMaxHp;
-  if (fraction && (f.moves.some((m) => HP_MOVES.has(m.id)) || differing.some((m) => HP_MOVES.has(m.id)))) return 'hp-fraction';
-  if (f.own.volatiles.length > 0 || f.opposing.volatiles.length > 0) return 'volatile';
+  if (fraction && differing.some((m) => HP_MOVES.has(m.id))) return 'hp-fraction';
+  if ([...f.own.volatiles, ...f.opposing.volatiles].some((v) => DAMAGE_VOLATILES.has(v))) return 'volatile';
   if (f.opposing.species !== f.opposing.truthSpecies || f.own.species !== f.own.firstSpecies) return 'forme';
   return 'unexplained';
 }
 
 const slotOf = (a: Action): number => (a.kind === 'default' ? 0 : a.slot);
+
+const meanOf = (values: readonly number[]): number => values.reduce((sum, v) => sum + v, 0) / values.length;
+/** The oracle's score: the exact mean of the rolls; a multi-hit move: the sum of the means of its hits. */
+const scoreOf = (rolls: DamageRolls): number => (rolls.kind === 'single' ? meanOf(rolls.rolls) : rolls.hits.reduce((sum, hit) => sum + meanOf(hit), 0));
 
 type MoveAction = Extract<LegalAction, { kind: 'move' }>;
 
@@ -161,6 +186,17 @@ function run(games: number): { run: Run; compromised: unknown[] } {
             result.agreed += 1;
             return answer;
           }
+          // The oracle's score for each move, by the query it makes (truth for both sides, the truth's field).
+          const oracleScores = decided.explanation.moves.map((m) => {
+            if (moveInfo(RANDOM, m.id).category === 'Status') return { slot: m.slot, id: m.id, score: null };
+            const rolls = damageRolls({
+              attacker: { active: truthOwn, conditions: observation.truth.sides[observation.side].conditions },
+              defender: { active: truthOther, conditions: observation.truth.sides[other].conditions },
+              field: { weather: observation.truth.weather, terrain: observation.truth.terrain },
+              move: m.id,
+            });
+            return { slot: m.slot, id: m.id, score: scoreOf(rolls) };
+          });
           const facts: Facts = {
             battle,
             turn: view.tracked.turn,
@@ -169,6 +205,7 @@ function run(games: number): { run: Run; compromised: unknown[] } {
               firstSpecies: ownTracked.firstSpecies,
               transformed: truthOwn.transformed,
               volatiles: Object.keys(truthOwn.volatiles).sort(byCodeUnit),
+              effects: ownTracked.effects.map((e) => e.id),
             },
             opposing: {
               species: tracked.species,
@@ -176,10 +213,12 @@ function run(games: number): { run: Run; compromised: unknown[] } {
               truthSpecies: truthOther.species,
               transformed: truthOther.transformed,
               volatiles: Object.keys(truthOther.volatiles).sort(byCodeUnit),
+              effects: tracked.effects.map((e) => e.id),
             },
             oracleAction: answer,
             ruleAction: decided.action,
             moves: decided.explanation.moves.map((m) => ({ slot: m.slot, id: m.id, mean: m.mean })),
+            oracleScores,
             hp: { tracked: tracked.hp / tracked.maxHp, truthHp: truthOther.hp, truthMaxHp: truthOther.maxHp },
           };
           result.differences.push({ ...facts, cause: causeOf(facts) });
@@ -253,12 +292,24 @@ describe('belief-max-damage', () => {
     expect(defendersOf(belief, asTracked({ item: { state: 'unseen' }, ability: { id: 'asone', original: true } }))[0]!.ability).toBe('pressure');
   });
 
+  it('As One, shown as asone and original, keeps the id of the set the table holds', () => {
+    const suite = parseSetTable(JSON.parse(readFileSync(new URL('../../../fixtures/sets/gen9randombattle.json', import.meta.url), 'utf8')));
+    for (const [species, id] of [['Calyrex-Ice', 'asoneglastrier'], ['Calyrex-Shadow', 'asonespectrier']] as const) {
+      const set = suite.species[species]![0]!;
+      expect(set.ability).toBe(id);
+      const belief: Belief = { name: species, species, fits: true, sets: [{ set: set as PokemonSet, weight: 1 }] };
+      const guesses = defendersOf(belief, asTracked({ item: { state: 'unseen' }, ability: { id: 'asone', original: true } }));
+      expect(guesses.map((g) => g.ability)).toEqual([id]);
+    }
+  });
+
   it('with one set left its answer is decideByDamage with that set', { timeout: 60_000 }, () => {
     const seeds = { p1: 3, p2: 4 };
     const table = tableOf([seeds.p1, seeds.p2], 7);
     const explained = beliefMaxDamageExplained(table);
     let single = 0;
     let byRule = 0;
+    let notFirst = 0;
     const watching = {
       kind: 'player' as const,
       info: explained.info,
@@ -270,14 +321,16 @@ describe('belief-max-damage', () => {
           const now = ownView(observation);
           const target = now.tracked.sides[now.side === 'p1' ? 'p2' : 'p1'].active;
           if (answer.explanation.took === 'rule' && target !== null) {
-            const belief = answer.explanation.belief;
-            expect(belief).not.toBeNull();
-            if (belief!.sets.length === 1) {
+            // The expected belief comes from the table and the view, not from the agent's own answer.
+            const expected = beliefsOf(now, table).find((b) => b.name === target.name);
+            expect(expected).toBeDefined();
+            if (beliefsOf(now, table)[0]!.name !== target.name) notFirst += 1;
+            expect(answer.explanation.belief?.name).toBe(target.name);
+            expect(answer.explanation.belief).toEqual(expected);
+            if (expected!.sets.length === 1) {
               single += 1;
-              expect(answer).toEqual({
-                action: decideByDamage(now, defendersOf(belief!, target)).action,
-                explanation: { ...decideByDamage(now, defendersOf(belief!, target)).explanation, belief },
-              });
+              const decided = decideByDamage(now, defendersOf(expected!, target));
+              expect(answer).toEqual({ action: decided.action, explanation: { ...decided.explanation, belief: expected } });
             }
             byRule += 1;
           } else {
@@ -291,6 +344,8 @@ describe('belief-max-damage', () => {
     expect(record.compromised).toBeNull();
     expect(byRule).toBeGreaterThan(0);
     expect(single).toBeGreaterThan(0);
+    // Some decisions are about a Pokémon that is not first of the opposing team, so the first belief would be the wrong one.
+    expect(notFirst).toBeGreaterThan(0);
   });
 
   it('plays a game with the table of its opponent\'s team, not compromised', { timeout: 60_000 }, () => {
