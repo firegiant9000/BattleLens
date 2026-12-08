@@ -43,6 +43,7 @@ function truthMon(hp: number, maxHp: number, moves: string[]): PokemonTruth {
     hp,
     maxHp,
     gender: 'N',
+    shiny: false,
     transformed: false,
     transformedInto: null,
     stats: { atk: 1, def: 1, spa: 1, spd: 1, spe: 1 },

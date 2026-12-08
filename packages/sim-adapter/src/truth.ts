@@ -167,6 +167,8 @@ export interface PokemonTruth {
   readonly maxHp: number;
   /** `M`, `F`, `N`, or empty when unset. */
   readonly gender: string;
+  /** Whether its set is shiny. */
+  readonly shiny: boolean;
   /** Whether it has taken another Pokémon's appearance and stats with Transform or Imposter. */
   readonly transformed: boolean;
   /** The species name it copied with Transform or Imposter; null when not transformed. */
@@ -337,6 +339,7 @@ function pokemonTruth(pokemon: Pokemon): PokemonTruth {
     hp: pokemon.hp,
     maxHp: pokemon.maxhp,
     gender: pokemon.gender,
+    shiny: pokemon.set.shiny === true,
     transformed: pokemon.transformed,
     transformedInto: pokemon.transformed ? pokemon.species.name : null,
     stats: {

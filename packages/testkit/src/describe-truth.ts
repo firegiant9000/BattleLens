@@ -59,6 +59,7 @@ function positionPokemon(pokemon: PokemonTruth, active: boolean, turn: number): 
     species: pokemon.species,
     hp: { numerator: pokemon.hp, denominator: pokemon.maxHp },
     fainted: pokemon.fainted,
+    shiny: pokemon.shiny,
     status: pokemon.status,
     statusBegan: null,
     ...(pokemon.statusState !== undefined ? { statusExact: pokemon.statusState } : {}),
@@ -144,6 +145,7 @@ function opposing(side: SideTruth, turn: number): PositionDescription['opposing'
   const team = side.team.map(
     (pokemon): OpposingPokemon => ({
       ...positionPokemon(pokemon, side.active !== null && pokemon.name === side.active.name, turn),
+      gender: pokemon.gender,
       set: pokemon.created,
     }),
   );

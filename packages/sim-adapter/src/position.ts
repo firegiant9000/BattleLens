@@ -42,6 +42,8 @@ export interface PositionPokemon {
   readonly species: string;
   readonly hp: { readonly numerator: number; readonly denominator: number };
   readonly fainted: boolean;
+  /** Whether it is shiny; the switch details show it to a player. */
+  readonly shiny: boolean;
   readonly status: string;
   readonly statusBegan: number | null;
   readonly statusExact?: EffectTruth;
@@ -82,6 +84,8 @@ export interface LookingPokemon extends PositionPokemon {
 }
 
 export interface OpposingPokemon extends PositionPokemon {
+  /** As the simulator stores it: `M`, `F`, `N`, or empty. */
+  readonly gender: string;
   readonly set: PositionSet;
 }
 

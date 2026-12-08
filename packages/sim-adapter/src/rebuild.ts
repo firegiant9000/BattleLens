@@ -34,7 +34,10 @@ function isLooking(pokemon: Described): pokemon is LookingPokemon {
  *   `enteredTurn` (0 when `statusBegan` is null); a sleep's length is drawn from a generator started at
  *   `description.seed`, conditional on the turns slept so far (0 when `statusBegan` is null).
  * - `totalFainted` is the team's size minus what it has left: six for the opposing side, the described team's size for the looking side.
- * - An opposing Pokémon's gender is not described, so it is the simulator's own draw from `description.seed`.
+ * - The looking side's stats are given, so each is reproduced by a spread (neutral nature) found with the simulator's own
+ *   formula: the first of EV 85, 84, 252 down to 0, with IV 31, 0, 30 down to 1, that computes the described stat. The
+ *   simulator recomputes stats from the set whenever a Pokémon switches out or changes forme permanently, so a spread
+ *   that only matches once would drift.
  */
 export function rebuild(description: PositionDescription): SimBattle {
   const format = requireFormat(description.format);
@@ -142,18 +145,34 @@ function validatePokemon(dex: Dex, side: SideId, pokemon: Described, turn: numbe
 // ---------------------------------------------------------------------------------------------------------
 // Building.
 
-function packedSet(pokemon: Described): SimSet {
-  const species = pokemon.exactState?.baseSpecies ?? pokemon.species;
+/**
+ * The species a Pokémon is packed as. A Terastallized Ogerpon, Terapagos-Stellar or Morpeko-Hangry has a permanent forme
+ * the simulator reaches only by Terastallizing, so it is packed as the forme it had before (`battleOnly`) and set to the
+ * current one afterwards.
+ */
+function packedSpecies(dex: Dex, pokemon: Described): string {
+  const name = pokemon.exactState?.baseSpecies ?? pokemon.species;
+  if (pokemon.terastallized === null) return name;
+  const species = dex.species.get(name);
+  const teraForme = (species.baseSpecies === 'Ogerpon' && name.endsWith('-Tera')) || name === 'Terapagos-Stellar' || name === 'Morpeko-Hangry';
+  if (!teraForme) return name;
+  const before = species.battleOnly;
+  return typeof before === 'string' ? before : name;
+}
+
+function packedSet(dex: Dex, pokemon: Described): SimSet {
+  const species = packedSpecies(dex, pokemon);
   if (isLooking(pokemon)) {
-    // The stats are overwritten later, so the spread is anything valid.
+    // The spread is replaced in `setPokemon` by one that gives the described stats; a neutral nature keeps that search simple.
     return {
       name: pokemon.name,
       species,
       item: pokemon.item,
       ability: pokemon.ability,
       moves: pokemon.moves.map((move) => move.id),
-      nature: '',
+      nature: 'Serious',
       gender: pokemon.gender,
+      shiny: pokemon.shiny,
       evs: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
       ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 },
       level: pokemon.level,
@@ -161,8 +180,7 @@ function packedSet(pokemon: Described): SimSet {
     };
   }
   const { set } = pokemon;
-  // The set's own item and ability; the current ones are assigned once the battle exists. The set has no gender,
-  // so the simulator draws one.
+  // The set's own item and ability; the current ones are assigned once the battle exists.
   return {
     name: pokemon.name,
     species,
@@ -170,7 +188,8 @@ function packedSet(pokemon: Described): SimSet {
     ability: set.ability,
     moves: [...set.moves],
     nature: set.nature,
-    gender: '',
+    gender: pokemon.gender,
+    shiny: pokemon.shiny,
     evs: { ...set.evs },
     ivs: { ...set.ivs },
     level: set.level,
@@ -180,9 +199,12 @@ function packedSet(pokemon: Described): SimSet {
 
 function build(description: PositionDescription, ordered: Record<SideId, readonly Described[]>, format: SimFormat): Battle {
   const teams = {} as Record<SideId, string>;
-  for (const id of SIDE_IDS) teams[id] = ps.Teams.pack(ordered[id].map(packedSet));
+  const dex = ps.Dex.forFormat(format);
+  for (const id of SIDE_IDS) teams[id] = ps.Teams.pack(ordered[id].map((pokemon) => packedSet(dex, pokemon)));
   // The battle starts with each side's first Pokémon, the described active one, switched in.
   const battle = unwrap(create({ format: format.id, seed: description.seed, teams }));
+  // A format with team preview waits for the leads; the packed first Pokémon are the described active ones.
+  if (battle.requestState === 'teampreview') battle.makeChoices('default', 'default');
   const stand = new ps.PRNG(toSimSeed(description.seed));
 
   wipeStartUp(battle);
@@ -206,6 +228,11 @@ function build(description: PositionDescription, ordered: Record<SideId, readonl
       }
       setPokemon(battle, simPokemon, pokemon, described.teraUsed, description.turn, stand);
     });
+    // What an Illusion user's type shows as is the shown Pokémon's (the simulator compares it at each turn's end).
+    for (const simPokemon of side.pokemon) {
+      const shown = simPokemon.illusion;
+      if (shown) simPokemon.apparentType = shown.terastallized ? shown.terastallized : shown.types.join('/');
+    }
   }
   battle.turn = description.turn;
   disableAndTrap(battle);
@@ -244,6 +271,12 @@ function setPokemon(battle: Battle, p: Pokemon, d: Described, teraUsed: boolean,
   // by the simulator's own recompute (`setSpecies`, which runs no log and does not change the maximum HP set at
   // construction), before HP and, on the looking side, before the given stats overwrite what it computes.
   // The details string keeps the base species for a forme that is not permanent (Morpeko-Hangry), as the simulator's does.
+  if (isLooking(d)) {
+    // The set the simulator recomputes stats from, so that every recompute gives the described stats.
+    const spread = findSpread(battle, dex.species.get(d.species), d);
+    Object.assign(p.set.evs, spread.evs);
+    Object.assign(p.set.ivs, spread.ivs);
+  }
   const details = p.getUpdatedDetails();
   if (d.species !== p.species.name) {
     if (p.setSpecies(dex.species.get(d.species), null) === null) {
@@ -251,6 +284,14 @@ function setPokemon(battle: Battle, p: Pokemon, d: Described, teraUsed: boolean,
     }
   }
   p.details = details;
+  // A Terastallized Ogerpon, Terapagos-Stellar or Morpeko-Hangry was packed as its earlier forme: its permanent forme is
+  // the current one, and it reverts on fainting (`formeRegression`), as after the simulator's own Terastallization.
+  const baseName = exact?.baseSpecies ?? d.species;
+  if (d.terastallized !== null && packedSpecies(dex, d) !== baseName) {
+    p.baseSpecies = dex.species.get(baseName);
+    p.details = p.getUpdatedDetails();
+    p.formeRegression = true;
+  }
   p.baseAbility = exact !== undefined ? toId(exact.baseAbility) : toId(isLooking(d) ? d.ability : d.set.ability);
 
   // Stats of the looking side: given, not computed. Never call setSpecies, formeChange or updateMaxHp after this.
@@ -286,9 +327,15 @@ function setPokemon(battle: Battle, p: Pokemon, d: Described, teraUsed: boolean,
   p.abilityState = battle.initEffectState({ id: p.ability, target: p });
   if (exact !== undefined) Object.assign(p.abilityState, exact.abilityState);
   p.timesAttacked = exact?.timesAttacked ?? 0;
+  // Intrepid Sword and Dauntless Shield boost once per battle, by a flag on the Pokémon, which the Pokémon that is in play
+  // (or an opposing one that has appeared) has already set. Such a Pokémon on the looking side's bench is not described.
+  const appeared = d.active || !isLooking(d);
+  p.swordBoost = appeared && p.baseAbility === 'intrepidsword';
+  p.shieldBoost = appeared && p.baseAbility === 'dauntlessshield';
   p.boosts = { ...d.boosts };
   p.lastMove = d.lastMove === null ? null : dex.getActiveMove(d.lastMove);
   if (exact !== undefined) p.types = [...exact.types];
+  p.apparentType = p.types.join('/');
   p.illusion = null;
   if (exact?.illusion != null) {
     const sameSide: readonly Pokemon[] = battle.getSide(p.side.id).pokemon;
@@ -318,6 +365,50 @@ function setPokemon(battle: Battle, p: Pokemon, d: Described, teraUsed: boolean,
 }
 
 /** Move slots keep the objects `baseMoveSlots` holds, which `moveSlots` shares, as the simulator does. */
+const SPREAD_STATS = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'] as const;
+type SpreadStat = (typeof SPREAD_STATS)[number];
+
+/** EVs in the order tried: 85, 84, then 252 down to 0. */
+const EV_ORDER = [85, 84, ...Array.from({ length: 253 }, (_, i) => 252 - i).filter((ev) => ev !== 85 && ev !== 84)];
+/** IVs in the order tried: 31, 0, then 30 down to 1. */
+const IV_ORDER = [31, 0, ...Array.from({ length: 30 }, (_, i) => 30 - i)];
+
+/**
+ * A spread (with the neutral nature the set is packed with) whose stats, by the simulator's own formula, are the looking
+ * Pokémon's described ones for `species` at its level. Throws when a stat has none.
+ */
+export function findSpread(
+  battle: Battle,
+  species: ReturnType<Dex['species']['get']>,
+  d: Pick<LookingPokemon, 'name' | 'level' | 'maxHp' | 'stats'>,
+): { evs: Record<SpreadStat, number>; ivs: Record<SpreadStat, number> } {
+  const evs = { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
+  const ivs = { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 };
+  for (const stat of SPREAD_STATS) {
+    const want = stat === 'hp' ? d.maxHp : d.stats[stat];
+    // A Pokémon with a fixed maximum HP (Shedinja) has no HP to find.
+    if (stat === 'hp' && species.maxHP) {
+      if (species.maxHP !== want) throw new SimulatorError(`${d.name} has maximum HP ${want}, not its species' ${species.maxHP}`);
+      continue;
+    }
+    let found = false;
+    for (const ev of EV_ORDER) {
+      for (const iv of IV_ORDER) {
+        const set = { level: d.level, nature: 'Serious', evs: { ...evs, [stat]: ev }, ivs: { ...ivs, [stat]: iv } };
+        if (battle.statModify(species.baseStats, set as never, stat) === want) {
+          evs[stat] = ev;
+          ivs[stat] = iv;
+          found = true;
+          break;
+        }
+      }
+      if (found) break;
+    }
+    if (!found) throw new SimulatorError(`no spread gives ${d.name} ${stat} ${want} at level ${d.level} as ${species.name}`);
+  }
+  return { evs, ivs };
+}
+
 function setMoveSlots(p: Pokemon, d: Described): void {
   const slots = p.baseMoveSlots;
   const ids = isLooking(d) ? d.moves.map((move) => move.id) : d.set.moves;

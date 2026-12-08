@@ -3,10 +3,12 @@ import { SimulatorError, toFormatId, toSeed } from '@battlelens/core';
 import type { Seed, SideId } from '@battlelens/core';
 import {
   create,
+  importTeam,
   legalActions,
   logOf,
   rebuild,
   requestOf,
+  restore,
   snapshot,
   statusOf,
   step,
@@ -14,6 +16,8 @@ import {
 } from '@battlelens/sim-adapter';
 import type { PokemonTruth, PositionDescription, PositionPokemon, SimBattle, StepActions } from '@battlelens/sim-adapter';
 import { describeTruth, mulberry32, randomActions, randomTeam, seed4, tierSize } from '@battlelens/testkit';
+import { unwrap } from '../src/handle.js';
+import { findSpread } from '../src/rebuild.js';
 
 const RANDOM = toFormatId('gen9randombattle');
 const SIDES: readonly SideId[] = ['p1', 'p2'];
@@ -105,6 +109,8 @@ function stateOf(pokemon: PokemonTruth, active: boolean) {
     species: pokemon.species,
     baseSpecies: pokemon.baseSpecies,
     level: pokemon.level,
+    gender: pokemon.gender,
+    shiny: pokemon.shiny,
     hp: pokemon.hp,
     maxHp: pokemon.maxHp,
     fainted: pokemon.fainted,
@@ -141,6 +147,67 @@ function withoutClock(log: readonly string[]): string[] {
   return log.filter((line) => !line.startsWith('|t:|'));
 }
 
+/** What a request shows of each Pokémon of the side (details include `, shiny`, gender and level). */
+function pokemonOf(request: Record<string, unknown>) {
+  return (request['side'] as { pokemon: Record<string, unknown>[] }).pokemon.map((p) => ({
+    ident: p['ident'],
+    details: p['details'],
+    condition: p['condition'],
+    active: p['active'],
+    stats: p['stats'],
+    moves: p['moves'],
+    baseAbility: p['baseAbility'],
+    item: p['item'],
+    ability: p['ability'],
+    teraType: p['teraType'],
+    terastallized: p['terastallized'],
+  }));
+}
+
+/** The request as parsed, or null; the request counter is the simulator's running number, so it is left out. */
+function requestWithoutCounter(battle: SimBattle, side: SideId): unknown {
+  const text = requestOf(battle, side);
+  if (text === null) return null;
+  const request = JSON.parse(text) as Record<string, unknown>;
+  delete request['rqid'];
+  return request;
+}
+
+/**
+ * Plays the same next turn on a copy of the real battle and on the rebuilt one, and returns the first difference in what
+ * each logged (clock lines left out) or in the looking side's request afterwards, or null.
+ */
+function nextTurnDifference(real: SimBattle, description: PositionDescription, looking: SideId, game: number): string | null {
+  const copy = restore(snapshot(real));
+  const rebuilt = rebuild(description);
+  const before = { copy: logOf(copy).length, rebuilt: logOf(rebuilt).length };
+  const actions = randomActions(copy, mulberry32(game * 101 + statusOf(copy).turn));
+  step(copy, actions);
+  step(rebuilt, actions);
+  const want = withoutClock(logOf(copy).slice(before.copy));
+  const got = withoutClock(logOf(rebuilt).slice(before.rebuilt));
+  for (let i = 0; i < Math.max(want.length, got.length); i++) {
+    if (want[i] !== got[i]) return `log line ${i}: real ${JSON.stringify(want[i])}, rebuilt ${JSON.stringify(got[i])}`;
+  }
+  const wantRequest = JSON.stringify(requestWithoutCounter(copy, looking));
+  const gotRequest = JSON.stringify(requestWithoutCounter(rebuilt, looking));
+  return wantRequest === gotRequest ? null : `request: real ${wantRequest}, rebuilt ${gotRequest}`;
+}
+
+/** A team as the importer reads it. */
+function lines(headline: string, details: string[], moves: string[]): string {
+  return [headline, ...details, ...moves.map((m) => `- ${m}`)].join('\n');
+}
+
+const AG = toFormatId('gen9nationaldexag');
+
+/** A seeded `gen9nationaldexag` battle of two single-Pokémon teams. */
+function scripted(p1: string, p2: string): SimBattle {
+  const battle = create({ format: AG, seed: seed4(21), teams: { p1: importTeam(p1), p2: importTeam(p2) } });
+  step(battle, { p1: { kind: 'default' }, p2: { kind: 'default' } });
+  return battle;
+}
+
 describe('rebuild', () => {
   it('the rebuilt battle is at the described turn, with a move request for both sides', { timeout: 60_000 }, () => {
     const count = eachPlain(GAMES, (_real, description) => {
@@ -157,21 +224,6 @@ describe('rebuild', () => {
       const rebuilt = rebuild(description);
       const want = moveRequestOf(real, looking);
       const got = moveRequestOf(rebuilt, looking);
-      const pokemonOf = (request: Record<string, unknown>) =>
-        (request['side'] as { pokemon: Record<string, unknown>[] }).pokemon.map((p) => ({
-          ident: p['ident'],
-          // Whether it is shiny is not in a description; it is not part of the battle's mechanics.
-          details: String(p['details']).replace(', shiny', ''),
-          condition: p['condition'],
-          active: p['active'],
-          stats: p['stats'],
-          moves: p['moves'],
-          baseAbility: p['baseAbility'],
-          item: p['item'],
-          ability: p['ability'],
-          teraType: p['teraType'],
-          terastallized: p['terastallized'],
-        }));
       expect(pokemonOf(got)).toEqual(pokemonOf(want));
       expect(got['active']).toEqual(want['active']);
     });
@@ -322,9 +374,7 @@ describe('rebuild', () => {
         ...base.looking,
         team: base.looking.team.map((p) => ({
           ...p,
-          maxHp: 9999,
-          hp: { numerator: 9999, denominator: 9999 },
-          stats: { atk: 999, def: 999, spa: 999, spd: 999, spe: 999 },
+          hp: { numerator: p.maxHp, denominator: p.maxHp },
         })),
       },
       opposing: {
@@ -373,6 +423,117 @@ describe('rebuild', () => {
       played++;
     });
     expect(played).toBeGreaterThan(0);
+  });
+
+  it('the next turn of the rebuilt battle is the real next turn: same log, same request', { timeout: 120_000 }, () => {
+    const differences: string[] = [];
+    let positions = 0;
+    let game = 0;
+    eachPlain(GAMES, (real, description, looking) => {
+      positions++;
+      const difference = nextTurnDifference(real, description, looking, game++);
+      if (difference !== null) differences.push(`position ${positions}: ${difference}`);
+    });
+    // Reported, not loosened: every position's next turn is identical or the first difference is listed.
+    expect(differences).toEqual([]);
+    expect(positions).toBeGreaterThan(tierSize({ smoke: 40, full: 200 }));
+  });
+
+  it('the described stats survive the looking side switching out and back in, as in the real battle', { timeout: 120_000 }, () => {
+    const namesOf = (battle: SimBattle, side: SideId) => pokemonOf(moveRequestOf(battle, side)).map((p) => ({ ident: p.ident, stats: p.stats }));
+    const slotOf = (battle: SimBattle, side: SideId, name: string) =>
+      pokemonOf(moveRequestOf(battle, side)).findIndex((p) => String(p.ident).endsWith(`: ${name}`)) + 1;
+    let checked = 0;
+    const wanted = tierSize({ smoke: 8, full: 30 });
+    eachPlain(GAMES, (real, description, looking) => {
+      if (checked >= wanted) return;
+      const copy = restore(snapshot(real));
+      const rebuilt = rebuild(description);
+      const active = description.looking.team.find((p) => p.active)?.name as string;
+      const bench = description.looking.team.find((p) => !p.active && !p.fainted)?.name;
+      if (bench === undefined) return;
+      const move = (battle: SimBattle) => legalActions(battle, other(looking), 'omniscient').find((a) => a.kind === 'move');
+      const rival = move(copy);
+      if (rival === undefined || move(rebuilt) === undefined) return;
+      const turn = (battle: SimBattle, name: string) =>
+        step(battle, { [looking]: { kind: 'switch', slot: slotOf(battle, looking, name) }, [other(looking)]: rival } as StepActions);
+      for (const battle of [copy, rebuilt]) turn(battle, bench);
+      if (!hasMoveRequest(copy, looking) || !hasMoveRequest(rebuilt, looking)) return;
+      if (!hasMoveRequest(copy, other(looking)) || !hasMoveRequest(rebuilt, other(looking))) return;
+      if (legalActions(copy, looking, 'omniscient').every((a) => a.kind !== 'switch') || slotOf(copy, looking, active) < 1) return;
+      for (const battle of [copy, rebuilt]) {
+        try {
+          turn(battle, active);
+        } catch {
+          return;
+        }
+      }
+      checked++;
+      expect(namesOf(rebuilt, looking).sort((a, b) => String(a.ident).localeCompare(String(b.ident)))).toEqual(
+        namesOf(copy, looking).sort((a, b) => String(a.ident).localeCompare(String(b.ident))),
+      );
+    });
+    expect(checked).toBeGreaterThan(2);
+  });
+
+  it('findSpread reproduces the described stats, including those of a Pokémon with 0 Attack IVs', () => {
+    const { real } = startOf(5);
+    const battle = unwrap(real);
+    const species = battle.dex.species.get('Gengar');
+    // Level 80 Gengar: a spread with 0 Atk IVs and 252 SpA EVs, from the simulator's own formula.
+    const set = { level: 80, nature: 'Serious', evs: { hp: 4, atk: 0, def: 0, spa: 252, spd: 0, spe: 252 }, ivs: { hp: 31, atk: 0, def: 31, spa: 31, spd: 31, spe: 31 } };
+    const stats = battle.spreadModify(species.baseStats, set as never);
+    const found = findSpread(battle, species, {
+      name: 'Gengar',
+      level: 80,
+      maxHp: stats.hp,
+      stats: { atk: stats.atk, def: stats.def, spa: stats.spa, spd: stats.spd, spe: stats.spe },
+    });
+    const again = battle.spreadModify(species.baseStats, { level: 80, nature: 'Serious', evs: found.evs, ivs: found.ivs } as never);
+    expect(again).toEqual(stats);
+    // A stat no spread gives is refused.
+    expect(() =>
+      findSpread(battle, species, { name: 'Gengar', level: 80, maxHp: stats.hp, stats: { atk: 9999, def: 1, spa: 1, spd: 1, spe: 1 } }),
+    ).toThrow(/atk/);
+  });
+
+  it('a sleep without exact numbers draws a length of at least one turn left, the same for a seed; Rest keeps its exact numbers', () => {
+    const { description } = startOf(6);
+    const asleep = (exactTime?: number) => {
+      const team = description.opposing.team.map((p) =>
+        p.active
+          ? { ...p, status: 'slp', statusBegan: description.turn, ...(exactTime !== undefined ? { statusExact: { time: exactTime, startTime: exactTime } } : {}) }
+          : p,
+      );
+      return rebuild({ ...description, opposing: { ...description.opposing, team } });
+    };
+    const state = (battle: SimBattle) => team(battle, other(description.lookingSide)).find((p) => p.status === 'slp')?.statusState;
+    const first = state(asleep());
+    expect(first?.time).toBeGreaterThanOrEqual(1);
+    expect(first).toEqual(state(asleep()));
+    expect(state(asleep(3))).toMatchObject({ time: 3, startTime: 3 });
+  });
+
+  it('a Terastallized Ogerpon, and an Aegislash in Blade forme, rebuild with their formes, and play the same next turn', () => {
+    const ogerpon = lines('Ogerpon-Wellspring @ Wellspring Mask', ['Ability: Water Absorb', 'Tera Type: Water', 'Level: 50'], ['Ivy Cudgel', 'Swords Dance']);
+    const blissey = lines('Blissey @ Leftovers', ['Ability: Natural Cure'], ['Soft-Boiled']);
+    const aegislash = lines('Aegislash @ Leftovers', ['Ability: Stance Change'], ['Shadow Ball', "King's Shield"]);
+    const cases = [
+      { real: scripted(ogerpon, blissey), actions: { p1: { kind: 'move', slot: 2, modifier: 'terastallize' }, p2: { kind: 'move', slot: 1 } } as StepActions, tera: true },
+      { real: scripted(aegislash, blissey), actions: { p1: { kind: 'move', slot: 1 }, p2: { kind: 'move', slot: 1 } } as StepActions, tera: false },
+    ];
+    cases.forEach(({ real, actions, tera }, i) => {
+      step(real, actions);
+      const description = describeTruth(real, 'p1', prngSeedOf(real));
+      const active = description.looking.team[0] as PositionPokemon;
+      if (tera) expect(active.terastallized).toBe('Water');
+      else expect(active.species, logOf(real).join('\n')).toBe('Aegislash-Blade');
+      expect(active.exactState?.baseSpecies).toBe(tera ? 'Ogerpon-Wellspring-Tera' : 'Aegislash');
+      const rebuilt = rebuild(description);
+      expect(team(rebuilt, 'p1').map((p) => stateOf(p, true))).toEqual(team(real, 'p1').map((p) => stateOf(p, true)));
+      expect(pokemonOf(moveRequestOf(rebuilt, 'p1'))).toEqual(pokemonOf(moveRequestOf(real, 'p1')));
+      expect(nextTurnDifference(real, description, 'p1', i)).toBeNull();
+    });
   });
 
   it('an effect in the description is refused until rebuild can set it', () => {
