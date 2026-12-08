@@ -146,7 +146,8 @@ function lookingPokemon(view: PlayerView, own: OwnPokemon, tracker: TrackedPokem
   const activeMoves = own.active ? view.activeRequest?.moves ?? [] : [];
   return {
     name: own.name,
-    species: own.species,
+    // As for the opposing side: the request's details keep the base species of a transformed Pokémon.
+    species: tracker?.transformedInto ?? own.species,
     hp: { numerator: own.hp, denominator: maxHp },
     fainted: own.fainted,
     shiny: false,
@@ -195,7 +196,9 @@ function opposingPokemon(tracked: TrackedPokemon, set: PositionSet, active: bool
   const numerator = healed ? Math.min(tracked.maxHp, tracked.hp + Math.floor(tracked.maxHp / 3)) : tracked.hp;
   return {
     name: tracked.name,
-    species: tracked.species,
+    // A transformed Pokémon's species is the one it copied (rebuild checks the rebuilt one against it); the tracker and the
+    // switch details keep the base species, which goes in `baseSpecies`.
+    species: tracked.transformedInto ?? tracked.species,
     hp: { numerator, denominator: tracked.maxHp },
     fainted: tracked.fainted,
     shiny: false,
