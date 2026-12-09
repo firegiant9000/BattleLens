@@ -62,10 +62,13 @@ both teams. Its games are labelled `oracle` and written to the `oracle/` results
 the `player/` folder; the writer throws on a record whose label is not the folder's. The suite is
 in `bench/`, so ground truth is allowed there (above). Its oracle rows are not a player-view result.
 
-`rebuild` (`sim-adapter`, decision 0040) builds a battle from a description and reads nothing else. No package
-`src/` imports it today; it is called only by tests, and will be called by `payoff`, which does not exist yet.
-That no other package calls it is held by review: the boundary check keeps `sim-adapter` out of the `src/` of
-every package not in the table, and `payoff` will need its own row in the same change. `describeTruth`
+`rebuild` (`sim-adapter`, decision 0040) builds a battle from a description and reads nothing else. Only `payoff`
+(decision 0042) imports it in a `src/`, and it is otherwise called by tests. `payoff` may reach `rebuild` and
+`choose`, and `legalActions`, `statusOf`, `truthOf` and `requestOf` of a battle it rebuilt itself; it never touches
+the real game's battle, its seed, its log or its record. Its exports are pinned by a test
+(`packages/payoff/test/exports.test.ts`: `payoffTable`, `sampleSeed`); that it calls those functions only on its own
+battle, and no `snapshot`, `logOf` or `generateTeam`, is held by review. That no other package calls `rebuild` is held
+by review too: the boundary check keeps `sim-adapter` out of the `src/` of every package not in the table. `describeTruth`
 (`testkit`) reads ground truth, through `truthOf` and the requests, to make a description, and is for tests only;
 it lives in `testkit` so that no package `src/` can import it.
 
