@@ -187,7 +187,7 @@ export interface RunLadderOptions {
   readonly agents?: Readonly<Record<string, Agent>>;
   /** The set table the belief agent plays with; its id is written to the manifest. */
   readonly table: SetTable;
-  /** K, score and rule of both look-ahead agents; the committed defaults when absent. Ignored when `agents` is given. */
+  /** K, score and rule of both look-ahead agents; the committed defaults when absent. Not allowed together with `agents`. */
   readonly settings?: LookAheadSettings;
   /** 32 lowercase hex characters keying the agents' seeds; drawn with randomBytes(16) when absent. */
   readonly salt?: string;
@@ -203,10 +203,18 @@ export function runLadder(options: RunLadderOptions): { folders: Partial<Record<
   }
   // Every key of both, so a field added to the settings is compared too.
   const committed: Readonly<Record<string, unknown>> = { ...LOOK_AHEAD_DEFAULTS };
-  const given: Readonly<Record<string, unknown>> = { ...settings };
-  const keys = new Set([...Object.keys(committed), ...Object.keys(given)]);
-  if (seeds === 'reporting' && [...keys].some((key) => given[key] !== committed[key])) {
-    throw new TypeError('runLadder: a reporting run plays the committed look-ahead settings');
+  const isCommitted = (candidate: Readonly<Record<string, unknown>>): boolean => {
+    const keys = new Set([...Object.keys(committed), ...Object.keys(candidate)]);
+    return [...keys].every((key) => candidate[key] === committed[key]);
+  };
+  if (seeds === 'reporting') {
+    if (!isCommitted({ ...settings })) throw new TypeError('runLadder: a reporting run plays the committed look-ahead settings');
+    // Agents the caller made are held to the same: a look-ahead agent among them must carry the committed settings.
+    for (const agent of Object.values(options.agents ?? {})) {
+      if ((agent.info.id === 'look-ahead' || agent.info.id === 'oracle-look-ahead') && !isCommitted(agent.info.settings)) {
+        throw new TypeError(`runLadder: a reporting run plays the committed look-ahead settings, and ${agent.info.id} was made with others`);
+      }
+    }
   }
   const agents = options.agents ?? ladderAgents(options.table, settings);
   const salt = options.salt ?? randomBytes(16).toString('hex');

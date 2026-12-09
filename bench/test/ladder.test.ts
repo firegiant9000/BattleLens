@@ -372,6 +372,11 @@ describe('ladder suite', () => {
       expect(() => runLadder({ repoRoot, resultsRoot: root, at: AT, command: ['test'], seeds: 'reporting', pairs: 1, table: TABLE, settings })).toThrow(TypeError);
     }
     expect(existsSync(root)).toBe(false);
+    // Agents the caller made with other settings are refused on the reporting seeds too.
+    expect(() =>
+      runLadder({ repoRoot, resultsRoot: root, at: AT, command: ['test'], seeds: 'reporting', pairs: 1, table: TABLE, agents: ladderAgents(TABLE, K1) }),
+    ).toThrow(/look-ahead was made with others/);
+    expect(existsSync(root)).toBe(false);
     const { ladder, agents } = ladderOf(faulty([]), 1);
     expect(() =>
       runLadder({ repoRoot, resultsRoot: root, at: AT, command: ['test'], seeds: 'tuning', ladder, agents, table: TABLE, settings: K1 }),
