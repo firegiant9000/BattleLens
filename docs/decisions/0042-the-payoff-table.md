@@ -84,7 +84,8 @@ Wave 8 of the implementation plan for Stage 2 (branch `stage2/payoff`).
    - The own Choice lock is read from the request. Under Struggle only, the locked move is the one with the largest share of its PP used
      (at least half), at 0 PP. **Three false cases are named, not fixed.** (a) A move disabled another way (Taunt, Torment,
      Disable, Imprison, Throat Chop, Heal Block, Gravity, Gigaton Hammer, Blood Moon) can leave the same request as a Choice
-     lock, and is then described as one. (b) The largest share used can name a move the real lock was not on, because
+     lock, and is then described as one (a move at 0 PP is disabled too, but when every other move is at 0 PP in the request the
+   one usable move is not described as a lock). (b) The largest share used can name a move the real lock was not on, because
      Pressure drains two PP a use and the tracker counts one. (c) By an owner ruling of 2026-12-08, a transformed Choice holder
      offered only Struggle is not locked: its uses are counted over the battle against the original move's PP and the request lists no
      copied move, so `rebuild` gives the copied moves 5 PP and offers one the real battle does not. Named, not fixed.

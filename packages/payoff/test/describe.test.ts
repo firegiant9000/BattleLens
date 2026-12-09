@@ -191,6 +191,15 @@ describe('describeView', () => {
       expect(offered(description).map((m) => m.disabled)).toEqual(active.moves.map((_, i) => i !== 1));
     });
 
+    it('a Choice item holder whose other moves are all at 0 PP is no lock, and one with a disabled move still holding PP is', () => {
+      const empty = listed.map((m, i) => (i === 1 ? m : { ...m, pp: 0 }));
+      const none = describeView(holding('choicescarf', empty), sets, SEED).looking.team.find((p) => p.active)!;
+      expect(none.effects.some((e) => e.id === 'choicelock')).toBe(false);
+      const some = empty.map((m, i) => (i === 0 ? { ...m, pp: 3 } : m));
+      const locked = describeView(holding('choicescarf', some), sets, SEED).looking.team.find((p) => p.active)!;
+      expect(locked.effects).toContainEqual({ id: 'choicelock', began: null, move: active.moves[1]!.id });
+    });
+
     const struggle = [{ id: 'struggle', pp: null, maxPp: null, disabled: false }];
 
     it('a Choice item holder offered only Struggle is locked into the move with the largest share of its PP used, with 0 PP', () => {

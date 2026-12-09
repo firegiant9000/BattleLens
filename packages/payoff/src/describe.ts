@@ -27,7 +27,7 @@ import type { LookingPokemon, OpposingPokemon, PositionDescription, PositionEffe
  *   own choicelock: read from the request (choiceLockOf); under Struggle only, the locked move is the one with the largest share
  *   of its PP used (at least half), at 0 PP. Three false cases: (a) a move disabled another way (Taunt, Torment, Disable,
  *   Imprison, Throat Chop, Heal Block, Gravity, Gigaton Hammer, Blood Moon) that leaves the same request is taken for a Choice
- *   lock; (b) the largest share used can name a move the real lock was not on, because Pressure drains two PP a use and the
+ *   lock (unless every other move is at 0 PP, which the simulator disables too: then there is no lock); (b) the largest share used can name a move the real lock was not on, because Pressure drains two PP a use and the
  *   tracker counts one; (c) a transformed holder offered only Struggle is not locked (its uses are counted over the battle
  *   against the original move's PP, and the request lists no copied move), so rebuild gives the copied moves 5 PP and offers
  *   one the real battle does not
@@ -154,7 +154,8 @@ function hpStatFits(format: PlayerView['format'], own: OwnPokemon, maxHp: number
  * then the locked move ran out, the request names none, and the move with the largest share of its PP used stands for it,
  * with 0 PP. `empty` is the second case. Null when the request shows no lock, or Struggle comes with no move that used.
  * A move disabled some other way (Taunt, Torment, Disable, Imprison, Throat Chop, Heal Block, Gravity, Gigaton Hammer and
- * Blood Moon) can show the same request, and is then described as a Choice lock: decision 0042 names it.
+ * Blood Moon) can show the same request, and is then described as a Choice lock: decision 0042 names it. Moves at 0 PP are
+ * disabled too, so when every other move is at 0 PP the one usable move is no lock.
  */
 function choiceLockOf(view: PlayerView, own: OwnPokemon, tracker: TrackedPokemon | undefined): { move: string; empty: boolean } | null {
   const listed = view.activeRequest?.moves ?? [];
@@ -168,7 +169,10 @@ function choiceLockOf(view: PlayerView, own: OwnPokemon, tracker: TrackedPokemon
     return spent === undefined ? null : { move: spent.id, empty: true };
   }
   const usable = listed.filter((m) => !m.disabled);
-  const move = usable.length === 1 && listed.length === own.moves.length ? usable[0]?.id : undefined;
+  // The simulator disables a move at 0 PP too: when every other move is out of PP, the one usable move is no lock.
+  const others = listed.filter((m) => m.disabled);
+  const outOfPp = others.length > 0 && others.every((m) => m.pp === 0);
+  const move = usable.length === 1 && listed.length === own.moves.length && !outOfPp ? usable[0]?.id : undefined;
   // A move the slots do not hold (a copied or Mimicked one) is no lock the description can name.
   return move !== undefined && own.moves.some((m) => m.id === move) ? { move, empty: false } : null;
 }
