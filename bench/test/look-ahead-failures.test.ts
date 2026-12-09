@@ -12,7 +12,7 @@ import { beliefMaxDamage } from '@battlelens/reasoning-agents';
 import { pairsFor } from '../suites/shared/seeds.js';
 import { loadSetTable } from '../suites/sets/build.js';
 import {
-  FORMAT, MAX_FAILED, MIN_DECISIONS, MIN_GAMES, describeFailures, runFailures, summariseFailures,
+  FORMAT, MAX_FAILED, MIN_DECISIONS, MIN_GAMES, describeFailures, runFailures, stageOf, summariseFailures,
 } from '../suites/look-ahead-failures/suite.js';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -85,19 +85,66 @@ describe('look-ahead failures suite', () => {
     expect(n).toBeGreaterThan(0);
     expect(out.summary.decisions).toBe(calls);
     expect(out.summary.failed).toBe(n);
-    expect(out.summary.failures).toEqual([{ reason: 'position-exception', message: 'made to fail', decisions: n, firstGame: 0 }]);
+    expect(out.summary.failures).toEqual([
+      { reason: 'position-exception', stage: 'other', message: 'made to fail', decisions: n, firstGame: 0, firstTurn: expect.any(Number) },
+    ]);
     expect(out.summary.compromised).toEqual([]);
+  });
+
+  const described = (s: number, cause: string) =>
+    new AdapterError('position-exception', `sample ${s} could not be described: ${cause}`, {
+      cause: new AdapterError('position-exception', cause),
+    });
+  const throwing = (errors: Error[]): typeof payoffTable => {
+    let calls = 0;
+    return (view) => {
+      calls += 1;
+      const error = errors[calls - 1];
+      if (error !== undefined) throw error;
+      return { side: view.side, rows: [], samples: [] };
+    };
+  };
+
+  it('names the cause: wrappers differing only in embedded data are one group, by stage and innermost message', { timeout: 600_000 }, () => {
+    const out = runFailures({
+      repoRoot, resultsRoot: join(scratch, 'one'), at: AT, command: ['test'], games: 1, k: 2, table: TABLE, salt: SALT,
+      payoff: throwing([described(3, 'boom'), described(5, 'boom')]),
+    });
+    expect(out.summary.failures).toEqual([
+      { reason: 'position-exception', stage: 'describe', message: 'boom', decisions: 2, firstGame: 0, firstTurn: expect.any(Number) },
+    ]);
+    expect(describeFailures(out.summary).at(-1)).toMatch(/^failure position-exception \(describe\): boom \(decisions 2, first game 0 turn \d+\)$/);
+  });
+
+  it('two different causes in the same stage are two groups', { timeout: 600_000 }, () => {
+    const out = runFailures({
+      repoRoot, resultsRoot: join(scratch, 'two'), at: AT, command: ['test'], games: 1, k: 2, table: TABLE, salt: SALT,
+      payoff: throwing([described(3, 'boom'), described(3, 'bang')]),
+    });
+    expect(out.summary.failures.map((f) => [f.stage, f.message, f.decisions])).toEqual([
+      ['describe', 'bang', 1],
+      ['describe', 'boom', 1],
+    ]);
+  });
+
+  it('maps the wrapper messages of payoffTable to stages', () => {
+    expect(stageOf('sample 7 could not be described: x')).toBe('describe');
+    expect(stageOf('the columns could not be read from the rebuilt position: x')).toBe('columns');
+    expect(stageOf('the position could not be rebuilt: x')).toBe('rebuild');
+    expect(stageOf('the row {"a":1} could not be submitted: x')).toBe('submit');
+    expect(stageOf('the turn for the row {} and the column {} failed: x')).toBe('turn');
+    expect(stageOf('made to fail')).toBe('other');
   });
 
   it('states the threshold as a rate and groups failures most frequent first', () => {
     expect([MIN_DECISIONS, MIN_GAMES, MAX_FAILED]).toEqual([6_000, 200, 5]);
-    const failed = (game: number, reason: string, message: string) => ({ game, reason, message });
+    const failed = (game: number, reason: string, message: string) => ({ game, turn: game + 1, reason, stage: 'other', message });
     const seen = (decisions: number, failures: ReturnType<typeof failed>[]) => ({ decisions, failed: failures, times: [3, 1, 2, 4] });
     const some = [failed(4, 'b', 'x'), failed(1, 'a', 'y'), failed(2, 'a', 'y')];
     const s = summariseFailures(seen(6_000, some), [], 200, 4, 't');
     expect(s.failures).toEqual([
-      { reason: 'a', message: 'y', decisions: 2, firstGame: 1 },
-      { reason: 'b', message: 'x', decisions: 1, firstGame: 4 },
+      { reason: 'a', stage: 'other', message: 'y', decisions: 2, firstGame: 1, firstTurn: 2 },
+      { reason: 'b', stage: 'other', message: 'x', decisions: 1, firstGame: 4, firstTurn: 5 },
     ]);
     expect(s.enough).toBe(true);
     expect(s.withinThreshold).toBe(true);

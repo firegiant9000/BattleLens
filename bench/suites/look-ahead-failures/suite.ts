@@ -31,9 +31,14 @@ const PACKAGES = ['pokemon-showdown', '@smogon/calc', '@pkmn/client', '@pkmn/pro
 
 export interface FailureCount {
   readonly reason: string;
+  /** Which step of payoffTable failed, from the outermost message with its varying parts removed. */
+  readonly stage: string;
+  /** The innermost Error's message in the cause chain. */
   readonly message: string;
   readonly decisions: number;
   readonly firstGame: number;
+  /** The turn of the first failed decision, in firstGame. */
+  readonly firstTurn: number;
 }
 
 export interface FailureSummary {
@@ -46,7 +51,7 @@ export interface FailureSummary {
   readonly enough: boolean;
   /** enough && no compromised game (it cuts its decisions short) && failed / decisions <= MAX_FAILED / MIN_DECISIONS. */
   readonly withinThreshold: boolean;
-  /** By reason and message, most frequent first. */
+  /** By reason, stage and message, most frequent first. */
   readonly failures: readonly FailureCount[];
   readonly decisionsPerGame: number;
   /** Milliseconds around the payoffTable call, over every timed decision (failed ones too). Never in a record. */
@@ -56,8 +61,24 @@ export interface FailureSummary {
 
 interface Observed {
   decisions: number;
-  readonly failed: { game: number; reason: string; message: string }[];
+  readonly failed: { game: number; turn: number; reason: string; stage: string; message: string }[];
   readonly times: number[];
+}
+
+/** The step of payoffTable named by the outermost message (table.ts `fail`), without the data embedded in it. */
+export function stageOf(message: string): string {
+  if (/^sample \d+ could not be described/.test(message)) return 'describe';
+  if (message.startsWith('the columns could not be read')) return 'columns';
+  if (message.startsWith('the position could not be rebuilt')) return 'rebuild';
+  if (message.startsWith('the row ') && message.includes(' could not be submitted')) return 'submit';
+  if (message.startsWith('the turn for the row ')) return 'turn';
+  return 'other';
+}
+
+function innermostMessage(error: Error): string {
+  let inner: Error = error;
+  while (inner.cause instanceof Error) inner = inner.cause;
+  return inner.message;
 }
 
 /**
@@ -89,7 +110,13 @@ function measuredAgent(table: SetTable, k: number, game: number, payoff: typeof 
           payoff(now, samples, {}, seed);
         } catch (error) {
           const e = error as Error;
-          seen.failed.push({ game, reason: error instanceof AdapterError ? error.reason : e.name, message: e.message });
+          seen.failed.push({
+            game,
+            turn: now.turn,
+            reason: error instanceof AdapterError ? error.reason : e.name,
+            stage: stageOf(e.message),
+            message: innermostMessage(e),
+          });
         }
         seen.times.push(performance.now() - began);
         seen.decisions += 1;
@@ -118,11 +145,18 @@ function timesOf(times: readonly number[]): FailureSummary['msPerDecision'] {
 export function summariseFailures(seen: Observed, records: readonly GameRecord[], games: number, k: number, table: string): FailureSummary {
   const groups = new Map<string, FailureCount>();
   for (const f of seen.failed) {
-    const key = JSON.stringify([f.reason, f.message]);
+    const key = JSON.stringify([f.reason, f.stage, f.message]);
     const had = groups.get(key);
-    groups.set(key, had === undefined ? { reason: f.reason, message: f.message, decisions: 1, firstGame: f.game } : { ...had, decisions: had.decisions + 1 });
+    groups.set(
+      key,
+      had === undefined
+        ? { reason: f.reason, stage: f.stage, message: f.message, decisions: 1, firstGame: f.game, firstTurn: f.turn }
+        : { ...had, decisions: had.decisions + 1 },
+    );
   }
-  const failures = [...groups.values()].sort((a, b) => b.decisions - a.decisions || compare(a.reason, b.reason) || compare(a.message, b.message));
+  const failures = [...groups.values()].sort(
+    (a, b) => b.decisions - a.decisions || compare(a.reason, b.reason) || compare(a.stage, b.stage) || compare(a.message, b.message),
+  );
   const counts = new Map<string, CompromisedCount>();
   for (const record of records) {
     const c = record.compromised;
@@ -162,7 +196,7 @@ export function describeFailures(summary: FailureSummary): string[] {
       `enough ${summary.enough}, within threshold ${summary.withinThreshold}` +
       (summary.compromised.length === 0 ? '' : ` (${summary.compromised.reduce((sum, c) => sum + c.games, 0)} compromised games)`),
     `ms per decision: mean ${ms.mean.toFixed(1)}, median ${ms.median.toFixed(1)}, p95 ${ms.p95.toFixed(1)}`,
-    ...summary.failures.map((f) => `failure ${f.reason}: ${f.message} (decisions ${f.decisions}, first game ${f.firstGame})`),
+    ...summary.failures.map((f) => `failure ${f.reason} (${f.stage}): ${f.message} (decisions ${f.decisions}, first game ${f.firstGame} turn ${f.firstTurn})`),
   ];
 }
 

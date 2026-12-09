@@ -158,6 +158,10 @@ describe('payoffTable', () => {
     expect(thrown).toBeInstanceOf(AdapterError);
     expect((thrown as AdapterError).reason).toBe('position-exception');
     expect((thrown as AdapterError).cause).toBeDefined();
+    // The message carries the cause's text, so a record of the throw names the cause.
+    let inner: unknown = (thrown as AdapterError).cause;
+    while (inner instanceof Error && inner.cause instanceof Error) inner = inner.cause;
+    expect((thrown as AdapterError).message.endsWith(`: ${(inner as Error).message}`)).toBe(true);
   });
 
   it('when the last opposing Pokémon that has appeared faints, the cell holds an outcome and the battle has not ended', { timeout: 60_000 }, () => {
