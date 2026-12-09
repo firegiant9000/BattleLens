@@ -671,16 +671,14 @@ function setStatus(battle: Battle, p: Pokemon, d: Described, turn: number, stand
     // tries once on each turn it is in play, so the turns from the later of the turn after it fell asleep and the turn after it came in
     // to now are tries certainly made if it is in play now (`enteredTurn` is the last time it came in, so a benched one has made
     // none that are certain), and the tries assumed are those, at most the most a sleeper
-    // can still be asleep after (2 for Rest, whose length is 3; 3 otherwise, the longest draw being 4). More certain tries than
-    // that would have woken it, and are refused.
+    // can still be asleep after (2 for Rest, whose length is 3; 3 otherwise, the longest draw being 4). The description says it
+    // is still asleep, so turns past that are turns it did not try (a recharge turn ends before the sleep check, and so on):
+    // the tries are capped, and nothing is refused. Only given `statusAttempts` too large are refused (below).
     const step = toId(d.ability) === 'earlybird' ? 2 : 1;
     const rested = d.statusSource === 'rest';
     const stillAsleepAfter = rested ? 2 : 3;
     const certain = d.statusBegan === null || !d.active ? 0 : Math.max(0, turn - Math.max(d.statusBegan + 1, (d.enteredTurn ?? 0) + 1));
     const lost = d.statusAttempts !== undefined ? step * d.statusAttempts : Math.min(stillAsleepAfter, step * certain);
-    if (d.statusAttempts === undefined && step * certain > stillAsleepAfter) {
-      throw new SimulatorError(`${d.name} has made at least ${step * certain} tries to move while asleep, so it would have woken`);
-    }
     // Rest sets the length to exactly 3 (moves.js, rest `onHit`); any other sleep draws `random(2, 5)`.
     const startTime = d.statusSource === 'rest' ? 3 : lost >= 4 ? 4 : stand.random(Math.max(2, lost + 1), 5);
     const time = startTime - lost;

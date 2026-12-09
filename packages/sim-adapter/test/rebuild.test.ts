@@ -789,18 +789,27 @@ describe('rebuild', () => {
         expect((time?.startTime ?? 0) - (time?.time ?? 0)).toBe(2);
       });
 
-      it('a Rest sleeper far enough past its Rest with no tries given would have woken, so it is refused', () => {
+      it('a Rest sleeper far enough past its Rest with no tries given has its tries capped at 2, so it is accepted with 1 turn left', () => {
         const real = scripted(sleeper, blissey);
         step(real, { p1: { kind: 'move', slot: 2 }, p2: { kind: 'move', slot: 2 } });
         step(real, { p1: { kind: 'move', slot: 1 }, p2: { kind: 'move', slot: 2 } });
         const d = asleep(real, { statusSource: 'rest', statusBegan: 0 });
         const { statusAttempts: _statusAttempts, ...rest } = d.looking.team[0] as LookingPokemon;
         const description = { ...d, turn: 5, looking: { ...d.looking, team: [rest as LookingPokemon, ...d.looking.team.slice(1)] } };
-        expect(() => rebuild(description)).toThrow(SimulatorError);
-        expect(() => rebuild(description)).toThrow(/woken/);
+        expect(team(rebuild(description), 'p1')[0]?.statusState).toMatchObject({ time: 1, startTime: 3 });
       });
 
-      it('a Rest sleeper that was benched for turns and came back with no tries given is accepted, one in play the whole time is not', () => {
+      it('a recharge turn is no try: a sleeper in play since before it fell asleep, 4 certain turns and no tries given, is accepted with 1 turn left', () => {
+        const real = scripted(sleeper, blissey);
+        step(real, { p1: { kind: 'move', slot: 2 }, p2: { kind: 'move', slot: 2 } });
+        step(real, { p1: { kind: 'move', slot: 1 }, p2: { kind: 'move', slot: 2 } });
+        const d = asleep(real, { status: 'slp', statusBegan: 0, enteredTurn: 0 });
+        const { statusAttempts: _statusAttempts, statusSource: _statusSource, ...rest } = d.looking.team[0] as LookingPokemon;
+        const description = { ...d, turn: 5, looking: { ...d.looking, team: [rest as LookingPokemon, ...d.looking.team.slice(1)] } };
+        expect(team(rebuild(description), 'p1')[0]?.statusState).toMatchObject({ time: 1, startTime: 4 });
+      });
+
+      it('a Rest sleeper that was benched for turns and came back with no tries given is accepted, and so is one in play the whole time (its tries capped)', () => {
         const real = scripted(sleeper, blissey);
         step(real, { p1: { kind: 'move', slot: 2 }, p2: { kind: 'move', slot: 2 } });
         step(real, { p1: { kind: 'move', slot: 1 }, p2: { kind: 'move', slot: 2 } });
@@ -811,10 +820,10 @@ describe('rebuild', () => {
         };
         const back = rebuild(noTries({ statusBegan: 0, enteredTurn: 4 }));
         expect(team(back, 'p1')[0]?.statusState).toMatchObject({ startTime: 3 });
-        expect(() => rebuild(noTries({ statusBegan: 0, enteredTurn: 0 }))).toThrow(/woken/);
+        expect(team(rebuild(noTries({ statusBegan: 0, enteredTurn: 0 })), 'p1')[0]?.statusState).toMatchObject({ time: 1, startTime: 3 });
       });
 
-      it('an ordinary sleeper that switched in after it fell asleep has its first try on the turn after it came in, so 3 tries are accepted and 4 refused', () => {
+      it('an ordinary sleeper that switched in after it fell asleep has its first try on the turn after it came in, so 3 tries are accepted and 4 are capped at 3', () => {
         const real = scripted(sleeper, blissey);
         step(real, { p1: { kind: 'move', slot: 2 }, p2: { kind: 'move', slot: 2 } });
         step(real, { p1: { kind: 'move', slot: 1 }, p2: { kind: 'move', slot: 2 } });
@@ -827,8 +836,8 @@ describe('rebuild', () => {
         const accepted = team(rebuild(ordinary(5)), 'p1')[0]?.statusState;
         expect(accepted?.time).toBeGreaterThanOrEqual(1);
         expect([4, 5]).toContain(accepted?.startTime);
-        // Turn 6 is 5 turns after it came in: 4 tries, so it would have woken.
-        expect(() => rebuild(ordinary(6))).toThrow(/woken/);
+        // Turn 6 is 5 turns after it came in: 4 certain turns, but it is described asleep, so some were no try (a recharge): capped at 3.
+        expect(team(rebuild(ordinary(6)), 'p1')[0]?.statusState).toMatchObject({ time: 1, startTime: 4 });
       });
 
       it('a Rest that has been tried once has 2 turns left; more tries than it can have are refused', () => {
