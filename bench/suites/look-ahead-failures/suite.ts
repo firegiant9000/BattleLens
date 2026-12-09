@@ -75,10 +75,11 @@ export function stageOf(message: string): string {
   return 'other';
 }
 
+/** The message of the innermost cause (a non-Error cause as text); the walk stops after 20 links, so a loop cannot hang it. */
 function innermostMessage(error: Error): string {
   let inner: Error = error;
-  while (inner.cause instanceof Error) inner = inner.cause;
-  return inner.message;
+  for (let links = 0; inner.cause instanceof Error && links < 20; links++) inner = inner.cause;
+  return inner.cause !== undefined && !(inner.cause instanceof Error) ? String(inner.cause) : inner.message;
 }
 
 /**

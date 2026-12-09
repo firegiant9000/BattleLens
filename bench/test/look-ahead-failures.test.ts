@@ -108,7 +108,8 @@ describe('look-ahead failures suite', () => {
   it('names the cause: wrappers differing only in embedded data are one group, by stage and innermost message', { timeout: 600_000 }, () => {
     const out = runFailures({
       repoRoot, resultsRoot: join(scratch, 'one'), at: AT, command: ['test'], games: 1, k: 2, table: TABLE, salt: SALT,
-      payoff: throwing([described(3, 'boom'), described(5, 'boom')]),
+      // The second cause is not an Error: its text is the message.
+      payoff: throwing([described(3, 'boom'), new AdapterError('position-exception', 'sample 5 could not be described: boom', { cause: 'boom' })]),
     });
     expect(out.summary.failures).toEqual([
       { reason: 'position-exception', stage: 'describe', message: 'boom', decisions: 2, firstGame: 0, firstTurn: expect.any(Number) },

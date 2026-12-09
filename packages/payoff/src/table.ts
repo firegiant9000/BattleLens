@@ -54,8 +54,9 @@ export interface PayoffTable {
 const MAX_FORCED_STEPS = 10;
 
 function fail(message: string, cause: unknown): never {
+  // At most 20 links, so a cause chain that loops cannot hang it.
   let innermost: unknown = cause;
-  while (innermost instanceof Error && innermost.cause instanceof Error) innermost = innermost.cause;
+  for (let links = 0; innermost instanceof Error && innermost.cause instanceof Error && links < 20; links++) innermost = innermost.cause;
   const causeMessage = innermost instanceof Error ? innermost.message : String(innermost);
   throw new AdapterError('position-exception', `${message}: ${causeMessage}`, { cause });
 }
