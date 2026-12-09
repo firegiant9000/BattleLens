@@ -118,7 +118,13 @@ describe('oracle-look-ahead', () => {
         expect(named).toBeDefined();
         expect(trueSets![i]).toEqual(named!.created);
       });
-      if (tracked.some((t, i) => truthTeam[i]?.name !== t.name)) reordered++;
+      // Reordered where it matters: an index lookup would hand a different created set than the name lookup.
+      const differs = (i: number, name: string): boolean => {
+        const at = truthTeam[i];
+        const named = truthTeam.find((p) => p.name === name);
+        return at !== undefined && at.name !== name && JSON.stringify(at.created) !== JSON.stringify(named!.created);
+      };
+      if (tracked.some((t, i) => differs(i, t.name))) reordered++;
       expect(explanation.table!.samples).toHaveLength(SETTINGS.k);
     }
     expect(tables).toBeGreaterThanOrEqual(2);
@@ -129,11 +135,21 @@ describe('oracle-look-ahead', () => {
   it('uses truth for nothing but the created sets', { timeout: 120_000 }, () => {
     // A deep Proxy over the real truth: any key but `sides`, the opposing side's `team`, array access on it and each
     // Pokémon's `name` and `created` throws. (This replaces an earlier blanked copy, which proved less: a copy cannot say what was read.)
+    // Reflection (`in`, keys, property descriptors) throws outright, so nothing reaches the real objects around the `get` trap.
     const guard = <T extends object>(target: T, allowed: (key: string | symbol) => boolean, wrap: (key: string | symbol, value: unknown) => unknown, what: string): T =>
       new Proxy(target, {
         get(t, key) {
           if (!allowed(key)) throw new Error(`oracle-look-ahead read ${what}.${String(key)} of the truth`);
           return wrap(key, Reflect.get(t, key));
+        },
+        has(_t, key) {
+          throw new Error(`oracle-look-ahead asked whether ${what} has ${String(key)}`);
+        },
+        ownKeys() {
+          throw new Error(`oracle-look-ahead listed the keys of ${what}`);
+        },
+        getOwnPropertyDescriptor(_t, key) {
+          throw new Error(`oracle-look-ahead read the descriptor of ${what}.${String(key)}`);
         },
       });
     const isIndex = (key: string | symbol): boolean => typeof key === 'string' && /^\d+$/.test(key);
@@ -178,6 +194,9 @@ describe('oracle-look-ahead', () => {
     expect(() => restricted(probe, 'p1').sides.p1.team).toThrow(/read sides\.p1\.team/);
     expect(() => restricted(probe, 'p2').sides.p1.team[0]!.hp).toThrow(/pokemon\.hp/);
     expect(() => restricted(probe, 'p1').weather).toThrow(/truth\.weather/);
+    expect(() => Object.getOwnPropertyDescriptor(restricted(probe, 'p1'), 'sides')).toThrow(/descriptor of truth\.sides/);
+    expect(() => Object.keys(restricted(probe, 'p2').sides)).toThrow(/keys of sides/);
+    expect(() => 'hp' in restricted(probe, 'p2').sides.p1.team[0]!).toThrow(/has hp/);
   });
 
   it('says what it is: no dataset', () => {
