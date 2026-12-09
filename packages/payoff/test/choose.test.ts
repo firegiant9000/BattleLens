@@ -23,7 +23,7 @@ function tableOf(scores: ScoreTable): PayoffTable {
 
 /** The row each rule plays on the three-way tie of the "same row" test at seed 7920 (pinned). */
 const PINNED: Record<string, number> = { mean: 0, 'worst-case': 0, 'half-and-half': 0 };
-const runs =tierSize({ smoke: 40, full: 400 });
+const runs = tierSize({ smoke: 40, full: 400 });
 const seeds = Array.from({ length: 20 }, (_, i) => i * 7919 + 1);
 
 describe('rules', () => {
