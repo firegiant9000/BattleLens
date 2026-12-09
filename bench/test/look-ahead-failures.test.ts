@@ -4,10 +4,16 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
+import { agentSeed, playGame, provenanceOf } from '@battlelens/arena';
+import type { GameRecord } from '@battlelens/arena';
 import { AdapterError } from '@battlelens/core';
 import type { payoffTable } from '@battlelens/payoff';
+import { beliefMaxDamage } from '@battlelens/reasoning-agents';
+import { pairsFor } from '../suites/shared/seeds.js';
 import { loadSetTable } from '../suites/sets/build.js';
-import { MAX_FAILED, MIN_DECISIONS, MIN_GAMES, runFailures, summariseFailures } from '../suites/look-ahead-failures/suite.js';
+import {
+  FORMAT, MAX_FAILED, MIN_DECISIONS, MIN_GAMES, describeFailures, runFailures, summariseFailures,
+} from '../suites/look-ahead-failures/suite.js';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const runPath = join(repoRoot, 'bench', 'suites', 'look-ahead-failures', 'run.ts');
@@ -41,6 +47,27 @@ describe('look-ahead failures suite', () => {
     expect(readFileSync(join(out.folder, 'manifest.json'), 'utf8')).not.toMatch(/msPerDecision/);
     expect(JSON.parse(readFileSync(join(out.folder, 'summary.json'), 'utf8'))).toEqual(out.summary);
     expect(out.lines.join('\n')).toMatch(/ms per decision/);
+
+    // Ruling (a): the look-ahead changes no game. Pair 0 played by plain belief-max-damage on both sides, with the
+    // suite's agent seeds and the provenance of the manifest it wrote, has the same events and log hash (not the whole record: its agents section names the measuring agent).
+    const manifest = JSON.parse(readFileSync(join(out.folder, 'manifest.json'), 'utf8'));
+    const pair = pairsFor(FORMAT, 'measurement', 2).pairs[0] as ReturnType<typeof pairsFor>['pairs'][number];
+    const plain = playGame({
+      format: FORMAT,
+      seed: pair.seed,
+      teams: pair.teams,
+      agents: { p1: beliefMaxDamage(TABLE), p2: beliefMaxDamage(TABLE) },
+      agentSeeds: { p1: agentSeed(SALT, pair.seed, 'p1', 0), p2: agentSeed(SALT, pair.seed, 'p2', 0) },
+      provenance: provenanceOf(manifest),
+      pair: { index: 0, game: 0 },
+    });
+    const first = (readFileSync(join(out.folder, 'games.jsonl'), 'utf8').split('\n')[0] as string);
+    expect(JSON.parse(first).events).toEqual(JSON.parse(JSON.stringify(plain.events)));
+    expect(JSON.parse(first).logHash).toBe(plain.logHash);
+
+    // Ruling (b): a second run with the same salt writes the same games, byte for byte.
+    const again = runFailures({ repoRoot, resultsRoot: join(scratch, 'again'), at: AT, command: ['test'], games: 2, k: 2, table: TABLE, salt: SALT });
+    expect(readFileSync(join(again.folder, 'games.jsonl'), 'utf8')).toBe(readFileSync(join(out.folder, 'games.jsonl'), 'utf8'));
   });
 
   it('counts a failure caused on purpose, by reason and message, and the game goes on', { timeout: 600_000 }, () => {
@@ -80,6 +107,13 @@ describe('look-ahead failures suite', () => {
     expect(summariseFailures(seen(12_000, six), [], 200, 4, 't').withinThreshold).toBe(true);
     expect(summariseFailures(seen(5_999, []), [], 200, 4, 't').withinThreshold).toBe(false);
     expect(summariseFailures(seen(6_000, []), [], 199, 4, 't').withinThreshold).toBe(false);
+    // A compromised game cuts its decisions short: with one, the summary is not within threshold, and the lines say why.
+    const cut = { compromised: { reason: 'agent-timeout', detail: null } } as unknown as GameRecord;
+    const withCut = summariseFailures(seen(6_000, []), [cut], 200, 4, 't');
+    expect(withCut.enough).toBe(true);
+    expect(withCut.withinThreshold).toBe(false);
+    expect(describeFailures(withCut)[1]).toMatch(/within threshold false \(1 compromised games\)/);
+    expect(summariseFailures(seen(6_000, []), [{ compromised: null } as unknown as GameRecord], 200, 4, 't').withinThreshold).toBe(true);
   });
 
   it('run.ts exits 2 without --k and for a bad argument', { timeout: 120_000 }, () => {

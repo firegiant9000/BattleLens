@@ -44,7 +44,7 @@ export interface FailureSummary {
   readonly failed: number;
   /** games >= MIN_GAMES and decisions >= MIN_DECISIONS. */
   readonly enough: boolean;
-  /** enough && failed / decisions <= MAX_FAILED / MIN_DECISIONS. */
+  /** enough && no compromised game (it cuts its decisions short) && failed / decisions <= MAX_FAILED / MIN_DECISIONS. */
   readonly withinThreshold: boolean;
   /** By reason and message, most frequent first. */
   readonly failures: readonly FailureCount[];
@@ -63,7 +63,8 @@ interface Observed {
 /**
  * Answers what belief-max-damage answers. At each ordinary move request with more than one legal action it also
  * builds its own view, draws `k` samples from its beliefs and builds a payoff table, which is discarded. A throw from
- * payoffTable (only there) is counted and the game goes on.
+ * payoffTable (only there) is counted and the game goes on. A request asked again after a refusal
+ * (`observation.refused !== null`) is not counted, timed or given a table; the inner agent still decides.
  */
 function measuredAgent(table: SetTable, k: number, game: number, payoff: typeof payoffTable, seen: Observed): PlayerAgent {
   const inner = beliefMaxDamage(table);
@@ -77,6 +78,8 @@ function measuredAgent(table: SetTable, k: number, game: number, payoff: typeof 
       return (observation) => {
         const now = view(observation);
         const action = decide(observation);
+        // After a refusal the arena asks the same request again: it is not a new decision.
+        if (observation.refused !== null) return action;
         if (now.requestKind !== 'move' || now.legalActions.length < 2) return action;
         const beliefs = beliefsOf(now, table);
         const samples = Array.from({ length: k }, () => sampleSets(beliefs, random));
@@ -139,7 +142,7 @@ export function summariseFailures(seen: Observed, records: readonly GameRecord[]
     decisions,
     failed,
     enough,
-    withinThreshold: enough && failed * MIN_DECISIONS <= MAX_FAILED * decisions,
+    withinThreshold: enough && compromised.length === 0 && failed * MIN_DECISIONS <= MAX_FAILED * decisions,
     failures,
     decisionsPerGame: decisions / games,
     msPerDecision: timesOf(seen.times),
@@ -156,7 +159,8 @@ export function describeFailures(summary: FailureSummary): string[] {
   return [
     `look-ahead failures over ${summary.games} games, k ${summary.k}, table ${summary.table}; compromised games ${compromised}`,
     `decisions ${summary.decisions} (${summary.decisionsPerGame.toFixed(2)} per game), failed ${summary.failed}, ` +
-      `enough ${summary.enough}, within threshold ${summary.withinThreshold}`,
+      `enough ${summary.enough}, within threshold ${summary.withinThreshold}` +
+      (summary.compromised.length === 0 ? '' : ` (${summary.compromised.reduce((sum, c) => sum + c.games, 0)} compromised games)`),
     `ms per decision: mean ${ms.mean.toFixed(1)}, median ${ms.median.toFixed(1)}, p95 ${ms.p95.toFixed(1)}`,
     ...summary.failures.map((f) => `failure ${f.reason}: ${f.message} (decisions ${f.decisions}, first game ${f.firstGame})`),
   ];
