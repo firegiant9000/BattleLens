@@ -325,7 +325,7 @@ export const EFFECT_IDS: Readonly<Record<string, string | null>> = {
  * Compares what a tracker fed `own`'s protocol stream holds with ground truth.
  * Returns `null` when the position is not compared: in the truth, a side has no active Pokémon or an
  * active Pokémon has 0 HP. Otherwise returns one entry per failed check, in TRACKER_CHECKS order;
- * an empty array means all twenty-two hold (the turn checks, 16 to 22, need the matching `history` field). A tracked Pokémon is matched to the truth's Pokémon of the same
+ * an empty array means all twenty-seven hold (the turn checks, 16 to 22, need the matching `history` field). A tracked Pokémon is matched to the truth's Pokémon of the same
  * side by `name`.
  */
 export function trackerMismatches(

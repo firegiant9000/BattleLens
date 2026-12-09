@@ -279,7 +279,7 @@ Decision 0030 is the record of wave 1; this one follows its form.
 - The tracker's view now says when a Pokémon came in, when a sleep or bad poison began and what has been
   set on the field and on each side, with the turn. `TrackedSide.active` is still `team[activeIndex]`, so
   earlier readers are unaffected.
-- The 22 checks are the gate for the tracker. A later task that changes the view must keep them clean over a
+- The 22 checks (27 since wave 8, decision 0042) are the gate for the tracker. A later task that changes the view must keep them clean over a
   sample like that of point 8, not only at smoke size. The three cases of point 8 that no fixed-team sample
   exercises are covered only in random battle.
 - A change that makes the simulator number weather, terrain or field effects, or that shows a Baton Pass,
