@@ -713,14 +713,14 @@ describe('rebuild', () => {
       });
 
       it('is refused out of 1 to 5, on a bench Pokémon, or without Supreme Overlord', () => {
-        expect(() => rebuild(overlord(0).description)).toThrow(/fallen/);
-        expect(() => rebuild(overlord(6).description)).toThrow(/fallen/);
-        expect(() => rebuild(overlord(1.5).description)).toThrow(/fallen/);
+        expect(() => rebuild(overlord(0).description)).toThrow(/from 1 to 5/);
+        expect(() => rebuild(overlord(6).description)).toThrow(/from 1 to 5/);
+        expect(() => rebuild(overlord(1.5).description)).toThrow(/from 1 to 5/);
         const { description } = overlord(1);
         const benched = overlord(undefined).description.looking.team.map((p) => (p.active ? p : { ...p, fallen: 1 }));
-        expect(() => rebuild({ ...description, looking: { ...description.looking, team: benched } })).toThrow(/fallen/);
+        expect(() => rebuild({ ...description, looking: { ...description.looking, team: benched } })).toThrow(/not active but has fallen/);
         const other = description.looking.team.map((p) => (p.active ? { ...p, ability: 'pressure' } : p));
-        expect(() => rebuild({ ...description, looking: { ...description.looking, team: other } })).toThrow(/fallen/);
+        expect(() => rebuild({ ...description, looking: { ...description.looking, team: other } })).toThrow(/its ability is pressure/);
       });
     });
 

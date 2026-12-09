@@ -509,5 +509,18 @@ describe('describeView', () => {
       const none = describeView(view, sets, SEED);
       expect([...none.looking.team, ...none.opposing.team].every((p) => p.fallen === undefined)).toBe(true);
     });
+
+    it('a benched Pokémon the tracker still shows with fallenN gets no fallen count, on either side', () => {
+      const benchOf = (s: TrackedSide) => s.team.findIndex((_, i) => i !== s.activeIndex);
+      const at = moves.find((p) => Object.values(p.view.tracked.sides).every((s) => benchOf(s) >= 0));
+      expect(at).toBeDefined();
+      const { view, sets } = at as Position;
+      let shown = view;
+      for (const side of [view.side, other(view.side)]) {
+        shown = withSide(shown, side, (s) => withPokemon(s, benchOf(s), (p) => ({ ...p, effects: [{ id: 'fallen3', began: 1, move: null }] })));
+      }
+      const d = describeView(shown, sets, SEED);
+      expect([...d.looking.team, ...d.opposing.team].every((p) => p.fallen === undefined)).toBe(true);
+    });
   });
 });
