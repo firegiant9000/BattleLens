@@ -33,8 +33,8 @@ Wave 8 of the implementation plan for Stage 2 (branch `stage2/payoff`).
      `AdapterError('position-exception', message, { cause })`; no cell is left out, skipped or defaulted. An empty
      `samples` or any key of `options` is a `TypeError`.
    - A dead end is an outcome, not an error. When the last opposing Pokémon that has appeared faints, the rebuilt battle has
-     no forced switch and the position is not playable: both sides have a move request with a fainted active (decision 0040,
-     point 12; `isDeadEnd` of `sim-adapter`). The cell then holds that position with `ended: false` and the fainted Pokémon,
+     no forced switch and the position is not playable: the opposing side's active has fainted and both sides have a move
+     request (decision 0040, point 12; `isDeadEnd` of `sim-adapter`). The cell then holds that position with `ended: false` and the fainted Pokémon,
      and nothing tries to continue it.
    - `looking` and `opposing` are in the simulator's current order of the side's team (the active first after a switch), not the
      order of the view, so a Pokémon is matched by its `name`, never by its index.
@@ -103,7 +103,8 @@ Wave 8 of the implementation plan for Stage 2 (branch `stage2/payoff`).
    `teraUsed` check in `testkit` is strict in random formats (tracker and truth must agree). Elsewhere it is loosened to one
    direction: it fails only when a Pokémon has Terastallized in truth and the tracker says unused, because the simulator nulls
    `canTerastallize` for Mega and Z-Move holders and outside Generation 9, so the truth's own "used" flag is not reliable there.
-   This is recorded here because Stage 0 and Stage 1 changes beyond spec 6.2 are named in the wave's decision.
+   Spec 6.2 and decision 0029 list the only changes to Stage 0 and Stage 1 packages, and 6.3's table lists the tracked
+   view's fields; these five go beyond both, so they are named here, in the wave's decision.
 8. **Pinned expectations changed in a Stage 1 package.** Each new field has a tracker check against truth in `testkit`, so
    `TRACKER_CHECKS` grew from 22 to 27 (`teraUsed`, `gender`, `lastItem`, `ateBerry`, `transformedInto`); the count is pinned in
    `packages/testkit/test/tracker-check.test.ts`. The empty view pinned in `packages/tracker/test/tracker.test.ts` (lines 46-47)
