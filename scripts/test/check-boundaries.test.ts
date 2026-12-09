@@ -133,7 +133,7 @@ describe('PACKAGE-IMPORT', () => {
   });
   it('allows payoff src to import core, player-view and sim-adapter', () => {
     expectPass({
-      'packages/payoff/src/x.ts': lines("import { e } from '@battlelens/core';", "import { v } from '@battlelens/player-view';", "import { s } from '@battlelens/sim-adapter';"),
+      'packages/payoff/src/x.ts': lines("import { e } from '@battlelens/core';", "import { v } from '@battlelens/player-view';", "import { rebuild } from '@battlelens/sim-adapter';"),
     });
   });
   it('flags beliefs src importing the simulator, the calculator, the tracker, the arena or testkit', () => {
@@ -213,6 +213,68 @@ describe('PACKAGE-IMPORT', () => {
   });
   it('allows a package to import core', () => {
     expectPass({ 'packages/tracker/src/x.ts': "import { e } from '@battlelens/core';\n" });
+  });
+});
+
+describe('SYMBOL-IMPORT', () => {
+  const SIM = "'@battlelens/sim-adapter'";
+  const file = 'packages/payoff/src/x.ts';
+  const pass = (source: string, f = file) => expectPass({ [f]: `${source}\n` });
+  const flag = (source: string, where = `${file}:1`) => expectFlag({ [file]: `${source}\n` }, 'SYMBOL-IMPORT', where);
+
+  it('passes the eight allowed names in one import', () => {
+    pass(`import { rebuild, choose, legalActions, statusOf, truthOf, requestOf, moveInfo, speciesInfo } from ${SIM};`);
+  });
+  it('passes type-only forms with any names', () => {
+    pass(`import type { SimBattle, PositionSet } from ${SIM};`);
+    pass(`import { rebuild, type SimBattle } from ${SIM};`);
+    pass(`import type * as T from ${SIM};`);
+    pass(`export type { SimBattle } from ${SIM};`);
+  });
+  it('checks the imported name, not the local alias', () => {
+    pass(`import { rebuild as r } from ${SIM};`);
+    flag(`import { snapshot as rebuild } from ${SIM};`);
+  });
+  it('exempts payoff test/', () => {
+    pass(lines(`import { snapshot } from ${SIM};`, `import * as s from ${SIM};`, `export * from ${SIM};`), 'packages/payoff/test/x.ts');
+  });
+  it('flags a value name that is not on the list', () => {
+    for (const name of ['snapshot', 'restore', 'create', 'logOf', 'generateTeam']) flag(`import { ${name} } from ${SIM};`);
+    flag(`import { type X, snapshot } from ${SIM};`);
+  });
+  it('reports the line of the offending name in a multi-line import', () => {
+    flag(lines('import {', '  rebuild,', '  snapshot,', '  choose,', `} from ${SIM};`), `${file}:3`);
+  });
+  it('reports the line of the specifier for a form without a name', () => {
+    flag(lines('import', '  * as s', `  from ${SIM};`), `${file}:2`);
+    flag(lines('export', '  *', `  from ${SIM};`), `${file}:3`);
+  });
+  it('flags a namespace, a default and a side-effect import', () => {
+    flag(`import * as s from ${SIM};`);
+    flag(`import s from ${SIM};`);
+    flag(`import s, { rebuild } from ${SIM};`);
+    flag(`import ${SIM};`);
+  });
+  it('flags export * and a value re-export', () => {
+    flag(`export * from ${SIM};`);
+    flag(`export { create } from ${SIM};`);
+    flag(`export { rebuild } from ${SIM};`);
+  });
+  it('flags a dynamic import and a require with a literal', () => {
+    flag(`const m = await import(${SIM});`);
+    flag(`const m = require(${SIM});`);
+  });
+  it('does not see a name in a comment or a string', () => {
+    pass(lines(`// import { snapshot } from ${SIM};`, `const s = "import { snapshot } from ${SIM}";`, `import { rebuild } from ${SIM};`));
+  });
+  it('leaves other packages to PACKAGE-IMPORT', () => {
+    const r = check({ 'packages/reasoning-agents/src/x.ts': `import { create } from ${SIM};\n` });
+    expect(r.out).toContain('  PACKAGE-IMPORT  packages/reasoning-agents/src/x.ts:1  ');
+    expect(r.out).not.toContain('SYMBOL-IMPORT');
+  });
+  it('does not take a subpath for the package', () => {
+    const r = check({ [file]: "import { snapshot } from '@battlelens/sim-adapter/x';\n" });
+    expect(r.out).not.toContain('SYMBOL-IMPORT');
   });
 });
 

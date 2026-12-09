@@ -11,6 +11,11 @@
 //                    @pkmn/* only in packages/tracker (tests included, type-only imports included)
 //   PACKAGE-IMPORT   which @battlelens/* packages a package's src/ may import (table below); a subpath
 //                    import ('#...', which the import table cannot see through) is never allowed outside test/
+//   SYMBOL-IMPORT    which value names a package's src/ may take from one package (ALLOWED_SYMBOLS; today
+//                    payoff from '@battlelens/sim-adapter'). The imported name is checked, not the local alias;
+//                    type-only forms are free; a namespace, default or side-effect import, export * and a
+//                    literal import() or require() are refused. It guards against a later widening of what
+//                    payoff reaches: a lexer check on the source, not runtime enforcement
 //   UNKNOWN-PACKAGE  a package folder with source but no row in the table
 //   LEAVES-PACKAGE   a relative import in packages/<name>/ that resolves outside it
 //   PRESERVED        a relative import into research/ or experiments/
@@ -58,6 +63,14 @@ const ALLOWED_PACKAGE_IMPORTS = {
   testkit: ['core', 'sim-adapter', 'calc-adapter', 'tracker'],
   payoff: ['core', 'player-view', 'sim-adapter'],
   'reasoning-agents': ['core', 'calc-adapter', 'player-view', 'beliefs', 'payoff'],
+};
+
+// Package -> target package (the exact specifier '@battlelens/<target>') -> the value names its src/ may take
+// from it. Type-only imports are free. Add a row to narrow another package.
+const ALLOWED_SYMBOLS = {
+  payoff: {
+    'sim-adapter': ['rebuild', 'choose', 'legalActions', 'statusOf', 'truthOf', 'requestOf', 'moveInfo', 'speciesInfo'],
+  },
 };
 
 // Third-party module -> the one folder that may import it.
@@ -363,7 +376,7 @@ function findFromClause(tokens, k) {
     // export keyword inside braces is a name (`import { export as e }`), not a new statement.
     if (isP(tokens[k], ';') || (braces <= 0 && (isId(tokens[k], 'import') || isId(tokens[k], 'export')))) return undefined;
     if (isId(tokens[k], 'from') && tokens[k + 1] !== undefined && tokens[k + 1].t === 'str') {
-      return { spec: tokens[k + 1].v, line: tokens[k + 1].line };
+      return { spec: tokens[k + 1].v, line: tokens[k + 1].line, fromIdx: k };
     }
   }
   return undefined;
@@ -381,33 +394,95 @@ function findImports(tokens) {
     if (tok.v === 'import') {
       if (isP(prev, '.')) continue;
       if (isP(next, '(')) {
-        if (!isNamedDeclaration(tokens, k)) found.push(callArgument(tokens, k + 1, tok.line));
+        if (!isNamedDeclaration(tokens, k)) found.push({ ...callArgument(tokens, k + 1, tok.line), form: 'call' });
       } else if (isP(next, '.')) {
         continue; // import.meta is not an import
       } else if (next !== undefined && next.t === 'str') {
-        found.push({ spec: next.v, line: next.line, computed: false });
+        found.push({ spec: next.v, line: next.line, computed: false, form: 'side' });
       } else {
         const clause = findFromClause(tokens, k + 1);
-        if (clause) found.push({ ...clause, computed: false });
+        if (clause) found.push({ ...clause, computed: false, form: 'import', start: k + 1 });
       }
     } else if (tok.v === 'export') {
       let j = k + 1;
-      if (isId(tokens[j], 'type')) j++;
+      const typeOnly = isId(tokens[j], 'type');
+      if (typeOnly) j++;
       if (isP(tokens[j], '*')) {
         const clause = findFromClause(tokens, j + 1);
-        if (clause) found.push({ ...clause, computed: false });
+        if (clause) found.push({ ...clause, computed: false, form: 'exportStar', typeOnly });
       } else if (isP(tokens[j], '{')) {
         const close = matchBrace(tokens, j);
         if (close !== -1 && isId(tokens[close + 1], 'from') && tokens[close + 2] !== undefined && tokens[close + 2].t === 'str') {
-          found.push({ spec: tokens[close + 2].v, line: tokens[close + 2].line, computed: false });
+          found.push({ spec: tokens[close + 2].v, line: tokens[close + 2].line, computed: false, form: 'exportNamed', typeOnly, start: j, close });
         }
       }
     } else if (tok.v === 'require') {
       if (isP(prev, '.')) continue;
-      if (isP(next, '(') && !isNamedDeclaration(tokens, k)) found.push(callArgument(tokens, k + 1, tok.line));
+      if (isP(next, '(') && !isNamedDeclaration(tokens, k)) found.push({ ...callArgument(tokens, k + 1, tok.line), form: 'call' });
     }
   }
   return found;
+}
+
+/** The comma-separated items between the "{" at open and its "}" at close, each as an array of tokens. */
+function braceItems(tokens, open, close) {
+  const items = [];
+  let cur = [];
+  for (let k = open + 1; k < close; k++) {
+    if (isP(tokens[k], ',')) {
+      if (cur.length) items.push(cur);
+      cur = [];
+    } else cur.push(tokens[k]);
+  }
+  if (cur.length) items.push(cur);
+  return items;
+}
+
+/**
+ * The value names (or whole forms) a reference to the module takes, for SYMBOL-IMPORT: [{ name, line }] where
+ * name is the imported name (left of "as") or a description of the form. Type-only forms give nothing.
+ * The line is that of the offending name where there is one; for a form without a name (namespace, default,
+ * side-effect, export *, a call) it is the line of the import's specifier.
+ */
+function valueUses(tokens, imp) {
+  const uses = [];
+  const named = (open, close, reexport) => {
+    for (const item of braceItems(tokens, open, close)) {
+      if (isId(item[0], 'type') && item.length >= 2 && !isId(item[1], 'as')) continue; // inline type
+      // A value re-export widens what payoff offers its callers, so it is refused even for an allowed name.
+      uses.push({ name: reexport ? `a re-export of ${item[0].v}` : item[0].v, line: item[0].line });
+    }
+  };
+  switch (imp.form) {
+    case 'side':
+      uses.push({ name: 'a side-effect import', line: imp.line });
+      break;
+    case 'call':
+      uses.push({ name: 'a dynamic import() or require()', line: imp.line });
+      break;
+    case 'exportStar':
+      if (!imp.typeOnly) uses.push({ name: 'export * from', line: imp.line });
+      break;
+    case 'exportNamed':
+      if (!imp.typeOnly) named(imp.start, imp.close, true);
+      break;
+    case 'import': {
+      let i = imp.start;
+      if (isId(tokens[i], 'type') && i + 1 < imp.fromIdx && !isP(tokens[i + 1], ',')) break; // import type ...
+      if (tokens[i].t === 'id') {
+        uses.push({ name: 'a default import', line: tokens[i].line });
+        i++;
+        if (isP(tokens[i], ',')) i++;
+      }
+      if (isP(tokens[i], '*')) uses.push({ name: 'a namespace import', line: tokens[i].line });
+      else if (isP(tokens[i], '{')) {
+        const close = matchBrace(tokens, i);
+        if (close !== -1) named(i, close);
+      }
+      break;
+    }
+  }
+  return uses;
 }
 
 /**
@@ -592,6 +667,14 @@ function checkFile(rel, source, problems) {
       if (!ALLOWED_PACKAGE_IMPORTS[pkg].includes(target)) {
         const allowed = ALLOWED_PACKAGE_IMPORTS[pkg];
         add('PACKAGE-IMPORT', imp.line, `packages/${pkg}/ (outside test/) may not import '${spec}' (allowed: ${allowed.length ? allowed.join(', ') : 'none'})`);
+      }
+    }
+    if (pkg !== null && parts[2] === 'src' && spec.startsWith('@battlelens/') && Object.hasOwn(ALLOWED_SYMBOLS, pkg) && Object.hasOwn(ALLOWED_SYMBOLS[pkg], spec.slice('@battlelens/'.length))) {
+      const allowedNames = ALLOWED_SYMBOLS[pkg][spec.slice('@battlelens/'.length)];
+      for (const use of valueUses(tokens, imp)) {
+        if (!allowedNames.includes(use.name)) {
+          add('SYMBOL-IMPORT', use.line, `packages/${pkg}/src/ takes ${/^[A-Za-z_$][\w$]*$/.test(use.name) ? `'${use.name}'` : use.name} from '${spec}'; only these values are allowed: ${allowedNames.join(', ')} (types may be imported freely)`);
+        }
       }
     }
     if (pkg !== null && !isTest && spec.startsWith('#')) {
