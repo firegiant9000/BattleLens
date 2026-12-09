@@ -29,6 +29,19 @@ export interface TrackedPokemon {
   /** The forme the first line that showed it gave. It never changes, whatever the forme becomes. */
   readonly firstSpecies: string;
   readonly level: number;
+  /** `M` or `F`, or empty for a genderless Pokémon (the client's `N` is turned into empty, as the truth and the request hold it). */
+  readonly gender: string;
+  /** The item id it last ate or used up itself (not one knocked off or taken); empty for none, and after Harvest or Recycle.
+   * Known gaps, where the stream does not say what the truth holds: Natural Gift sets the truth's `lastItem` but prints no
+   * `-enditem`; a Flung Micle Berry ends with the same untagged line as the end of its boost, which is not counted, though
+   * the truth sets `lastItem`; Pickup clears a target's `lastItem` silently; Cud Chew's second eating prints an `[eat]` line for a berry
+   * already counted, which is wrong only if another item was used up in between; G-Max Replenish (it gives a used berry
+   * back) is not in gen 9 random battles. */
+  readonly lastItem: string;
+  /** Whether it has eaten a berry, its own or one taken with Bug Bite or Pluck; never reset. */
+  readonly ateBerry: boolean;
+  /** The forme it shows while transformed (Transform, Imposter), else null; ends when it switches out or faints. */
+  readonly transformedInto: string | null;
   readonly fainted: boolean;
   /** The name of the forme the stream shows, for example `Charizard-Mega-Y`. */
   readonly species: string;
@@ -100,6 +113,8 @@ export interface TrackedSide {
   readonly size: number;
   /** How many entries of `team` are fainted. */
   readonly faintedCount: number;
+  /** Whether the stream has shown a Pokémon of the side Terastallize; stays true after that Pokémon faints. */
+  readonly teraUsed: boolean;
   /** The ids of the side conditions in effect (entry hazards, screens and the like), sorted. */
   readonly conditions: readonly string[];
   /** The same conditions with their layers and the turn the first layer began, sorted by id; its ids are exactly `conditions`. */

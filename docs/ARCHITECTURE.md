@@ -214,6 +214,28 @@ generates 200,000 teams from recorded seeds with the simulator's own generator a
 the set each Pokémon was created with. The result is committed as `fixtures/sets/gen9randombattle.json`
 (decision 0035). Tests, `bench/` and `scripts/` load it and hand it to the beliefs.
 
+### `packages/payoff`
+
+The value of each pair of actions in the position a player is in (decisions 0040 to 0043). `describe.ts` holds
+`describeView(view, sets, seed)`, which turns a player's view and one set for each opposing Pokémon into a
+`PositionDescription` (the type is `sim-adapter`'s, which `rebuild` takes; `describeView` itself is not exported; the
+stand-ins for what a view cannot give are listed in decision 0042). Its `EFFECT_IDS` maps each effect the tracker can show to the simulator's. Supreme
+Overlord's count is the one effect that is not a volatile: the description carries it as `fallen` (1 to 5,
+active Pokémon only), read from the tracker's `fallen1` to `fallen5`, and `rebuild` validates it and sets the
+ability state from it (decision 0043). `table.ts` holds `payoffTable(view, samples, options, seed)`, which for
+each sample of sets rebuilds the position once for the columns and once for every cell, plays the turn, and
+returns plain data (a refused cell, or the Pokémon of both sides after the turn), and `sampleSeed(seed,
+sample)`, the seed every cell of a sample shares (decision 0042). It exports `payoffTable`, `sampleSeed` and the
+types `CellOutcome`, `PayoffOptions`, `PayoffSample`, `PayoffTable` and `PokemonOutcome`. Anything thrown while
+describing, rebuilding, reading the columns or playing a turn leaves as `AdapterError('position-exception')`
+with the original as `cause` (section 3); nothing is skipped or defaulted.
+
+Third-party imports: none. It imports `core`, `player-view` and `sim-adapter` (section 2). The row is
+narrower than the package: `check-boundaries` rule `SYMBOL-IMPORT` also limits the values `payoff`'s `src/` may
+take from `sim-adapter` to `rebuild`, `choose`, `legalActions`, `statusOf`, `truthOf`, `requestOf`, `moveInfo` and
+`speciesInfo` (types are free), so it cannot reach `snapshot`, `logOf`, `generateTeam` or `create`. It may read the ground
+truth of a battle it rebuilt itself, and of no other. `PACKAGE-IMPORT` is the rule that enforces the package row.
+
 ### `packages/testkit`
 
 Test and benchmark support. It is the one package that may import the three adapters, which is why it
@@ -226,7 +248,8 @@ may hold ground truth. It exports:
   (random play with a tracker fed one side's stream and compared with truth).
 - The calculator differential: `runDifferential`, `differentialProblems`, `parseKnownMismatches`,
   `totalCounters`.
-- The tracker's 22 checks (seven of decision 0009, eight of decision 0030, seven of decision 0031):
+- The tracker's 27 checks (seven of decision 0009, eight of decision 0030, seven of decision 0031, and five of wave 8,
+  decision 0042: `teraUsed`, `gender`, `lastItem`, `ateBerry`, `transformedInto`):
   `trackerMismatches`, `TRACKER_CHECKS`, `HAZARD_IDS`, `EFFECT_IDS`, and the types `TruthHistory` and
   `TurnHistory` for its optional fourth parameter, with `EMPTY_TURN_HISTORY` and `extendTurnHistory`.
 - `describeTruth(battle, lookingSide, seed)`: a `PositionDescription` read from ground truth (both whole teams
@@ -325,6 +348,22 @@ and the cause of every miss. It writes `oracle/<stamp>-beliefs/` with `manifest.
 `summary.json` (options `--games`, `--results-dir`, `--stamp`, `--salt`). `suite.ts` has the code. The
 commands are in `docs/REPRODUCING.md`.
 
+### The look-ahead failure measurement (`bench/suites/look-ahead-failures/`)
+
+Stage 2 wave 8, decision 0043. Also in `bench/`. `npm run bench:look-ahead-failures -- --k <K> [--games <n>]
+[--results-dir <dir>]` (`--k` is required; also `--stamp` and `--salt`) plays `--games` games (300 by default) of
+the measurement seeds, `belief-max-damage` against `belief-max-damage`, where the first agent also builds a payoff
+table of `K` samples of its beliefs at every ordinary move request with more than one legal action and
+discards it, so the games are `belief-max-damage`'s own. A throw of `payoffTable` is counted, not
+stopped on. It writes `player/<stamp>-look-ahead-failures/` with `manifest.json`, `games.jsonl` and `summary.json`.
+The summary holds `games`, `k`, `table`, `decisions`, `failed`, `enough`, `withinThreshold`, `decisionsPerGame`,
+`msPerDecision` (mean, median and p95; a time is never in a record) and the compromised games, and
+`failures`: one row for each distinct `reason`, `stage` (describe, columns, rebuild, turn, submit or other) and
+`message` (the innermost cause's), with `decisions`, `firstGame` and `firstTurn`. `withinThreshold` holds when
+there are at least 200 games and 6,000 decisions, no game is compromised, and the failed decisions are at most 5
+in 6,000 (decision 0043). `suite.ts` has the code and `run.ts` the command line. It is a long run, never part
+of `npm test`. The command is in `docs/REPRODUCING.md`.
+
 ## 2. Import rules
 
 `scripts/check-boundaries.mjs` (`npm run check:boundaries`) reads every `.ts`, `.mts`, `.cts`, `.js`,
@@ -359,6 +398,7 @@ packages it may import are:
 | `oracle-agents` | `core`, `sim-adapter`, `calc-adapter`, `arena` |
 | `beliefs` | `core`, `player-view` |
 | `reasoning-agents` | `core`, `calc-adapter`, `player-view`, `beliefs`, `payoff` |
+| `payoff` | `core`, `player-view`, `sim-adapter` |
 
 The `player-view`, `beliefs` and `reasoning-agents` rows came in Stage 2 (see below); the other rows
 came in Stage 1 (decisions 0020 and 0023). The boundary check covered 88 files at the end of wave 3
@@ -370,7 +410,7 @@ The `player-view` row came in Stage 2 wave 3 (decision 0032), after which the ch
 (`docs/REPRODUCING.md`).
 The `reasoning-agents` row came in Stage 2 wave 4 (decision 0034), after which the check covered 128
 files. The `beliefs` row came in Stage 2's wave 5 (decisions 0035 to 0037), after which the check covered
-140 files; wave 6 (decision 0038) changed no row, and the check covered 143 files after it. `payoff` does not exist yet; a row may name a package that is not there.
+140 files; wave 6 (decision 0038) changed no row, and the check covered 143 files after it. The `payoff` package came in wave 8 (decisions 0040 to 0043); a row may name a package that is not there.
 A package folder that has no row in the table is a finding (`UNKNOWN-PACKAGE`), so a new package
 needs a row in the same change. The table keeps ground truth out of `tracker` and keeps `testkit` out of everything else.
 
@@ -432,15 +472,20 @@ The types, in `packages/core/src/errors.ts`:
 | --- | --- |
 | `IllegalChoiceError` | The simulator refused a choice, or accepted it without the modifier it was given. Carries `side`, `choice` and `reason`. |
 | `SimulatorError` | The simulator failed, or was asked for something it cannot do (an unknown format id, a team that unpacks to nothing, a missing action in `step`). |
-| `AdapterError` | An adapter could not answer. Carries a `reason`: `unsupported-species`, `calculator-exception`, `protocol-exception` or `unlisted-species` (the set table has no sets for a species the view shows). |
+| `AdapterError` | An adapter could not answer. Carries a `reason`: `unsupported-species`, `calculator-exception`, `protocol-exception`, `unlisted-species` (the set table has no sets for a species the view shows) or `position-exception` (the payoff table could not describe, rebuild or play a position; the original error is the `cause`). |
 
 A wrong argument type, such as a parsed object given to `restore`, is a plain `TypeError`.
 
-`rebuild` throws `SimulatorError`, which carries no adapter reason, so the arena's `ADAPTER_REASONS` list
-(`packages/arena/src/game.ts`: `unsupported-species`, `calculator-exception`, `protocol-exception`,
-`unlisted-species`) is unchanged. In `answerOf`, an agent whose choose function throws anything other than an
+`rebuild` throws `SimulatorError`, which carries no adapter reason. The arena's `ADAPTER_REASONS` list
+(`packages/arena/src/game.ts`) is `unsupported-species`, `calculator-exception`, `protocol-exception`,
+`unlisted-species` and, since wave 8 (decision 0043, as decision 0036 did for `unlisted-species`), `position-exception`.
+In `answerOf`, an agent whose choose function throws anything other than an
 `AdapterError` is recorded as `agent-error` with `detail: null`, so a `SimulatorError` from `rebuild` that an
-agent lets escape is an `agent-error` (decision 0040, point 15).
+agent lets escape is an `agent-error` (decision 0040, point 15). `payoffTable` wraps whatever `describeView`,
+`rebuild` or the turn throws in `AdapterError('position-exception', ...)`, so a look-ahead that lets it escape
+compromises the game as `calculator-error` with the detail `position-exception`. `calculator-error` therefore
+means "an adapter the agent called could not answer", not only the damage calculator, and the detail says which
+(spec 6.10).
 
 **Compromised games (Stage 1, decisions 0021 and 0024).** In the arena, once the battle exists, a
 failure does not leave `playGame` as a throw. The game stops and its record has `compromised` set to
@@ -489,7 +534,7 @@ supported on Linux only.
 - **Golden files**, `fixtures/golden/`: recorded expected values that tests compare against
   (`calc-unsupported.json`, `clone-fidelity.json`, `known-mismatches.json`).
 - **Benchmark**, `bench/`: the throughput benchmark, run with `npm run bench:throughput`, and the
-  baseline suite, run with `npm run bench:baseline`, the ladder suite, run with `npm run bench:ladder`, the set table program, run with `npm run bench:sets`, and the belief measurement, run with `npm run bench:beliefs`. Each run writes new dated folders under
+  baseline suite, run with `npm run bench:baseline`, the ladder suite, run with `npm run bench:ladder`, the set table program, run with `npm run bench:sets`, the belief measurement, run with `npm run bench:beliefs`, and the look-ahead failure measurement, run with `npm run bench:look-ahead-failures` (decision 0043). Each run writes new dated folders under
   `bench/results/` and refuses to write into an existing one (decisions 0010 and 0025).
 - **Reproduction**: `npm run repro` runs the type-check, the smoke tests, `verify:preserved` and
   `check:boundaries`, and exits non-zero if any step failed. `npm run repro:historical` re-runs five

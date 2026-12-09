@@ -206,7 +206,8 @@ what is left as a gap, and which tests changed.
      fallback, so the drop there is `min(cap, step * turns)`, and a given `statusAttempts` is not capped. A sleep whose `statusSource` is `rest` has `startTime` 3. Any other sleep draws
      `startTime = random(max(2, drop + 1), 5)` (4 when the drop is already 4 or more), and `time = startTime - drop`.
      A description whose `time` would be below 1 (for example `statusAttempts` of 3 on a Rest) throws: that sleeper
-     would have woken. A length of 1 would wake every sleeper at the next turn. describeTruth cannot fill
+     would have woken (only for a given `statusAttempts`: 2026-12-08, a count of turns in play alone, with no `statusAttempts`,
+     is capped and never refused, since a turn spent recharging makes no try). A length of 1 would wake every sleeper at the next turn. describeTruth cannot fill
      `statusSource`, because ground truth keeps no source effect on a status (only the Pokémon that caused it), so a
      Rest in a description made from ground truth is carried by `statusExact`; it fills `statusAttempts` as
      `startTime - time` (halved for Early Bird, and left unset if that does not divide).

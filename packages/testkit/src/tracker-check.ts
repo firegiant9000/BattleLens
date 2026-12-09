@@ -1,6 +1,7 @@
 import type { SideId } from '@battlelens/core';
 import type { BattleTruth, EffectTruth, PokemonTruth } from '@battlelens/sim-adapter';
 import type { TrackedBattle, TrackedPokemon } from '@battlelens/tracker';
+import { teraUsedBy } from './describe-truth.js';
 
 export const TRACKER_CHECKS = [
   'ownHp',
@@ -25,6 +26,11 @@ export const TRACKER_CHECKS = [
   'terrain',
   'fieldEffects',
   'weatherBegan',
+  'teraUsed',
+  'gender',
+  'lastItem',
+  'ateBerry',
+  'transformedInto',
 ] as const;
 export type TrackerCheck = (typeof TRACKER_CHECKS)[number];
 export const HAZARD_IDS = ['stealthrock', 'spikes', 'toxicspikes', 'stickyweb'] as const;
@@ -319,7 +325,7 @@ export const EFFECT_IDS: Readonly<Record<string, string | null>> = {
  * Compares what a tracker fed `own`'s protocol stream holds with ground truth.
  * Returns `null` when the position is not compared: in the truth, a side has no active Pokémon or an
  * active Pokémon has 0 HP. Otherwise returns one entry per failed check, in TRACKER_CHECKS order;
- * an empty array means all twenty-two hold (the turn checks, 16 to 22, need the matching `history` field). A tracked Pokémon is matched to the truth's Pokémon of the same
+ * an empty array means all twenty-seven hold (the turn checks, 16 to 22, need the matching `history` field). A tracked Pokémon is matched to the truth's Pokémon of the same
  * side by `name`.
  */
 export function trackerMismatches(
@@ -718,6 +724,51 @@ export function trackerMismatches(
       fail('weatherBegan', `weather began tracker ${view.weatherBegan ?? 'none'} truth ${expected ?? 'none'}`);
     }
   }
+
+  // 23. Whether each side has used its Tera: from the truth, a side has when a Pokémon of it is terastallized or
+  // its `canTerastallize` is null while its set names a Tera type (a Tera user that fainted loses `terastallized`).
+  // Named exception: outside a random battle a null `canTerastallize` also means a mega stone or Z-Crystal holder (or a
+  // format of another generation), so truth cannot say a Tera user fainted; there only a terastallized Pokémon the
+  // tracker does not count is a mismatch.
+  const teraProblems: string[] = [];
+  const randomFormat = String(truth.format).includes('random');
+  for (const side of [own, opp]) {
+    const tracked = view.sides[side].teraUsed;
+    const actual = randomFormat ? teraUsedBy(truth.sides[side]) : truth.sides[side].team.some((pokemon) => pokemon.terastallized !== null);
+    const wrong = randomFormat ? tracked !== actual : actual && !tracked;
+    if (wrong) teraProblems.push(`${side} teraUsed tracker ${tracked} truth ${actual}`);
+  }
+  if (teraProblems.length > 0) fail('teraUsed', teraProblems.join('; '));
+
+  // 24. Gender: `M`, `F` or empty (genderless), as the switch line's details gave it and as the truth holds it.
+  // Named exception: an entry an Illusion user is shown under takes the gender the disguise's details gave, so it may
+  // match any holder (see `eachTracked`).
+  eachTracked('gender', (_side, tracked, actual, holders) =>
+    holders.some((holder) => holder.gender === tracked.gender)
+      ? null
+      : `gender tracker ${tracked.gender} truth ${actual.gender}`,
+  );
+
+  // 25. The item it last ate or used up. Named exception: an Illusion user's entry may match any holder.
+  eachTracked('lastItem', (_side, tracked, actual, holders) =>
+    holders.some((holder) => holder.lastItem === tracked.lastItem)
+      ? null
+      : `lastItem tracker ${tracked.lastItem} truth ${actual.lastItem}`,
+  );
+
+  // 26. Whether it has eaten a berry.
+  eachTracked('ateBerry', (_side, tracked, actual, holders) =>
+    holders.some((holder) => holder.ateBerry === tracked.ateBerry)
+      ? null
+      : `ateBerry tracker ${tracked.ateBerry} truth ${actual.ateBerry}`,
+  );
+
+  // 27. The forme it shows while transformed, or null.
+  eachTracked('transformedInto', (_side, tracked, actual, holders) =>
+    holders.some((holder) => holder.transformedInto === tracked.transformedInto)
+      ? null
+      : `transformedInto tracker ${tracked.transformedInto} truth ${actual.transformedInto}`,
+  );
 
   return out;
 }

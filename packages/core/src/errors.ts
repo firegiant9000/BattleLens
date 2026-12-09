@@ -25,8 +25,14 @@ export class SimulatorError extends Error {
  * `calculator-exception`: the calculator threw for any other reason. `protocol-exception`: the tracker
  * could not apply a protocol line, or the protocol client holds something the tracker has no name for.
  * `unlisted-species`: the set table holds no sets for a species the view shows.
+ * `position-exception`: a position could not be described from a view, or the simulator could not rebuild it.
  */
-export type AdapterErrorReason = 'unsupported-species' | 'calculator-exception' | 'protocol-exception' | 'unlisted-species';
+export type AdapterErrorReason =
+  | 'unsupported-species'
+  | 'calculator-exception'
+  | 'protocol-exception'
+  | 'unlisted-species'
+  | 'position-exception';
 
 /** An adapter could not answer. It is thrown; an adapter never returns a substitute value. */
 export class AdapterError extends Error {

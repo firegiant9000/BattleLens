@@ -41,7 +41,7 @@ function fieldEffectOf(truth: ({ readonly id: string } & EffectTruth) | null): P
  * and a Tera user that fainted has lost `terastallized`, so the side has used it when any Pokémon is
  * terastallized, or when any Pokémon has no `canTerastallize` while its created set names a Tera type.
  */
-function teraUsedBy(side: SideTruth): boolean {
+export function teraUsedBy(side: SideTruth): boolean {
   // `canTerastallize === false` means "temporarily cannot" (a transformed Ogerpon or Terapagos copy), not use: only null counts.
   return side.team.some(
     (pokemon) => pokemon.terastallized !== null || (pokemon.canTerastallize === null && pokemon.created.teraType !== null),

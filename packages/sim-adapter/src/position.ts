@@ -78,6 +78,11 @@ export interface PositionPokemon {
   readonly boosts: BoostTable;
   /** Of the active Pokémon; empty otherwise. */
   readonly effects: readonly PositionEffect[];
+  /**
+   * Supreme Overlord's count, 1 to 5: the fainted Pokémon of its side when it came in, which the simulator keeps in the
+   * ability's state and the stream shows as `fallen1` to `fallen5`. Of the active Pokémon only; unset: none.
+   */
+  readonly fallen?: number;
   /** Only ground truth can fill this. */
   readonly exactState?: PositionExactState;
 }

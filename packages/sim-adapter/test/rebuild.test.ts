@@ -316,7 +316,13 @@ describe('rebuild', () => {
       team(rebuilt, other(description.lookingSide)).forEach((p, i) => {
         const most = maxHp[i] as number;
         expect(p.maxHp).toBe(most);
-        expect(p.hp).toBe(Math.max(1, Math.floor((most * numerator) / denominator)));
+        if (numerator === denominator) expect(p.hp).toBe(most);
+        if (denominator === 100) {
+          // The rebuilt HP shows as the percent it came from: 100 only at full, otherwise at most 99.
+          const shownAgain = p.hp === most ? 100 : Math.min(99, Math.ceil((100 * p.hp) / most));
+          expect(shownAgain).toBe(numerator);
+          if (numerator === 99) expect(p.hp).toBe(Math.floor((most - 1 + Math.floor((98 * most) / 100) + 1) / 2));
+        }
         expect(p.hp).toBeGreaterThan(0);
         expect(p.fainted).toBe(false);
       });
@@ -432,6 +438,9 @@ describe('rebuild', () => {
     expect(own.transformedInto).toBe('Blissey');
     const description = { ...truth, looking: { ...truth.looking, team: [own as LookingPokemon, ...truth.looking.team.slice(1)] } };
     expect(() => rebuild(description)).toThrow(/no base species/);
+    // Untyped input may carry null.
+    const nulled = { ...own, baseSpecies: null } as unknown as LookingPokemon;
+    expect(() => rebuild({ ...truth, looking: { ...truth.looking, team: [nulled, ...truth.looking.team.slice(1)] } })).toThrow(/no base species/);
   });
 
   it('the same description gives the same next turn, and a JSON copy of it does too', { timeout: SLOW }, () => {
@@ -596,6 +605,9 @@ describe('rebuild', () => {
     });
     const again = battle.spreadModify(species.baseStats, { level: 80, nature: 'Serious', evs: found.evs, ivs: found.ivs } as never);
     expect(again).toEqual(stats);
+    // The random-battle spread of an unused Attack, 0 EVs and 0 IVs, is tried third, before 252 down to 1: it is the one
+    // found, not an EV that gives the same stat (here 7, the old order's first), and the search stays short.
+    expect([found.evs.atk, found.ivs.atk]).toEqual([0, 0]);
     // A stat no spread gives is refused.
     expect(() =>
       findSpread(battle, species, { name: 'Gengar', level: 80, maxHp: stats.hp, stats: { atk: 9999, def: 1, spa: 1, spd: 1, spe: 1 } }),
@@ -673,6 +685,45 @@ describe('rebuild', () => {
       expect(nextTurnDifference(real, description, 'p1', 1)?.line).toBeUndefined();
     });
 
+    describe("Supreme Overlord's count", () => {
+      const magikarp = lines('Magikarp', ['Ability: Swift Swim'], ['Splash']);
+      const kingambit = lines('Kingambit @ Leftovers', ['Ability: Supreme Overlord'], ['Iron Head', 'Kowtow Cleave']);
+      const garchomp = lines('Garchomp @ Leftovers', ['Ability: Rough Skin'], ['Earthquake']);
+      /** Magikarp faints to Earthquake and Kingambit comes in with one fallen ally: p1 is looking, the count given or not. */
+      const overlord = (fallen: number | undefined): { real: SimBattle; description: PositionDescription } => {
+        const real = scripted(`${magikarp}\n\n${kingambit}`, garchomp);
+        step(real, { p1: { kind: 'move', slot: 1 }, p2: { kind: 'move', slot: 1 } });
+        step(real, { p1: { kind: 'switch', slot: 2 } });
+        const d = viewOf(real, 'p1');
+        const listed = d.looking.team.map((p) => (p.active ? { ...p, ...(fallen !== undefined && { fallen }) } : p));
+        return { real, description: { ...d, looking: { ...d.looking, team: listed } } };
+      };
+
+      it('is set from the description, so the next turn is the real one', () => {
+        const { real, description } = overlord(1);
+        expect(team(real, 'p1')[0]?.abilityState).toMatchObject({ fallen: 1 });
+        expect(team(rebuild(description), 'p1')[0]?.abilityState).toMatchObject({ fallen: 1 });
+        expect(nextTurnDifference(real, description, 'p1', 2)?.line).toBeUndefined();
+      });
+
+      it('is 0 when the description gives none, and then the next turn is not the real one', () => {
+        const { real, description } = overlord(undefined);
+        expect(team(rebuild(description), 'p1')[0]?.abilityState['fallen']).toBeUndefined();
+        expect(nextTurnDifference(real, description, 'p1', 3)).not.toBeNull();
+      });
+
+      it('is refused out of 1 to 5, on a bench Pokémon, or without Supreme Overlord', () => {
+        expect(() => rebuild(overlord(0).description)).toThrow(/from 1 to 5/);
+        expect(() => rebuild(overlord(6).description)).toThrow(/from 1 to 5/);
+        expect(() => rebuild(overlord(1.5).description)).toThrow(/from 1 to 5/);
+        const { description } = overlord(1);
+        const benched = overlord(undefined).description.looking.team.map((p) => (p.active ? p : { ...p, fallen: 1 }));
+        expect(() => rebuild({ ...description, looking: { ...description.looking, team: benched } })).toThrow(/not active but has fallen/);
+        const other = description.looking.team.map((p) => (p.active ? { ...p, ability: 'pressure' } : p));
+        expect(() => rebuild({ ...description, looking: { ...description.looking, team: other } })).toThrow(/its ability is pressure/);
+      });
+    });
+
     it('an Aegislash in Blade forme returns to Shield when it switches out', () => {
       const aegislash = lines('Aegislash @ Leftovers', ['Ability: Stance Change'], ['Shadow Ball', "King's Shield"]);
       const real = scripted(`${aegislash}\n\n${blissey}`, blissey);
@@ -730,7 +781,63 @@ describe('rebuild', () => {
         expect((description.looking.team[0] as PositionPokemon).statusAttempts).toBe(1);
         expect((state?.startTime ?? 0) - (state?.time ?? 0)).toBe(2);
         const rebuilt = rebuild(description);
-        expect(team(rebuilt, 'p1')[0]?.statusState?.time).toBe(state?.time);
+        // After one try an Early Bird holder has lost 2 of a length of 3 or 4 (2 is drawn from 2..4 and 2 less than 2 would have woken it).
+        expect([1, 2]).toContain(state?.time);
+        expect([3, 4]).toContain(state?.startTime);
+        const time = team(rebuilt, 'p1')[0]?.statusState;
+        expect([1, 2]).toContain(time?.time);
+        expect((time?.startTime ?? 0) - (time?.time ?? 0)).toBe(2);
+      });
+
+      it('a Rest sleeper far enough past its Rest with no tries given has its tries capped at 2, so it is accepted with 1 turn left', () => {
+        const real = scripted(sleeper, blissey);
+        step(real, { p1: { kind: 'move', slot: 2 }, p2: { kind: 'move', slot: 2 } });
+        step(real, { p1: { kind: 'move', slot: 1 }, p2: { kind: 'move', slot: 2 } });
+        const d = asleep(real, { statusSource: 'rest', statusBegan: 0 });
+        const { statusAttempts: _statusAttempts, ...rest } = d.looking.team[0] as LookingPokemon;
+        const description = { ...d, turn: 5, looking: { ...d.looking, team: [rest as LookingPokemon, ...d.looking.team.slice(1)] } };
+        expect(team(rebuild(description), 'p1')[0]?.statusState).toMatchObject({ time: 1, startTime: 3 });
+      });
+
+      it('a recharge turn is no try: a sleeper in play since before it fell asleep, 4 certain turns and no tries given, is accepted with 1 turn left', () => {
+        const real = scripted(sleeper, blissey);
+        step(real, { p1: { kind: 'move', slot: 2 }, p2: { kind: 'move', slot: 2 } });
+        step(real, { p1: { kind: 'move', slot: 1 }, p2: { kind: 'move', slot: 2 } });
+        const d = asleep(real, { status: 'slp', statusBegan: 0, enteredTurn: 0 });
+        const { statusAttempts: _statusAttempts, statusSource: _statusSource, ...rest } = d.looking.team[0] as LookingPokemon;
+        const description = { ...d, turn: 5, looking: { ...d.looking, team: [rest as LookingPokemon, ...d.looking.team.slice(1)] } };
+        expect(team(rebuild(description), 'p1')[0]?.statusState).toMatchObject({ time: 1, startTime: 4 });
+      });
+
+      it('a Rest sleeper that was benched for turns and came back with no tries given is accepted, and so is one in play the whole time (its tries capped)', () => {
+        const real = scripted(sleeper, blissey);
+        step(real, { p1: { kind: 'move', slot: 2 }, p2: { kind: 'move', slot: 2 } });
+        step(real, { p1: { kind: 'move', slot: 1 }, p2: { kind: 'move', slot: 2 } });
+        const noTries = (edit: Partial<PositionPokemon>): PositionDescription => {
+          const d = asleep(real, { statusSource: 'rest', ...edit });
+          const { statusAttempts: _statusAttempts, ...rest } = d.looking.team[0] as LookingPokemon;
+          return { ...d, turn: 5, looking: { ...d.looking, team: [rest as LookingPokemon, ...d.looking.team.slice(1)] } };
+        };
+        const back = rebuild(noTries({ statusBegan: 0, enteredTurn: 4 }));
+        expect(team(back, 'p1')[0]?.statusState).toMatchObject({ startTime: 3 });
+        expect(team(rebuild(noTries({ statusBegan: 0, enteredTurn: 0 })), 'p1')[0]?.statusState).toMatchObject({ time: 1, startTime: 3 });
+      });
+
+      it('an ordinary sleeper that switched in after it fell asleep has its first try on the turn after it came in, so 3 tries are accepted and 4 are capped at 3', () => {
+        const real = scripted(sleeper, blissey);
+        step(real, { p1: { kind: 'move', slot: 2 }, p2: { kind: 'move', slot: 2 } });
+        step(real, { p1: { kind: 'move', slot: 1 }, p2: { kind: 'move', slot: 2 } });
+        const ordinary = (turn: number): PositionDescription => {
+          const d = asleep(real, { status: 'slp', statusBegan: 0, enteredTurn: 1 });
+          const { statusAttempts: _statusAttempts, statusSource: _statusSource, ...rest } = d.looking.team[0] as LookingPokemon;
+          return { ...d, turn, looking: { ...d.looking, team: [rest as LookingPokemon, ...d.looking.team.slice(1)] } };
+        };
+        // Turn 5 is 4 turns after it came in: 3 tries, so it is still asleep with 1 or 2 turns left.
+        const accepted = team(rebuild(ordinary(5)), 'p1')[0]?.statusState;
+        expect(accepted?.time).toBeGreaterThanOrEqual(1);
+        expect([4, 5]).toContain(accepted?.startTime);
+        // Turn 6 is 5 turns after it came in: 4 certain turns, but it is described asleep, so some were no try (a recharge): capped at 3.
+        expect(team(rebuild(ordinary(6)), 'p1')[0]?.statusState).toMatchObject({ time: 1, startTime: 4 });
       });
 
       it('a Rest that has been tried once has 2 turns left; more tries than it can have are refused', () => {

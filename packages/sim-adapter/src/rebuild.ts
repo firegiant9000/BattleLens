@@ -110,12 +110,15 @@ const FULL_LENGTH: Readonly<Record<string, FullLength>> = {
  *
  * Choices where the description is silent (decision 0040 lists them):
  * - Opposing HP is `numerator` when `denominator` is the rebuilt Pokémon's maximum HP, else
- *   `max(1, floor(maxHp * numerator / denominator))`; a fainted Pokémon has 0. The looking side's maximum HP is given.
+ *   the middle of the integers in ((numerator-1)*maxHp/denominator, numerator*maxHp/denominator] (the display shows
+ *   ceil(100*hp/maxhp), so the shown percent bounds hp from both sides; at least 1; supersedes the earlier top-of-range
+ *   floor(maxHp * numerator / denominator)); a fainted Pokémon has 0. The looking side's maximum HP is given.
  * - Without `statusExact`, a bad poison's stage is the number of turns since the later of `statusBegan` and
  *   `enteredTurn` (0 when `statusBegan` is null); a sleep's length is drawn from a generator started at a fixed offset of
  *   `description.seed`, conditional on the tries to move made so far: `statusAttempts` where given, else the turns slept
  *   (0 when `statusBegan` is null). A sleep with `statusSource` `rest` has length 3.
  * - `totalFainted` is the team's size minus what it has left: six for the opposing side, the described team's size for the looking side.
+ *   Supreme Overlord's count is not taken from it (the simulator counts once, when the Pokémon comes in): it is `fallen`, or none.
  * - The looking side's stats are given, so each is reproduced by a spread (neutral nature) found with the simulator's own
  *   formula: the first of EV 85, 84, 252 down to 0, with IV 31, 0, 30 down to 1, that computes the described stat. The
  *   simulator recomputes stats from the set whenever a Pokémon switches out or changes forme permanently, so a spread
@@ -247,11 +250,16 @@ function validatePokemon(dex: Dex, side: SideId, pokemon: Described, turn: numbe
   if (pokemon.lastItem !== '' && !dex.items.get(pokemon.lastItem).exists) {
     throw new SimulatorError(`the format has no item ${JSON.stringify(pokemon.lastItem)} (the last item of ${who})`);
   }
-  if (pokemon.transformedInto !== null && pokemon.baseSpecies === undefined) throw new SimulatorError(`${who} has transformed into ${pokemon.transformedInto} but has no base species`);
+  if (pokemon.transformedInto !== null && pokemon.baseSpecies == null) throw new SimulatorError(`${who} has transformed into ${pokemon.transformedInto} but has no base species`);
   if (pokemon.illusion != null && pokemon.illusion === pokemon.name) throw new SimulatorError(`${who} shows as itself`);
   if (!pokemon.active && pokemon.transformedInto !== null) throw new SimulatorError(`${who} is not active but has transformed into ${pokemon.transformedInto}`);
   if (!pokemon.active && pokemon.effects.length > 0) throw new SimulatorError(`${who} is not active but has the effect ${pokemon.effects[0]?.id}`);
   checkEffects(pokemon.effects, VOLATILE_IDS, 'the effect', turn, who);
+  if (pokemon.fallen !== undefined) {
+    if (!Number.isInteger(pokemon.fallen) || pokemon.fallen < 1 || pokemon.fallen > 5) throw new SimulatorError(`${who} has fallen ${pokemon.fallen}; it is from 1 to 5`);
+    if (!pokemon.active) throw new SimulatorError(`${who} is not active but has fallen ${pokemon.fallen}`);
+    if (toId(pokemon.ability) !== 'supremeoverlord') throw new SimulatorError(`${who} has fallen ${pokemon.fallen} but its ability is ${pokemon.ability}`);
+  }
   checkTurnNumber(pokemon.statusBegan, turn, `the turn the status of ${who} began`);
   if (pokemon.statusAttempts !== undefined && (!Number.isInteger(pokemon.statusAttempts) || pokemon.statusAttempts < 0)) {
     throw new SimulatorError(`${who} has tried to move ${pokemon.statusAttempts} times while asleep`);
@@ -486,7 +494,18 @@ function setPokemon(battle: Battle, p: Pokemon, d: Described, teraUsed: boolean,
   } else if (denominator === p.maxhp) {
     p.hp = numerator;
   } else {
-    p.hp = Math.min(p.maxhp, Math.max(1, Math.floor((p.maxhp * numerator) / denominator)));
+    // The shown percent is ceil(100 * hp / maxhp) (99 at most while hp < maxhp), so a shown p/D means hp lies in
+    // ((p-1)*M/D, p*M/D]. The top shown value below full (99 of 100) also covers everything up to M-1, because the
+    // display caps it there (299 of 300 would round up to 100 and is shown as 99). Take the middle of the integers in
+    // that range.
+    const hi = numerator === denominator
+      ? p.maxhp
+      : numerator === denominator - 1
+        ? p.maxhp - 1
+        : Math.min(p.maxhp - 1, Math.floor((p.maxhp * numerator) / denominator));
+    // A full display (100/100) is only shown at full HP, so that range is just the maximum.
+    const lo = numerator === denominator ? hi : Math.max(1, Math.floor((p.maxhp * (numerator - 1)) / denominator) + 1);
+    p.hp = Math.max(1, lo > hi ? hi : Math.floor((lo + hi) / 2));
   }
 
   // Items, ability and the other described state.
@@ -543,6 +562,8 @@ function setPokemon(battle: Battle, p: Pokemon, d: Described, teraUsed: boolean,
 function setAbility(battle: Battle, p: Pokemon, d: Described): void {
   p.ability = toId(d.ability);
   p.abilityState = battle.initEffectState({ id: p.ability, target: p });
+  // Supreme Overlord counts the fainted when it comes in, and keeps the count: the description gives it.
+  if (d.fallen !== undefined) p.abilityState['fallen'] = d.fallen;
   if (d.exactState !== undefined) Object.assign(p.abilityState, d.exactState.abilityState);
 }
 
@@ -551,12 +572,13 @@ const SPREAD_STATS = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'] as const;
 type SpreadStat = (typeof SPREAD_STATS)[number];
 
 /**
- * EVs in the order tried: 85, 84, then 252 down to 0. With IVs tried 31, 0, ... the first candidates are the random-battle
- * spreads 85/31 and 85/0. Where the current forme differs from the base species, the search is among the spreads that give
+ * EVs in the order tried: 85, 84, 0, then 252 down to 1. With IVs tried 31, 0, ... the first candidates are the random-battle
+ * spreads 85/31 and 85/0, and 0/0 (an Attack no move uses) comes before 252: tried last, it cost about 8,000 tries a rebuild of
+ * a special attacker and found a higher EV that gives the same stat. Where the current forme differs from the base species, the search is among the spreads that give
  * the current forme's stats; if several do and they would disagree on the base forme, the 85/31-or-0 one is taken, else the
  * first found (this order), since the description holds no base-forme stat to tell them apart.
  */
-const EV_ORDER = [85, 84, ...Array.from({ length: 253 }, (_, i) => 252 - i).filter((ev) => ev !== 85 && ev !== 84)];
+const EV_ORDER = [85, 84, 0, ...Array.from({ length: 252 }, (_, i) => 252 - i).filter((ev) => ev !== 85 && ev !== 84)];
 /** IVs in the order tried: 31, 0, then 30 down to 1. */
 const IV_ORDER = [31, 0, ...Array.from({ length: 30 }, (_, i) => 30 - i)];
 
@@ -645,12 +667,18 @@ function setStatus(battle: Battle, p: Pokemon, d: Described, turn: number, stand
   if (d.status === 'slp' && (state.time === undefined || state.startTime === undefined)) {
     // Each attempt to move while asleep (`onBeforeMove`: the `cant|slp` line, Sleep Talk's turns too) takes one off `time`, two
     // for an Early Bird holder, and the sleeper wakes when `time` reaches 0; so it is still asleep with `time` of 1 or more.
-    // `statusAttempts` is the count of attempts where the description has it; otherwise the turns since it fell asleep, at most 3.
+    // `statusAttempts` is the count of attempts where the description has it. Otherwise only a lower bound is known: the sleeper
+    // tries once on each turn it is in play, so the turns from the later of the turn after it fell asleep and the turn after it came in
+    // to now are tries certainly made if it is in play now (`enteredTurn` is the last time it came in, so a benched one has made
+    // none that are certain), and the tries assumed are those, at most the most a sleeper
+    // can still be asleep after (2 for Rest, whose length is 3; 3 otherwise, the longest draw being 4). The description says it
+    // is still asleep, so turns past that are turns it did not try (a recharge turn ends before the sleep check, and so on):
+    // the tries are capped, and nothing is refused. Only given `statusAttempts` too large are refused (below).
     const step = toId(d.ability) === 'earlybird' ? 2 : 1;
-    // A Rest user used its turn on Rest, so it has made no attempt by the request after that turn: one fewer than the turns since.
     const rested = d.statusSource === 'rest';
-    const turnsAsleep = d.statusBegan === null ? 0 : Math.max(0, turn - d.statusBegan - (rested ? 1 : 0));
-    const lost = d.statusAttempts !== undefined ? step * d.statusAttempts : Math.min(rested ? 2 : 3, step * turnsAsleep);
+    const stillAsleepAfter = rested ? 2 : 3;
+    const certain = d.statusBegan === null || !d.active ? 0 : Math.max(0, turn - Math.max(d.statusBegan + 1, (d.enteredTurn ?? 0) + 1));
+    const lost = d.statusAttempts !== undefined ? step * d.statusAttempts : Math.min(stillAsleepAfter, step * certain);
     // Rest sets the length to exactly 3 (moves.js, rest `onHit`); any other sleep draws `random(2, 5)`.
     const startTime = d.statusSource === 'rest' ? 3 : lost >= 4 ? 4 : stand.random(Math.max(2, lost + 1), 5);
     const time = startTime - lost;
