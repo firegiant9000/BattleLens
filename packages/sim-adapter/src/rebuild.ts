@@ -564,12 +564,13 @@ const SPREAD_STATS = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'] as const;
 type SpreadStat = (typeof SPREAD_STATS)[number];
 
 /**
- * EVs in the order tried: 85, 84, then 252 down to 0. With IVs tried 31, 0, ... the first candidates are the random-battle
- * spreads 85/31 and 85/0. Where the current forme differs from the base species, the search is among the spreads that give
+ * EVs in the order tried: 85, 84, 0, then 252 down to 1. With IVs tried 31, 0, ... the first candidates are the random-battle
+ * spreads 85/31 and 85/0, and 0/0 (an Attack no move uses) comes before 252: tried last, it cost about 8,000 tries a rebuild of
+ * a special attacker and found a higher EV that gives the same stat. Where the current forme differs from the base species, the search is among the spreads that give
  * the current forme's stats; if several do and they would disagree on the base forme, the 85/31-or-0 one is taken, else the
  * first found (this order), since the description holds no base-forme stat to tell them apart.
  */
-const EV_ORDER = [85, 84, ...Array.from({ length: 253 }, (_, i) => 252 - i).filter((ev) => ev !== 85 && ev !== 84)];
+const EV_ORDER = [85, 84, 0, ...Array.from({ length: 252 }, (_, i) => 252 - i).filter((ev) => ev !== 85 && ev !== 84)];
 /** IVs in the order tried: 31, 0, then 30 down to 1. */
 const IV_ORDER = [31, 0, ...Array.from({ length: 30 }, (_, i) => 30 - i)];
 

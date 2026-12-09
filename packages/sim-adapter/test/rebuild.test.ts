@@ -605,6 +605,9 @@ describe('rebuild', () => {
     });
     const again = battle.spreadModify(species.baseStats, { level: 80, nature: 'Serious', evs: found.evs, ivs: found.ivs } as never);
     expect(again).toEqual(stats);
+    // The random-battle spread of an unused Attack, 0 EVs and 0 IVs, is tried third, before 252 down to 1: it is the one
+    // found, not an EV that gives the same stat (here 7, the old order's first), and the search stays short.
+    expect([found.evs.atk, found.ivs.atk]).toEqual([0, 0]);
     // A stat no spread gives is refused.
     expect(() =>
       findSpread(battle, species, { name: 'Gengar', level: 80, maxHp: stats.hp, stats: { atk: 9999, def: 1, spa: 1, spd: 1, spe: 1 } }),
