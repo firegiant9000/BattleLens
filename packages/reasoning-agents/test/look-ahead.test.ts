@@ -1,10 +1,11 @@
 // S2-37: the look-ahead agent: it draws k samples from its beliefs, builds the table and plays the row the rule picks.
 import { describe, expect, it } from 'vitest';
-import { toFormatId } from '@battlelens/core';
+import { mulberry32, toFormatId } from '@battlelens/core';
 import type { Action, GameStart, PlayerAgent, PlayerObservation } from '@battlelens/core';
 import { playGame } from '@battlelens/arena';
 import { movesFirst } from '@battlelens/agents';
-import { scoreTable, SCORES } from '@battlelens/payoff';
+import { sampleSets } from '@battlelens/beliefs';
+import { RULES, scoreTable, SCORES } from '@battlelens/payoff';
 import { generateTeam } from '@battlelens/sim-adapter';
 import { seed4 } from '@battlelens/testkit';
 import { lookAhead, lookAheadExplained } from '../src/index.js';
@@ -32,10 +33,15 @@ interface Seen {
 }
 
 /** Plays game `g` as p1 with the explained agent, keeping every decision it took (until `enough` says stop watching). */
-function watch(g: number, k: number, enough: (seen: readonly Seen[]) => boolean): { seen: Seen[]; game: GameStart | null } {
+function watch(
+  g: number,
+  k: number,
+  enough: (seen: readonly Seen[]) => boolean,
+  rule = 'mean',
+): { seen: Seen[]; game: GameStart | null } {
   const seen: Seen[] = [];
   let started: GameStart | null = null;
-  const explained = lookAheadExplained(suiteTable(), { k, score: 'hp-difference', rule: 'mean' });
+  const explained = lookAheadExplained(suiteTable(), { k, score: 'hp-difference', rule });
   const watching: PlayerAgent = {
     kind: 'player',
     info: explained.info,
@@ -84,18 +90,38 @@ describe('look-ahead', () => {
     expect(() => lookAheadExplained(table, { k: 1, score: 'toString', rule: 'mean' })).toThrow(TypeError);
   });
 
-  it('its answer is the row decideRow picks from its own samples', { timeout: 60_000 }, () => {
-    const { seen } = watch(0, 1, (s) => s.filter((d) => d.explanation.took === 'table').length >= 3);
+  /** Value of a row of a one-sample table: the mean over its columns, or the least of them. */
+  const valueOf = (columns: readonly number[], rule: string): number =>
+    rule === 'mean' ? columns.reduce((t, v) => t + v, 0) / columns.length : Math.min(...columns);
+
+  it.each([
+    { rule: 'mean', g: 0 },
+    { rule: 'worst-case', g: 3 },
+  ])('its answer is the row the $rule rule picks from its own samples', { timeout: 120_000 }, ({ rule, g }) => {
+    const { seen } = watch(g, 1, () => false, rule);
     const tables = seen.filter((d) => d.explanation.took === 'table');
     expect(tables.length).toBeGreaterThanOrEqual(3);
-    for (const { observation, action, explanation } of tables) {
-      expect(explanation.row).not.toBeNull();
-      expect(action).toEqual(plain(observation.legalActions[explanation.row as number]!));
+    for (const { action, explanation } of tables) {
+      const row = explanation.row as number;
+      expect(action).toEqual(explanation.table!.rows[row]);
       expect(explanation.samples).toHaveLength(1);
       expect(explanation.beliefs).not.toBeNull();
       expect(explanation.table!.samples).toHaveLength(1);
       expect(explanation.scores).toEqual(scoreTable(explanation.table!, SCORES['hp-difference']!));
+      // Whatever the seed, the row played has the highest value under the rule (a tie is broken by the seed).
+      const values = explanation.scores![0]!.map((columns) => valueOf(columns, rule));
+      expect(values[row]!).toBeGreaterThanOrEqual(Math.max(...values) - 1e-9);
     }
+  });
+
+  it('draws as the failure measurement does: k samples, then one draw for the seed', { timeout: 120_000 }, () => {
+    const { seen, game } = watch(0, 2, (s) => s.some((d) => d.explanation.took === 'table'));
+    const { explanation } = seen.find((d) => d.explanation.took === 'table')!;
+    const random = mulberry32(game!.seed);
+    const samples = Array.from({ length: 2 }, () => sampleSets(explanation.beliefs!, random));
+    expect(samples).toEqual(explanation.samples);
+    const seed = Math.floor(random() * 2 ** 32);
+    expect(RULES['mean']!(explanation.table!, explanation.scores!, seed)).toBe(explanation.row);
   });
 
   it('k samples are drawn: with k 3 the explanation holds three', { timeout: 60_000 }, () => {

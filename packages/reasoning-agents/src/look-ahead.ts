@@ -46,13 +46,16 @@ export function lookAheadExplained(
         if (first === undefined) throw new Error('look-ahead was offered no legal actions');
         if (view.requestKind !== 'move') return { action: plain(first), explanation: { took: 'first-listed', ...NOTHING } };
         if (view.legalActions.length === 1) return { action: plain(first), explanation: { took: 'only-action', ...NOTHING } };
+        // A request asked again after a refusal is decided afresh: it builds a new table and so draws again. (The failure
+        // measurement skips re-asks; the agent must not, because its list of legal actions changed.)
         const beliefs = beliefsOf(view, table);
         const samples = Array.from({ length: k }, () => sampleSets(beliefs, random));
         const decided = decideRow(view, samples, { score, rule }, Math.floor(random() * 2 ** 32));
-        const chosen = view.legalActions[decided.row];
-        if (chosen === undefined) throw new Error(`look-ahead: the rule picked row ${decided.row} of ${view.legalActions.length}`);
+        // The table's rows are the plain actions payoff built from view.legalActions.
+        const chosen = decided.table.rows[decided.row];
+        if (chosen === undefined) throw new Error(`look-ahead: the rule picked row ${decided.row} of ${decided.table.rows.length}`);
         return {
-          action: plain(chosen),
+          action: chosen,
           explanation: { took: 'table', beliefs, samples, table: decided.table, scores: decided.scores, row: decided.row },
         };
       };
