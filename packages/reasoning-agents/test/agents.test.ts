@@ -1,6 +1,6 @@
 // S2-19: what holds for every reasoning agent: it plays, forgets between games and repeats; a failure compromises the game.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AdapterError, toFormatId } from '@battlelens/core';
+import { AdapterError, SimulatorError, toFormatId } from '@battlelens/core';
 import type { Action, GameStart, PlayerAgent, PlayerObservation, SideId } from '@battlelens/core';
 import { playGame, replayGame } from '@battlelens/arena';
 import type { GameRecord } from '@battlelens/arena';
@@ -8,7 +8,8 @@ import { movesFirst } from '@battlelens/agents';
 import { makeSetTable } from '@battlelens/beliefs';
 import { create, generateTeam, truthOf } from '@battlelens/sim-adapter';
 import { seed4, tierSize } from '@battlelens/testkit';
-import { beliefMaxDamage, maxDamage } from '../src/index.js';
+import { LOOK_AHEAD_DEFAULTS } from '@battlelens/payoff';
+import { beliefMaxDamage, lookAhead, maxDamage } from '../src/index.js';
 import { suiteTable } from './helpers.js';
 
 type Calc = typeof import('@battlelens/calc-adapter');
@@ -25,8 +26,23 @@ vi.mock('@battlelens/calc-adapter', async (importOriginal) => {
   };
 });
 
+type Sim = typeof import('@battlelens/sim-adapter');
+
+/** What a test replaces in the simulator's adapter; off by default, reset before each test. */
+const simHooks: { rebuild?: (original: Sim['rebuild'], ...args: Parameters<Sim['rebuild']>) => ReturnType<Sim['rebuild']> } = {};
+
+vi.mock('@battlelens/sim-adapter', async (importOriginal) => {
+  const original = await importOriginal<Sim>();
+  return {
+    ...original,
+    rebuild: (...args: Parameters<Sim['rebuild']>) =>
+      simHooks.rebuild ? simHooks.rebuild(original.rebuild, ...args) : original.rebuild(...args),
+  };
+});
+
 beforeEach(() => {
   delete hooks.damageRolls;
+  delete simHooks.rebuild;
 });
 
 const RANDOM = toFormatId('gen9randombattle');
@@ -64,11 +80,12 @@ function play(g: number, agents: Readonly<Record<SideId, PlayerAgent>>): GameRec
 const AGENTS = [
   { name: 'max-damage', make: (): PlayerAgent => maxDamage, hash: '20f2b368856a35cfb46c44d45740e7baf15fe6023967f575ab8c6a8e1e5d4b17' },
   { name: 'belief-max-damage', make: (): PlayerAgent => beliefMaxDamage(suiteTable()), hash: '20f2b368856a35cfb46c44d45740e7baf15fe6023967f575ab8c6a8e1e5d4b17' },
+  { name: 'look-ahead', make: (): PlayerAgent => lookAhead(suiteTable(), { ...LOOK_AHEAD_DEFAULTS, k: 1 }), hash: 'a10530827e0e3cfa48e5f15e0b60b9ec1ee26caa6091f9c6358c9fcd9e85d06c', games: { smoke: 2, full: 12 }, timeout: 300_000 },
 ];
 
-describe.each(AGENTS)('$name', ({ make, hash }) => {
-  it('plays seeded games with no compromised game, and each record replays', { timeout: 120_000 }, () => {
-    const games = tierSize({ smoke: 3, full: 30 });
+describe.each(AGENTS)('$name', ({ make, hash, games: sizes, timeout }) => {
+  it('plays seeded games with no compromised game, and each record replays', { timeout: timeout ?? 120_000 }, () => {
+    const games = tierSize(sizes ?? { smoke: 3, full: 30 });
     for (let g = 0; g < games; g++) {
       const asP1 = play(g, { p1: make(), p2: movesFirst });
       const asP2 = play(g, { p1: movesFirst, p2: make() });
@@ -80,7 +97,7 @@ describe.each(AGENTS)('$name', ({ make, hash }) => {
     }
   });
 
-  it('an instance that has played game A plays game B as a fresh instance does', { timeout: 60_000 }, () => {
+  it('an instance that has played game A plays game B as a fresh instance does', { timeout: timeout ?? 60_000 }, () => {
     const used = make();
     const gameA = play(1, { p1: used, p2: movesFirst });
     expect(gameA.events.length).toBeGreaterThan(0);
@@ -89,11 +106,11 @@ describe.each(AGENTS)('$name', ({ make, hash }) => {
     expect(afterA).toEqual(fresh);
   });
 
-  it('played twice, the records are equal', { timeout: 60_000 }, () => {
+  it('played twice, the records are equal', { timeout: timeout ?? 60_000 }, () => {
     expect(play(0, { p1: make(), p2: movesFirst })).toEqual(play(0, { p1: make(), p2: movesFirst }));
   });
 
-  it('game 0 has the pinned log hash on every system', { timeout: 60_000 }, () => {
+  it('game 0 has the pinned log hash on every system', { timeout: timeout ?? 60_000 }, () => {
     expect(play(0, { p1: make(), p2: movesFirst }).logHash).toBe(hash);
   });
 });
@@ -126,6 +143,16 @@ describe('a failure compromises the game (spec 6.10)', () => {
     };
     const record = play(3, { p1: maxDamage, p2: movesFirst });
     expect(record.compromised).toMatchObject({ reason: 'calculator-error', side: 'p1', detail: 'calculator-exception' });
+    expect(record.result).toMatchObject({ ended: false, winner: null });
+    expect(replayGame(record)).toEqual([]);
+  });
+
+  it('the rebuild: a position it cannot build', { timeout: 120_000 }, () => {
+    simHooks.rebuild = () => {
+      throw new SimulatorError('the position cannot be built');
+    };
+    const record = play(3, { p1: lookAhead(suiteTable(), { ...LOOK_AHEAD_DEFAULTS, k: 1 }), p2: movesFirst });
+    expect(record.compromised).toMatchObject({ reason: 'calculator-error', side: 'p1', detail: 'position-exception' });
     expect(record.result).toMatchObject({ ended: false, winner: null });
     expect(replayGame(record)).toEqual([]);
   });
