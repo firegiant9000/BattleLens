@@ -685,6 +685,45 @@ describe('rebuild', () => {
       expect(nextTurnDifference(real, description, 'p1', 1)?.line).toBeUndefined();
     });
 
+    describe("Supreme Overlord's count", () => {
+      const magikarp = lines('Magikarp', ['Ability: Swift Swim'], ['Splash']);
+      const kingambit = lines('Kingambit @ Leftovers', ['Ability: Supreme Overlord'], ['Iron Head', 'Kowtow Cleave']);
+      const garchomp = lines('Garchomp @ Leftovers', ['Ability: Rough Skin'], ['Earthquake']);
+      /** Magikarp faints to Earthquake and Kingambit comes in with one fallen ally: p1 is looking, the count given or not. */
+      const overlord = (fallen: number | undefined): { real: SimBattle; description: PositionDescription } => {
+        const real = scripted(`${magikarp}\n\n${kingambit}`, garchomp);
+        step(real, { p1: { kind: 'move', slot: 1 }, p2: { kind: 'move', slot: 1 } });
+        step(real, { p1: { kind: 'switch', slot: 2 } });
+        const d = viewOf(real, 'p1');
+        const listed = d.looking.team.map((p) => (p.active ? { ...p, ...(fallen !== undefined && { fallen }) } : p));
+        return { real, description: { ...d, looking: { ...d.looking, team: listed } } };
+      };
+
+      it('is set from the description, so the next turn is the real one', () => {
+        const { real, description } = overlord(1);
+        expect(team(real, 'p1')[0]?.abilityState).toMatchObject({ fallen: 1 });
+        expect(team(rebuild(description), 'p1')[0]?.abilityState).toMatchObject({ fallen: 1 });
+        expect(nextTurnDifference(real, description, 'p1', 2)?.line).toBeUndefined();
+      });
+
+      it('is 0 when the description gives none, and then the next turn is not the real one', () => {
+        const { real, description } = overlord(undefined);
+        expect(team(rebuild(description), 'p1')[0]?.abilityState['fallen']).toBeUndefined();
+        expect(nextTurnDifference(real, description, 'p1', 3)).not.toBeNull();
+      });
+
+      it('is refused out of 1 to 5, on a bench Pokémon, or without Supreme Overlord', () => {
+        expect(() => rebuild(overlord(0).description)).toThrow(/fallen/);
+        expect(() => rebuild(overlord(6).description)).toThrow(/fallen/);
+        expect(() => rebuild(overlord(1.5).description)).toThrow(/fallen/);
+        const { description } = overlord(1);
+        const benched = overlord(undefined).description.looking.team.map((p) => (p.active ? p : { ...p, fallen: 1 }));
+        expect(() => rebuild({ ...description, looking: { ...description.looking, team: benched } })).toThrow(/fallen/);
+        const other = description.looking.team.map((p) => (p.active ? { ...p, ability: 'pressure' } : p));
+        expect(() => rebuild({ ...description, looking: { ...description.looking, team: other } })).toThrow(/fallen/);
+      });
+    });
+
     it('an Aegislash in Blade forme returns to Shield when it switches out', () => {
       const aegislash = lines('Aegislash @ Leftovers', ['Ability: Stance Change'], ['Shadow Ball', "King's Shield"]);
       const real = scripted(`${aegislash}\n\n${blissey}`, blissey);

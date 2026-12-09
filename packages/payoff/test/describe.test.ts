@@ -492,5 +492,22 @@ describe('describeView', () => {
       const active = describeView(view, first.sets, SEED).opposing.team.find((p) => p.active)!;
       expect(active.effects).toEqual([]);
     });
+
+    it("Supreme Overlord's fallen1 to fallen5 is the active Pokémon's fallen count, on either side, not an effect", () => {
+      const { view, sets } = first;
+      const foe = other(view.side);
+      const fallen = (id: string) => (s: TrackedSide) =>
+        withPokemon(s, s.activeIndex!, (p) => ({ ...p, effects: [{ id, began: 1, move: null }] }));
+      for (const n of [1, 3, 5]) {
+        const opposing = describeView(withSide(view, foe, fallen(`fallen${n}`)), sets, SEED).opposing.team.find((p) => p.active)!;
+        expect(opposing.fallen).toBe(n);
+        expect(opposing.effects).toEqual([]);
+        const looking = describeView(withSide(view, view.side, fallen(`fallen${n}`)), sets, SEED).looking.team.find((p) => p.active)!;
+        expect(looking.fallen).toBe(n);
+        expect(looking.effects).toEqual([]);
+      }
+      const none = describeView(view, sets, SEED);
+      expect([...none.looking.team, ...none.opposing.team].every((p) => p.fallen === undefined)).toBe(true);
+    });
   });
 });

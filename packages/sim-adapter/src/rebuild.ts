@@ -118,6 +118,7 @@ const FULL_LENGTH: Readonly<Record<string, FullLength>> = {
  *   `description.seed`, conditional on the tries to move made so far: `statusAttempts` where given, else the turns slept
  *   (0 when `statusBegan` is null). A sleep with `statusSource` `rest` has length 3.
  * - `totalFainted` is the team's size minus what it has left: six for the opposing side, the described team's size for the looking side.
+ *   Supreme Overlord's count is not taken from it (the simulator counts once, when the Pokémon comes in): it is `fallen`, or none.
  * - The looking side's stats are given, so each is reproduced by a spread (neutral nature) found with the simulator's own
  *   formula: the first of EV 85, 84, 252 down to 0, with IV 31, 0, 30 down to 1, that computes the described stat. The
  *   simulator recomputes stats from the set whenever a Pokémon switches out or changes forme permanently, so a spread
@@ -254,6 +255,11 @@ function validatePokemon(dex: Dex, side: SideId, pokemon: Described, turn: numbe
   if (!pokemon.active && pokemon.transformedInto !== null) throw new SimulatorError(`${who} is not active but has transformed into ${pokemon.transformedInto}`);
   if (!pokemon.active && pokemon.effects.length > 0) throw new SimulatorError(`${who} is not active but has the effect ${pokemon.effects[0]?.id}`);
   checkEffects(pokemon.effects, VOLATILE_IDS, 'the effect', turn, who);
+  if (pokemon.fallen !== undefined) {
+    if (!Number.isInteger(pokemon.fallen) || pokemon.fallen < 1 || pokemon.fallen > 5) throw new SimulatorError(`${who} has fallen ${pokemon.fallen}; it is from 1 to 5`);
+    if (!pokemon.active) throw new SimulatorError(`${who} is not active but has fallen ${pokemon.fallen}`);
+    if (toId(pokemon.ability) !== 'supremeoverlord') throw new SimulatorError(`${who} has fallen ${pokemon.fallen} but its ability is ${pokemon.ability}`);
+  }
   checkTurnNumber(pokemon.statusBegan, turn, `the turn the status of ${who} began`);
   if (pokemon.statusAttempts !== undefined && (!Number.isInteger(pokemon.statusAttempts) || pokemon.statusAttempts < 0)) {
     throw new SimulatorError(`${who} has tried to move ${pokemon.statusAttempts} times while asleep`);
@@ -556,6 +562,8 @@ function setPokemon(battle: Battle, p: Pokemon, d: Described, teraUsed: boolean,
 function setAbility(battle: Battle, p: Pokemon, d: Described): void {
   p.ability = toId(d.ability);
   p.abilityState = battle.initEffectState({ id: p.ability, target: p });
+  // Supreme Overlord counts the fainted when it comes in, and keeps the count: the description gives it.
+  if (d.fallen !== undefined) p.abilityState['fallen'] = d.fallen;
   if (d.exactState !== undefined) Object.assign(p.abilityState, d.exactState.abilityState);
 }
 

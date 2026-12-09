@@ -77,6 +77,9 @@ export const EFFECT_IDS: Readonly<Record<string, string | null>> = {
   // Type state, not a volatile: `types` is left unset (a named gap).
   typechange: null, typeadd: null,
 
+  // Supreme Overlord's count is the ability's state, not a volatile: it is the Pokémon's `fallen` (fallenOf).
+  fallen1: null, fallen2: null, fallen3: null, fallen4: null, fallen5: null,
+
   // One-turn states that end before the next request, so they cannot be in a position a player decides from.
   protect: null, endure: null, roost: null, helpinghand: null, followme: null, ragepowder: null, focuspunch: null,
   shelltrap: null, beakblast: null, magiccoat: null, snatch: null, powder: null, spotlight: null, kingsshield: null,
@@ -113,6 +116,12 @@ function present(effects: readonly (PositionEffect | null)[]): PositionEffect[] 
 
 function effectsOf(pokemon: TrackedPokemon | undefined): PositionEffect[] {
   return present((pokemon?.effects ?? []).map((e) => effect(e.id, e.began, e.move)));
+}
+
+/** Supreme Overlord's count from the tracked `fallen1` to `fallen5`, as the `fallen` field; none when the tracker shows none. */
+function fallenOf(pokemon: TrackedPokemon | undefined): { fallen: number } | Record<string, never> {
+  const shown = (pokemon?.effects ?? []).map((e) => /^fallen([1-5])$/.exec(e.id)?.[1]).find((n) => n !== undefined);
+  return shown === undefined ? {} : { fallen: Number(shown) };
 }
 
 function conditionsOf(side: Tracked['sides'][SideId]): PositionEffect[] {
@@ -223,6 +232,7 @@ function lookingPokemon(view: PlayerView, own: OwnPokemon, tracker: TrackedPokem
     effects: own.active
       ? [...effectsOf(tracker).filter((e) => lock === null || e.id !== 'choicelock'), ...(lock === null ? [] : [{ id: 'choicelock', began: null, move: lock.move }])]
       : [],
+    ...(own.active && fallenOf(tracker)),
     level: own.level,
     gender: own.gender,
     maxHp,
@@ -274,6 +284,7 @@ function opposingPokemon(tracked: TrackedPokemon, set: PositionSet, active: bool
     enteredTurn: tracked.enteredTurn,
     boosts: tracked.boosts,
     effects: active ? effectsOf(tracked) : [],
+    ...(active && fallenOf(tracked)),
     gender: tracked.gender,
     set,
   };
