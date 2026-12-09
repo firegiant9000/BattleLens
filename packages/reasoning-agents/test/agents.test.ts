@@ -153,6 +153,8 @@ describe('a failure compromises the game (spec 6.10)', () => {
     };
     const record = play(3, { p1: lookAhead(suiteTable(), { ...LOOK_AHEAD_DEFAULTS, k: 1 }), p2: movesFirst });
     expect(record.compromised).toMatchObject({ reason: 'calculator-error', side: 'p1', detail: 'position-exception' });
+    // The replaced rebuild's own error (the first rebuild reads the columns), not describeView, which throws the same reason.
+    expect(record.compromised?.message).toMatch(/rebuilt position: the position cannot be built$/);
     expect(record.result).toMatchObject({ ended: false, winner: null });
     expect(replayGame(record)).toEqual([]);
   });
