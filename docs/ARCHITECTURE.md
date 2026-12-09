@@ -189,8 +189,8 @@ the detail `unlisted-species`. It exports `beliefMaxDamage`, `beliefMaxDamageExp
 `BeliefDamageExplanation`.
 
 Third-party imports: none. It imports `core`, `calc-adapter`, `player-view` and, since wave 6, `beliefs`
-(section 2); the row also lists `payoff`, which is added by a later wave, and the check accepts a row that
-names a package that is not there. The row already listed `beliefs`, so wave 6 changed no row.
+(section 2); the row also lists `payoff`, which wave 8 added (the check accepts a row that names a package that
+is not there). Since wave 9 it also exports `lookAhead` and `lookAheadExplained` (below).
 
 ### `packages/beliefs`
 
@@ -229,6 +229,39 @@ sample)`, the seed every cell of a sample shares (decision 0042). It exports `pa
 types `CellOutcome`, `PayoffOptions`, `PayoffSample`, `PayoffTable` and `PokemonOutcome`. Anything thrown while
 describing, rebuilding, reading the columns or playing a turn leaves as `AdapterError('position-exception')`
 with the original as `cause` (section 3); nothing is skipped or defaulted.
+
+Since wave 9 `choose.ts` turns a table into a row to play. The package index exports seven names besides the
+types: `payoffTable`, `sampleSeed`, `SCORES`, `RULES`, `scoreTable`, `decideRow` and `LOOK_AHEAD_DEFAULTS` (and
+the types `CellScore`, `Rule`, `ScoreTable` and `LookAheadSettings`, with the five above).
+
+- A **score** (`CellScore`, in `SCORES` by name) is `(outcome, side) => number` in [-1, 1], where `side` is the side
+  that looked ahead (the table's side): a cell does not say which side looked, and a winner is a side id, so the
+  score takes the looking side as a second argument (`scoreTable` passes it). A win is 1, a loss or a refused cell is
+  -1, a tie is 0. Otherwise `hp-difference` is the looking team's total HP fraction less the opposing team's, over 6
+  (a fainted Pokémon counts 0); `hp-and-fainted` adds half the difference in fainted Pokémon over 6, and, because
+  that sum can exceed 1 without a win, divides the non-ended value by 1.5 to stay in [-1, 1] and keep the order.
+- A **rule** (`Rule`, in `RULES` by name: `mean`, `worst-case`, `half-and-half`) is `(table, scores, seed) => row`. A
+  row's value is its mean over samples of the mean over columns (`mean`), of the lowest column (`worst-case`), or
+  the average of the two (`half-and-half`). A row lower than another in every column of every sample is set aside
+  before the maximum is taken; the rest tie only on exactly equal values, and a tie is broken by one draw of
+  `mulberry32(seed)`. A row with no column in a sample, or a score that is not a finite number, is a `TypeError`.
+- `decideRow(view, samples, { score, rule }, seed)` runs `payoffTable`, `scoreTable` and the rule, and returns the
+  table, the scores and the row. An unknown score or rule name is a `TypeError`.
+- `LOOK_AHEAD_DEFAULTS` holds the `LookAheadSettings` (`k`, `score`, `rule`) both agents use when none are given.
+  `k` is 8 (decision 0043); the score and the rule are chosen by decision 0044.
+
+### The look-ahead agents
+
+Stage 2 wave 9. `look-ahead` (`packages/reasoning-agents/src/look-ahead.ts`; `lookAhead(table, settings)` and
+`lookAheadExplained`) is a player agent: at an ordinary move request with more than one legal action it builds the
+beliefs from its player view, draws `k` samples of the opposing sets with `sampleSets`, then one draw for the seed,
+and plays the row `decideRow` picks. Any other request takes the first listed action, and a request with one legal
+action takes it without a table. A request asked again after a refusal is decided afresh and draws again.
+`oracle-look-ahead` (`packages/oracle-agents/src/look-ahead.ts`; `oracleLookAhead(settings)` and
+`oracleLookAheadExplained`) is the same in every step but one: its `k` samples are all the true created sets of the
+opposing Pokémon that have appeared, read from `truth` by name, and no `sampleSets` draw is made. A `k` that is not a
+whole number of at least 1, or an unknown score or rule, is a `TypeError` when the agent is made. The settings are
+in `info.settings`.
 
 Third-party imports: none. It imports `core`, `player-view` and `sim-adapter` (section 2). The row is
 narrower than the package: `check-boundaries` rule `SYMBOL-IMPORT` also limits the values `payoff`'s `src/` may
@@ -303,7 +336,9 @@ Third-party imports: none. It imports `core`, `formats` and `sim-adapter`.
 
 Stage 1 oracle agents (decision 0023). It exports `oracleMaxDamage` (`oracle-max-damage`), an
 `OracleAgent` for Generation 9 that plays the plain damaging move with the highest mean calculator
-roll. It imports `core`, `sim-adapter`, `calc-adapter` and `arena`; from `arena` it takes types
+roll. Since wave 9 it also exports `oracleLookAhead` and `oracleLookAheadExplained` (`oracle-look-ahead`, see the
+look-ahead agents below), and the types `ExplainedOracleAgent` and `OracleLookAheadExplanation`. It imports `core`,
+`sim-adapter`, `calc-adapter`, `arena`, `player-view` and `payoff`; from `arena` it takes types
 only, which the boundary check does not enforce (`docs/INFORMATION_BOUNDARIES.md`, section 6).
 
 Third-party imports: none.
@@ -326,7 +361,9 @@ generated teams. It writes `player/` and `oracle/` folders under the results fol
 Stage 2 wave 4, decision 0034. Also in `bench/`, so the import table does not cover it. `npm run
 bench:ladder` plays the matches of the ladder of the specification (6.12) that exist so far: `max-damage`
 against `moves-first` and against `oracle-max-damage`, and, since wave 6 (decision 0038), `belief-max-damage`
-against `max-damage`, `moves-first` and `oracle-max-damage`: five matches, 1,000 pairs each by default.
+against `max-damage`, `moves-first` and `oracle-max-damage`: five matches, 1,000 pairs each by default; since
+wave 9 also the six look-ahead matches of the specification, `look-ahead` and `oracle-look-ahead` each against
+`belief-max-damage`, `moves-first` and `oracle-max-damage`, 200 pairs each: eleven matches in all.
 `ladderAgents(table)` takes the set table as an argument and `RunLadderOptions.table` is required; the
 command loads the committed table file, and the manifest records its id as `table` beside `salt` on every
 run, with or without a `belief-max-damage` match. The pairs come from a
@@ -335,7 +372,11 @@ seeds are for the final report only). A match with more than 5% of its pairs inc
 its line gives the pair counts and no figure of strength. Compromised games are counted by reason and by
 detail. It writes `player/` and `oracle/` folders as the baseline suite does, each with `manifest.json`,
 `games.jsonl` and `summary.json`. `suite.ts` has the code and `run.ts` the command line (options `--seeds`,
-`--pairs`, `--matches`, `--results-dir`, `--stamp`, `--salt`). The command is in `docs/REPRODUCING.md`.
+`--pairs`, `--matches`, `--results-dir`, `--stamp`, `--salt`, `--k`, `--score`, `--rule`). `--k`, `--score` and `--rule` tune
+both look-ahead agents (default: `LOOK_AHEAD_DEFAULTS`); `run.ts` refuses them with `--seeds reporting` (exit 2),
+and so does `runLadder` (a `TypeError` for settings other than the committed ones on the reporting seeds, and for
+settings given together with `agents`). The manifest's `lookAhead` field holds the settings, and is `null` when
+the caller supplied the agents. The command is in `docs/REPRODUCING.md`.
 
 ### The set table program and the belief measurement (`bench/suites/sets/`, `bench/suites/beliefs/`)
 
@@ -395,7 +436,7 @@ packages it may import are:
 | `testkit` | `core`, `sim-adapter`, `calc-adapter`, `tracker` |
 | `agents` | `core` |
 | `arena` | `core`, `formats`, `sim-adapter` |
-| `oracle-agents` | `core`, `sim-adapter`, `calc-adapter`, `arena` |
+| `oracle-agents` | `core`, `sim-adapter`, `calc-adapter`, `arena`, `player-view`, `payoff` |
 | `beliefs` | `core`, `player-view` |
 | `reasoning-agents` | `core`, `calc-adapter`, `player-view`, `beliefs`, `payoff` |
 | `payoff` | `core`, `player-view`, `sim-adapter` |
@@ -410,7 +451,7 @@ The `player-view` row came in Stage 2 wave 3 (decision 0032), after which the ch
 (`docs/REPRODUCING.md`).
 The `reasoning-agents` row came in Stage 2 wave 4 (decision 0034), after which the check covered 128
 files. The `beliefs` row came in Stage 2's wave 5 (decisions 0035 to 0037), after which the check covered
-140 files; wave 6 (decision 0038) changed no row, and the check covered 143 files after it. The `payoff` package came in wave 8 (decisions 0040 to 0043); a row may name a package that is not there.
+140 files; wave 6 (decision 0038) changed no row, and the check covered 143 files after it. The `payoff` package came in wave 8 (decisions 0040 to 0043); a row may name a package that is not there. Wave 9 added `player-view` and `payoff` to the `oracle-agents` row.
 A package folder that has no row in the table is a finding (`UNKNOWN-PACKAGE`), so a new package
 needs a row in the same change. The table keeps ground truth out of `tracker` and keeps `testkit` out of everything else.
 

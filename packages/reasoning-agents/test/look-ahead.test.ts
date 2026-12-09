@@ -114,7 +114,7 @@ describe('look-ahead', () => {
     }
   });
 
-  it('draws as the failure measurement does: k samples, then one draw for the seed', { timeout: 120_000 }, () => {
+  it('pins the draw order at the first table decision: k samples, then one draw for the seed', { timeout: 120_000 }, () => {
     const { seen, game } = watch(0, 2, (s) => s.some((d) => d.explanation.took === 'table'));
     const { explanation } = seen.find((d) => d.explanation.took === 'table')!;
     const random = mulberry32(game!.seed);
