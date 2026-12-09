@@ -8,6 +8,10 @@ import { describeView } from './describe.js';
 /** Spec 6.8 names this parameter. Stage 2 has no option: any key is a TypeError. */
 export type PayoffOptions = Readonly<Record<string, never>>;
 
+/**
+ * `looking` and `opposing` of a cell list a side's Pokémon in the simulator's current order (the active first after a switch),
+ * not the view's order: match them by `name`, not by index.
+ */
 export interface PokemonOutcome {
   readonly name: string;
   readonly hp: number;
@@ -22,8 +26,8 @@ export type CellOutcome =
   /** The simulator refused the row's action; `reason` is the `reason` of its IllegalChoiceError (the simulator's own text). */
   | { readonly refused: true; readonly reason: string }
   /**
-   * `ended` is false for a dead end too: the last opposing Pokémon that has appeared fainted, and the position has no request
-   * to continue from. `winner` is null until the battle has ended.
+   * `ended` is false for a dead end too: the last opposing Pokémon that has appeared fainted; there is no forced switch and the
+   * position is not playable. `winner` is null until the battle has ended.
    */
   | {
       readonly refused: false;
@@ -158,6 +162,9 @@ function columnsOf(description: PositionDescription): Action[] {
 export function payoffTable(view: PlayerView, samples: readonly (readonly PositionSet[])[], options: PayoffOptions, seed: number): PayoffTable {
   if (Object.keys(options).length > 0) throw new TypeError(`payoffTable has no option, got ${Object.keys(options).join(', ')}`);
   if (samples.length === 0) throw new TypeError('payoffTable needs at least one sample');
+  if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) {
+    throw new TypeError(`seed is an integer from 0 to 4294967295, got ${String(seed)}`);
+  }
   const rows = view.legalActions.map(plain);
   const table: PayoffTable = {
     side: view.side,

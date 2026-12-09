@@ -33,8 +33,11 @@ Wave 8 of the implementation plan for Stage 2 (branch `stage2/payoff`).
      `AdapterError('position-exception', message, { cause })`; no cell is left out, skipped or defaulted. An empty
      `samples` or any key of `options` is a `TypeError`.
    - A dead end is an outcome, not an error. When the last opposing Pokémon that has appeared faints, the rebuilt battle has
-     nothing to switch to and no request to continue from (`isDeadEnd` of `sim-adapter`); the cell then holds that
-     position with `ended: false` and the fainted Pokémon, and nothing tries to continue it.
+     no forced switch and the position is not playable: both sides have a move request with a fainted active (decision 0040,
+     point 12; `isDeadEnd` of `sim-adapter`). The cell then holds that position with `ended: false` and the fainted Pokémon,
+     and nothing tries to continue it.
+   - `looking` and `opposing` are in the simulator's current order of the side's team (the active first after a switch), not the
+     order of the view, so a Pokémon is matched by its `name`, never by its index.
 2. **Forced switches inside a turn** are answered with the side's first listed legal action. While the battle has not ended and a
    side has a forced-switch request, every side that has one is given its first listed action (both do when both
    fainted in one turn), and that is one step; more than ten steps throw a position exception. The reason is that every
@@ -92,14 +95,19 @@ Wave 8 of the implementation plan for Stage 2 (branch `stage2/payoff`).
    the maximum, and a shown 99 (D - 1) covers everything up to M - 1, because the display caps the percent at 99 while
    HP is below full. This was changed in S2-33 (commit e443137). Its smoke pin moved from 298 to 297 identical positions, which is the
    cap of 99 at M - 1 changing one Dedenne damage roll (game 3, turn 29).
-7. **Tracker field `teraUsed`.** The tracker keeps `teraUsed` per side (whether it has seen a Pokémon of the side Terastallize), which
-   `describeView` hands to `rebuild`, and its check in `testkit` is strict in random formats (tracker and truth must agree). Elsewhere it is loosened to one
+7. **Fields wave 8 added to the Stage 1 tracker, beyond spec 6.3's table.** `TrackedSide.teraUsed` (whether the side has seen
+   one of its Pokémon Terastallize: set by a terastallize line, never reset, so a fainted Tera user still counts; commit d245272)
+   and, on the tracked Pokémon, `gender`, `lastItem`, `ateBerry` and `transformedInto` (commits ba006c9 and 346cfab).
+   `rebuild` needs them to describe a position a player can know: `teraUsed` says whether Terastallization is still available,
+   and the other four closed the S2-33 fidelity groups of the same names. `describeView` hands `teraUsed` to `rebuild`. The
+   `teraUsed` check in `testkit` is strict in random formats (tracker and truth must agree). Elsewhere it is loosened to one
    direction: it fails only when a Pokémon has Terastallized in truth and the tracker says unused, because the simulator nulls
    `canTerastallize` for Mega and Z-Move holders and outside Generation 9, so the truth's own "used" flag is not reliable there.
-8. **A pinned count changed in a Stage 1 package.** The tracker checks of `testkit` (`TRACKER_CHECKS`) grew from 22 to 27: `teraUsed`,
-   `gender`, `lastItem`, `ateBerry` and `transformedInto` are checked against truth, because `describeView` takes those fields from the tracker and
-   `rebuild` uses them. The count is pinned in `packages/testkit/test/tracker-check.test.ts`; this record says which and why, as Stage 2 requires for a
-   Stage 1 package. The counts in other documents change at the close-out of the stage.
+   This is recorded here because Stage 0 and Stage 1 changes beyond spec 6.2 are named in the wave's decision.
+8. **Pinned expectations changed in a Stage 1 package.** Each new field has a tracker check against truth in `testkit`, so
+   `TRACKER_CHECKS` grew from 22 to 27 (`teraUsed`, `gender`, `lastItem`, `ateBerry`, `transformedInto`); the count is pinned in
+   `packages/testkit/test/tracker-check.test.ts`. The empty view pinned in `packages/tracker/test/tracker.test.ts` (lines 46-47)
+   gained `teraUsed: false` on each side. The counts in other documents change at the close-out of the stage.
 9. **The numbers of S2-33** (full tier, `packages/payoff/test/fidelity.test.ts`): 3336 positions, 3071 compared, 2679
    identical (87.2%; the gate is 85%), 264 left out and one more behind an Illusion, 0 throws. By turn: up to 5, 90.2% of 184;
    up to 15, 92.1% of 480; after that, 86.0% of 2407 (the spike behind the spec had 97.0, 94.0 and 88.4).

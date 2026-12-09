@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AdapterError } from '@battlelens/core';
+import { AdapterError, IllegalChoiceError } from '@battlelens/core';
 import type { Action, SideId } from '@battlelens/core';
 import type { PlayerView } from '@battlelens/player-view';
 import { choose, legalActions, rebuild, requestOf, statusOf, truthOf } from '@battlelens/sim-adapter';
@@ -45,9 +45,14 @@ describe('payoffTable', () => {
       table.rows.forEach((row, r) => {
         sample.columns.forEach((column, c) => {
           const battle = rebuild(describeView(view, sets, sampleSeed(SEED, s)));
-          let expected: CellOutcome;
+          let expected: CellOutcome | null = null;
           try {
             choose(battle, view.side, row);
+          } catch (error) {
+            if (!(error instanceof IllegalChoiceError) || error.side !== view.side) throw error;
+            expected = { refused: true, reason: error.reason };
+          }
+          if (expected === null) {
             choose(battle, foe, column);
             for (let step = 0; step < 10 && !statusOf(battle).ended; step++) {
               const forced = (['p1', 'p2'] as const).filter((side) => {
@@ -68,8 +73,6 @@ describe('payoffTable', () => {
                 active: truth.sides[side].active?.name === p.name,
               }));
             expected = { refused: false, ended: status.ended, winner: status.winner, looking: outcome(view.side), opposing: outcome(foe) };
-          } catch (error) {
-            expected = { refused: true, reason: (error as { reason: string }).reason };
           }
           expect(sample.cells[r]?.[c]).toEqual(expected);
         });
@@ -127,8 +130,13 @@ describe('payoffTable', () => {
       const table = payoffTable(trapped, [trapping], {}, SEED);
       const sample = table.samples[0]!;
       const switchRows = table.rows.flatMap((row, r) => (row.kind === 'switch' ? [r] : []));
-      const allRefused = switchRows.every((r) => sample.cells[r]!.every((cell) => cell.refused && cell.reason.length > 0));
-      if (!allRefused) continue; // the looking Pokémon is not grounded, or holds a Shed Shell
+      const anyRefused = switchRows.some((r) => sample.cells[r]!.some((cell) => cell.refused));
+      if (!anyRefused) continue; // the looking Pokémon is not grounded, or holds a Shed Shell: no switch row is refused
+      for (const r of switchRows) {
+        for (const cell of sample.cells[r]!) {
+          expect(cell.refused && cell.reason.length > 0).toBe(true);
+        }
+      }
       const moveRows = table.rows.flatMap((row, r) => (row.kind === 'move' ? [r] : []));
       expect(moveRows.some((r) => sample.cells[r]!.some((cell) => !cell.refused))).toBe(true);
       checked++;
@@ -178,6 +186,31 @@ describe('payoffTable', () => {
     const { view, sets } = moves[0] as Position;
     expect(() => payoffTable(view, [], {}, SEED)).toThrow(TypeError);
     expect(() => payoffTable(view, [sets], { depth: 1 } as never, SEED)).toThrow(TypeError);
+  });
+
+  it('a seed that is not an integer from 0 to 2^32 - 1 is a TypeError, not a position exception', () => {
+    const { view, sets } = moves[0] as Position;
+    for (const seed of [1.5, -1, 2 ** 32, Number.NaN]) {
+      expect(() => payoffTable(view, [sets], {}, seed)).toThrow(TypeError);
+    }
+  });
+
+  it('a forced switch is answered inside a cell: a fainted active is replaced by another Pokémon', { timeout: 600_000 }, () => {
+    let answered = 0;
+    for (const { view, sets } of moves) {
+      const table = payoffTable(view, [sets], {}, SEED);
+      const before = truthOf(rebuild(describeView(view, sets, sampleSeed(SEED, 0)))).sides;
+      for (const cell of table.samples[0]!.cells.flat()) {
+        if (cell.refused) continue;
+        for (const [side, team] of [[view.side, cell.looking], [other(view.side), cell.opposing]] as const) {
+          const was = before[side].active;
+          const now = team.find((p) => p.active);
+          if (was !== null && now !== undefined && now.name !== was.name && team.find((p) => p.name === was.name)?.fainted === true) answered++;
+        }
+      }
+      if (answered > 0) break;
+    }
+    expect(answered).toBeGreaterThan(0);
   });
 
   it('every cell of positions of seeded games is an outcome or a refusal', { timeout: 600_000 }, () => {

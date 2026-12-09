@@ -25,10 +25,12 @@ import type { LookingPokemon, OpposingPokemon, PositionDescription, PositionEffe
  *   own bench Pokémon the tracker has not seen: appeared false, enteredTurn null, zero boosts (only an active one throws; a fainted one
  *   gets appeared false and the HP stand-in above)
  *   own choicelock: read from the request (choiceLockOf); under Struggle only, the locked move is the one with the largest share
- *   of its PP used (at least half), at 0 PP; a move disabled another way (Taunt, Torment, Disable, Gigaton Hammer...) that
- *   leaves the same request is taken for a Choice lock; a transformed holder offered only Struggle is not locked (its uses are
- *   counted over the battle against the original move's PP, and the request lists no copied move), so rebuild gives the copied
- *   moves 5 PP and offers one the real battle does not
+ *   of its PP used (at least half), at 0 PP. Three false cases: (a) a move disabled another way (Taunt, Torment, Disable,
+ *   Imprison, Throat Chop, Heal Block, Gravity, Gigaton Hammer, Blood Moon) that leaves the same request is taken for a Choice
+ *   lock; (b) the largest share used can name a move the real lock was not on, because Pressure drains two PP a use and the
+ *   tracker counts one; (c) a transformed holder offered only Struggle is not locked (its uses are counted over the battle
+ *   against the original move's PP, and the request lists no copied move), so rebuild gives the copied moves 5 PP and offers
+ *   one the real battle does not
  * Silent volatiles the tracker never sees (lockedmove, the opposing choicelock, twoturnmove, truant, unburden, stall, ...) are missing
  * from the description as well; and `typechange` / `typeadd` leave `types` unset (see EFFECT_IDS).
  */

@@ -64,7 +64,8 @@ in `bench/`, so ground truth is allowed there (above). Its oracle rows are not a
 
 `rebuild` (`sim-adapter`, decision 0040) builds a battle from a description and reads nothing else. Only `payoff`
 (decision 0042) imports it in a `src/`, and it is otherwise called by tests. `payoff` may reach `rebuild` and
-`choose`, and `legalActions`, `statusOf`, `truthOf` and `requestOf` of a battle it rebuilt itself; it never touches
+`choose`, and `legalActions`, `statusOf`, `truthOf` and `requestOf` of a battle it rebuilt itself, and the static data
+`moveInfo` and `speciesInfo` (which hold nothing of any game); it never touches
 the real game's battle, its seed, its log or its record. Its exports are pinned by a test
 (`packages/payoff/test/exports.test.ts`: `payoffTable`, `sampleSeed`); that it calls those functions only on its own
 battle, and no `snapshot`, `logOf` or `generateTeam`, is held by review. That no other package calls `rebuild` is held
@@ -79,8 +80,7 @@ a player knows and imports `core` and `tracker` only: it reads the player's own 
 tracker the lines handed to that side, so it holds no ground truth. It refuses a request for another side
 (decision 0039), so the other side's team cannot enter the view through a request. `packages/reasoning-agents`
 (decision 0034) builds on it: a `reasoning-agents` agent feeds its own tracker through `player-view`, one
-view per game, and imports `core`, `calc-adapter`, `player-view`, `beliefs` and `payoff` (`payoff` is not
-there yet), never `sim-adapter` or `tracker` directly. `packages/beliefs` (decisions 0035 to 0037) imports
+view per game, and imports `core`, `calc-adapter`, `player-view`, `beliefs` and `payoff`, never `sim-adapter` or `tracker` directly. `packages/beliefs` (decisions 0035 to 0037) imports
 `core` and `player-view` only. It reads the opposing team from a view, never from the simulator, and it
 is handed the set table as a value. The table is built from the simulator's own team generator with
 recorded seeds: nothing is downloaded and no set is written by hand. A program outside `packages/`
@@ -247,6 +247,7 @@ exists only to test that a wrong feed is caught.
 | `agents` imports `core` only; `arena` imports `core`, `formats` and `sim-adapter` | the boundary check | the same table, rows added in wave 3 (decision 0020); `src/` only |
 | `player-view` imports `core` and `tracker` | the boundary check | the same table, row added in Stage 2 wave 3 (decision 0032); `src/` only: its `src/` may not import `sim-adapter`, `calc-adapter` or `testkit`. Its tests may import any package |
 | `reasoning-agents` imports `core`, `calc-adapter`, `player-view`, `beliefs` and `payoff`; it reads no ground truth | the boundary check, and review | the same table, row added in Stage 2 wave 4 (decision 0034); `belief-max-damage` (wave 6, decision 0038) is the first agent in it to import `beliefs`, and the row did not change; `src/` only. The check keeps `sim-adapter`, `tracker` and `testkit` out of its `src/`; that it calls no `truthOf`, `logOf`, `snapshot` or `generateTeam` is by review. Its tests may import any package |
+| `payoff` imports `core`, `player-view` and `sim-adapter`; it reads the ground truth of no real game, only of a battle it rebuilt itself | the boundary check, a test and review | the same table, row added in Stage 2 wave 8 (decision 0042); `src/` only. The check keeps `tracker`, `calc-adapter`, `beliefs`, `arena` and `testkit` out of its `src/`, and `packages/payoff/test/exports.test.ts` pins its exports (`payoffTable`, `sampleSeed`). Of `sim-adapter` it may reach `rebuild`, `choose`, `legalActions`, `statusOf`, `truthOf` and `requestOf` on its own rebuilt battle, and the static `moveInfo` and `speciesInfo`; that it calls no `snapshot`, `logOf` or `generateTeam`, and touches no real battle, seed or record, is by review. Its tests may import any package |
 | `beliefs` imports `core` and `player-view`; it reads no ground truth and no file | the boundary check, and review | the same table, row added in Stage 2 wave 5 (decision 0035); `src/` only. The check keeps `sim-adapter`, `calc-adapter`, `tracker`, `arena` and `testkit` out of its `src/`; that it calls no `truthOf`, `logOf`, `snapshot` or `generateTeam` and reads no file is by review. Its tests may import any package |
 | The set table is built from the simulator's generator with recorded seeds, by a program outside `packages/` | the program, a test and review | `bench/suites/sets/` (decision 0035). A test at the full tier rebuilds the table from its seeds and compares the id, so the committed file cannot drift from the program; a smaller test at every tier regenerates a slice. That no package reads the file is by review |
 | A `reasoning-agents` agent keeps nothing between games | test and review | the forget test of `packages/reasoning-agents/test/agents.test.ts` (test 14 of the specification): an instance that has played game A plays game B with a record equal to a fresh instance's, and game A is checked to have had decisions. It shows that what one `start` call builds does not carry into the next game (the "fresh" instance is the same module-level agent object, so all per-game state lives inside `start`); it cannot detect state kept at module level, which remains held by review. A new agent is added to its `AGENTS` list |
