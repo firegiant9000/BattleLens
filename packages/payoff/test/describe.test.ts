@@ -5,7 +5,7 @@ import type { PlayerView } from '@battlelens/player-view';
 import { REBUILD_EFFECTS, moveInfo, rebuild, requestOf, speciesInfo } from '@battlelens/sim-adapter';
 import { seed4, tierSize } from '@battlelens/testkit';
 import { EFFECT_IDS, describeView } from '../src/describe.js';
-import { FORMAT, play } from './played.js';
+import { FORMAT, play, teamsOf } from './played.js';
 import type { Position } from './played.js';
 
 const SEED = seed4(77);
@@ -121,6 +121,28 @@ describe('describeView', () => {
     expect(shown({ hp: 100 }).hp).toEqual({ numerator: 100, denominator: 100 });
     expect(shown({ fainted: true, hp: 0 }).hp.numerator).toBe(0);
     expect(shown({ ability: { id: 'pressure', original: true } }).hp.numerator).toBe(40);
+  });
+
+  it('an own Pokémon in a forme that does not last (Minior-Meteor) is described in that forme, with the request\'s as its base, and rebuilds', { timeout: 120_000 }, () => {
+    // The request's details keep the forme a Shields Down change leaves, while its stats are the Meteor forme's.
+    const games = Array.from({ length: 3000 }, (_, g) => g).filter((g) => teamsOf(g).p1.includes('Minior')).slice(0, 8);
+    expect(games.length).toBeGreaterThan(0);
+    const found = games
+      .flatMap((g) => play(1, 60, g))
+      .find(({ view }) => {
+        const own = view.team.find((p) => p.active);
+        const tracked = view.tracked.sides[view.side].team.find((p) => p.name === own?.name);
+        return view.side === 'p1' && view.requestKind === 'move' && own !== undefined && tracked !== undefined && tracked.species !== own.species;
+      });
+    expect(found).toBeDefined();
+    const { view, sets } = found as Position;
+    const own = view.team.find((p) => p.active)!;
+    const tracked = view.tracked.sides[view.side].team.find((p) => p.name === own.name)!;
+    const description = describeView(view, sets, SEED);
+    const active = description.looking.team.find((p) => p.active)!;
+    expect(speciesInfo(FORMAT, tracked.species).baseSpecies).toBe(speciesInfo(FORMAT, own.species).baseSpecies);
+    expect(active).toMatchObject({ species: tracked.species, baseSpecies: own.species });
+    expect(() => rebuild(description)).not.toThrow();
   });
 
   it('the tracker\'s lastItem, ateBerry and transformedInto are described for both sides, with the first species as the base species', () => {

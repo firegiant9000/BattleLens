@@ -164,6 +164,18 @@ function choiceLockOf(view: PlayerView, own: OwnPokemon, tracker: TrackedPokemon
   return move !== undefined && own.moves.some((m) => m.id === move) ? { move, empty: false } : null;
 }
 
+/**
+ * The forme an own active Pokémon is in when a change that does not last (Shields Down's Minior-Meteor, Stance Change, Zen
+ * Mode...) left the request's details at the forme it reverts to, while the request's stats are the current forme's: the
+ * tracker's species, when it is another forme of the same species. Null otherwise (the request's species stands; an Illusion's
+ * disguise is another species). The change ends on switching out, so a benched Pokémon keeps the request's.
+ */
+function formeNow(view: PlayerView, own: OwnPokemon, tracker: TrackedPokemon | undefined): string | null {
+  if (!own.active || tracker === undefined || tracker.transformedInto !== null || tracker.species === own.species) return null;
+  const base = (species: string): string => speciesInfo(view.format, species).baseSpecies;
+  return base(tracker.species) === base(own.species) ? tracker.species : null;
+}
+
 function lookingPokemon(view: PlayerView, own: OwnPokemon, tracker: TrackedPokemon | undefined): LookingPokemon {
   if (tracker === undefined && own.active) {
     fail(`the tracker has no Pokémon of the name ${own.name} on the ${view.side} side, though it is active`);
@@ -179,10 +191,11 @@ function lookingPokemon(view: PlayerView, own: OwnPokemon, tracker: TrackedPokem
   const activeMoves = own.active ? view.activeRequest?.moves ?? [] : [];
   // choicelock is silent in the stream; the request shows it (see choiceLockOf).
   const lock = choiceLockOf(view, own, tracker);
+  const forme = formeNow(view, own, tracker);
   return {
     name: own.name,
     // As for the opposing side: the request's details keep the base species of a transformed Pokémon.
-    species: tracker?.transformedInto ?? own.species,
+    species: tracker?.transformedInto ?? forme ?? own.species,
     hp: { numerator: own.hp, denominator: maxHp },
     fainted: own.fainted,
     shiny: false,
@@ -203,7 +216,7 @@ function lookingPokemon(view: PlayerView, own: OwnPokemon, tracker: TrackedPokem
         : tracker?.moveUses ?? {},
     lastMove: null,
     transformedInto: tracker?.transformedInto ?? null,
-    ...(tracker?.transformedInto != null && { baseSpecies: tracker.firstSpecies }),
+    ...(tracker?.transformedInto != null ? { baseSpecies: tracker.firstSpecies } : forme !== null && { baseSpecies: own.species }),
     active: own.active,
     enteredTurn: tracker?.enteredTurn ?? null,
     boosts: tracker?.boosts ?? { atk: 0, def: 0, spa: 0, spd: 0, spe: 0, accuracy: 0, evasion: 0 },

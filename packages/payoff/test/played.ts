@@ -20,14 +20,19 @@ export interface Position {
   readonly bothMove: boolean;
 }
 
-/** Plays `games` games of at most `turns` turns each and returns the view of each side at each request. */
-export function play(games: number, turns: number): Position[] {
+/** The teams of game `g`, as `play` builds them. */
+export function teamsOf(g: number): { p1: string; p2: string } {
+  return { p1: generateTeam(FORMAT, seed4(32000 + g)), p2: generateTeam(FORMAT, seed4(33000 + g)) };
+}
+
+/** Plays `games` games (from game `from`) of at most `turns` turns each and returns the view of each side at each request. */
+export function play(games: number, turns: number, from = 0): Position[] {
   const out: Position[] = [];
-  for (let g = 0; g < games; g++) {
+  for (let g = from; g < from + games; g++) {
     const battle = create({
       format: FORMAT,
       seed: seed4(31000 + g),
-      teams: { p1: generateTeam(FORMAT, seed4(32000 + g)), p2: generateTeam(FORMAT, seed4(33000 + g)) },
+      teams: teamsOf(g),
     });
     const random = mulberry32(4321 + g);
     const sides: SideId[] = ['p1', 'p2'];
