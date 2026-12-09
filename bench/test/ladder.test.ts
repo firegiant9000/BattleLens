@@ -10,6 +10,7 @@ import { playMatch, provenanceOf, replayGame } from '@battlelens/arena';
 import type { GameRecord } from '@battlelens/arena';
 import { AdapterError, buildResultManifest } from '@battlelens/core';
 import type { PlayerAgent } from '@battlelens/core';
+import { LOOK_AHEAD_DEFAULTS } from '@battlelens/payoff';
 import { seed4 } from '@battlelens/testkit';
 import { pairsFor } from '../suites/shared/seeds.js';
 import { loadSetTable } from '../suites/sets/build.js';
@@ -181,9 +182,12 @@ describe('ladder suite', () => {
       expect(summary.matches[0]!.reportable).toBe(false);
       expect(summary.matches[0]!.statistics).toBeNull();
       const text = readFileSync(join(folder, 'manifest.json'), 'utf8');
-      return JSON.parse(text) as { seeds: { battle: unknown[] } };
+      return JSON.parse(text) as { seeds: { battle: unknown[] }; lookAhead: unknown };
     };
-    expect(manifestOf('reporting').seeds.battle[0]).toEqual(seed4(5_000_000));
+    const reporting = manifestOf('reporting');
+    // The caller made the agents, so the manifest names no look-ahead settings of its own.
+    expect(reporting.lookAhead).toBeNull();
+    expect(reporting.seeds.battle[0]).toEqual(seed4(5_000_000));
     expect(manifestOf('tuning').seeds.battle[0]).toEqual(seed4(3_000_000));
   });
 
@@ -363,7 +367,10 @@ describe('ladder suite', () => {
 
   it('runLadder refuses other settings on the reporting seeds, and settings together with agents, writing nothing', () => {
     const root = join(scratch, 'reporting-settings');
-    expect(() => runLadder({ repoRoot, resultsRoot: root, at: AT, command: ['test'], seeds: 'reporting', pairs: 1, table: TABLE, settings: K1 })).toThrow(TypeError);
+    // Each field alone, so a guard that compared only one of them fails.
+    for (const settings of [K1, { ...LOOK_AHEAD_DEFAULTS, score: 'hp-and-fainted' }, { ...LOOK_AHEAD_DEFAULTS, rule: 'worst-case' }]) {
+      expect(() => runLadder({ repoRoot, resultsRoot: root, at: AT, command: ['test'], seeds: 'reporting', pairs: 1, table: TABLE, settings })).toThrow(TypeError);
+    }
     expect(existsSync(root)).toBe(false);
     const { ladder, agents } = ladderOf(faulty([]), 1);
     expect(() =>
@@ -380,6 +387,8 @@ describe('ladder suite', () => {
       [['--seeds', 'reporting', '--rule', 'mean'], /refused with --seeds reporting/],
       [['--k', '0'], /--k must be a whole number/],
       [['--score', 'nope'], /--score must be one of/],
+      [['--k', '1.5'], /--k must be a whole number/],
+      [['--rule', 'toString'], /--rule must be one of/],
     ] as const) {
       const res = spawnSync(process.execPath, ['--import', 'tsx', runPath, '--results-dir', out, ...args], {
         cwd: repoRoot,

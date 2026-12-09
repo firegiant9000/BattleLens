@@ -201,10 +201,11 @@ export function runLadder(options: RunLadderOptions): { folders: Partial<Record<
   if (options.agents !== undefined && options.settings !== undefined) {
     throw new TypeError('runLadder: settings and agents are both given; the settings would be ignored');
   }
-  if (
-    seeds === 'reporting' &&
-    (settings.k !== LOOK_AHEAD_DEFAULTS.k || settings.score !== LOOK_AHEAD_DEFAULTS.score || settings.rule !== LOOK_AHEAD_DEFAULTS.rule)
-  ) {
+  // Every key of both, so a field added to the settings is compared too.
+  const committed: Readonly<Record<string, unknown>> = { ...LOOK_AHEAD_DEFAULTS };
+  const given: Readonly<Record<string, unknown>> = { ...settings };
+  const keys = new Set([...Object.keys(committed), ...Object.keys(given)]);
+  if (seeds === 'reporting' && [...keys].some((key) => given[key] !== committed[key])) {
     throw new TypeError('runLadder: a reporting run plays the committed look-ahead settings');
   }
   const agents = options.agents ?? ladderAgents(options.table, settings);
@@ -259,7 +260,8 @@ export function runLadder(options: RunLadderOptions): { folders: Partial<Record<
     ...buildResultManifest({ repoRoot, command, seeds: all.seeds, packages: PACKAGES }),
     salt,
     table: options.table.id,
-    lookAhead: settings,
+    // Only when the ladder made the agents: agents the caller made carry their own settings, which the records' agents hold.
+    lookAhead: options.agents === undefined ? settings : null,
   };
   const provenance = provenanceOf(manifest);
 
