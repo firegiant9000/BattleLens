@@ -218,8 +218,8 @@ the set each Pokémon was created with. The result is committed as `fixtures/set
 
 The value of each pair of actions in the position a player is in (decisions 0040 to 0043). `describe.ts` holds
 `describeView(view, sets, seed)`, which turns a player's view and one set for each opposing Pokémon into a
-`PositionDescription` (the package's own, not exported; the stand-ins for what a view cannot give are listed
-in decision 0042). Its `EFFECT_IDS` maps each effect the tracker can show to the simulator's. Supreme
+`PositionDescription` (the type is `sim-adapter`'s, which `rebuild` takes; `describeView` itself is not exported; the
+stand-ins for what a view cannot give are listed in decision 0042). Its `EFFECT_IDS` maps each effect the tracker can show to the simulator's. Supreme
 Overlord's count is the one effect that is not a volatile: the description carries it as `fallen` (1 to 5,
 active Pokémon only), read from the tracker's `fallen1` to `fallen5`, and `rebuild` validates it and sets the
 ability state from it (decision 0043). `table.ts` holds `payoffTable(view, samples, options, seed)`, which for

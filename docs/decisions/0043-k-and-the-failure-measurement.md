@@ -24,7 +24,7 @@ them, the numbers, and the value of `K`. Wave 8 of the implementation plan for S
    - A new request after an action that was refused as `possiblyIllegal` is not a new decision. This is not tested:
      the agent is private and neither agent ever has an action refused. The action is unchanged; only the draws of
      the private stream differ.
-   - Only a throw of `payoffTable` is caught, to be counted (spec 6.10 allows this under `bench/`). The summary groups
+   - Only a throw of `payoffTable` is caught, to be counted (spec 6.12 has the measurement count them; 6.10 forbids an agent to catch one). The summary groups
      the failures by reason, stage (describe, columns, rebuild, turn, submit, other) and the innermost cause's message,
      with the game and turn of the first of each.
 3. **The first timing run** (20 games, `K` 4, at `cdd0c1c`): 352 decisions (17.6 a game), mean 1151 ms a decision
