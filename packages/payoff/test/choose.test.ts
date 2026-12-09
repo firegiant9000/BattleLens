@@ -21,7 +21,9 @@ function tableOf(scores: ScoreTable): PayoffTable {
   };
 }
 
-const runs = tierSize({ smoke: 40, full: 400 });
+/** The row each rule plays on the three-way tie of the "same row" test at seed 7920 (pinned). */
+const PINNED: Record<string, number> = { mean: 0, 'worst-case': 0, 'half-and-half': 0 };
+const runs =tierSize({ smoke: 40, full: 400 });
 const seeds = Array.from({ length: 20 }, (_, i) => i * 7919 + 1);
 
 describe('rules', () => {
@@ -52,7 +54,20 @@ describe('rules', () => {
     const rule = RULES[name] as (typeof RULES)[string];
     const scores: ScoreTable = [[[0.5, 0.25], [0.5, 0.25], [0.5, 0.25]], [[0.1], [0.1], [0.1]]];
     const table = tableOf(scores);
-    for (const seed of seeds) expect(rule(table, scores, seed)).toBe(rule(table, scores, seed));
+    const rows = seeds.map((seed) => rule(table, scores, seed));
+    expect(seeds.map((seed) => rule(table, scores, seed))).toEqual(rows);
+    expect(rule(table, scores, 7920)).toBe(PINNED[name]);
+    expect(new Set(rows).size).toBeGreaterThan(1);
+  });
+
+  it.each(ruleNames)('%s refuses a row with no column and a score that is not a finite number', (name) => {
+    const rule = RULES[name] as (typeof RULES)[string];
+    const empty: ScoreTable = [[[], []]];
+    expect(() => rule(tableOf(empty), empty, 1)).toThrow(TypeError);
+    for (const bad of [Number.NaN, Number.POSITIVE_INFINITY]) {
+      const scores: ScoreTable = [[[0.5], [bad]]];
+      expect(() => rule(tableOf(scores), scores, 1)).toThrow(TypeError);
+    }
   });
 
   it.each(ruleNames)('%s breaks a tie among equal rows, and only among them, with the seed', (name) => {

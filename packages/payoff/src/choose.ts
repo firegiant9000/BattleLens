@@ -99,6 +99,13 @@ function dominated(scores: ScoreTable, row: number, other: number): boolean {
  */
 function pick(table: PayoffTable, scores: ScoreTable, seed: number, value: (scores: ScoreTable, row: number) => number): number {
   const rowCount = table.rows.length;
+  for (const sample of scores) {
+    for (let r = 0; r < rowCount; r++) {
+      const columns = sample[r];
+      if (columns === undefined || columns.length === 0) throw new TypeError(`row ${r} has no column to score in a sample`);
+      for (const v of columns) if (!Number.isFinite(v)) throw new TypeError(`a score is not a finite number: ${String(v)}`);
+    }
+  }
   const candidates: number[] = [];
   for (let r = 0; r < rowCount; r++) {
     let beaten = false;
