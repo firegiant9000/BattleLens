@@ -198,6 +198,15 @@ export function runLadder(options: RunLadderOptions): { folders: Partial<Record<
   const { repoRoot, resultsRoot, at, command, seeds } = options;
   const ladder = options.ladder ?? LADDER;
   const settings = options.settings ?? LOOK_AHEAD_DEFAULTS;
+  if (options.agents !== undefined && options.settings !== undefined) {
+    throw new TypeError('runLadder: settings and agents are both given; the settings would be ignored');
+  }
+  if (
+    seeds === 'reporting' &&
+    (settings.k !== LOOK_AHEAD_DEFAULTS.k || settings.score !== LOOK_AHEAD_DEFAULTS.score || settings.rule !== LOOK_AHEAD_DEFAULTS.rule)
+  ) {
+    throw new TypeError('runLadder: a reporting run plays the committed look-ahead settings');
+  }
   const agents = options.agents ?? ladderAgents(options.table, settings);
   const salt = options.salt ?? randomBytes(16).toString('hex');
   if (!isSalt(salt)) throw new Error('runLadder: the salt must be exactly 32 lowercase hex characters');

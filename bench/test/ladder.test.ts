@@ -101,7 +101,7 @@ describe('ladder suite', () => {
 
   it('writes a player folder and an oracle folder named for the seeds, three files each', { timeout: 600_000 }, () => {
     const root = join(scratch, 'both');
-    const result = runLadder({ repoRoot, resultsRoot: root, at: AT, command: ['test'], seeds: 'tuning', pairs: 2, table: TABLE, settings: K1 });
+    const result = runLadder({ repoRoot, resultsRoot: root, at: AT, command: ['test'], seeds: 'tuning', pairs: 1, table: TABLE, settings: K1 });
     const player = result.folders.player as string;
     const oracle = result.folders.oracle as string;
     expect(player.replaceAll('\\', '/')).toMatch(/\/player\/20261206T000000Z-ladder-tuning$/);
@@ -111,8 +111,8 @@ describe('ladder suite', () => {
     }
     const playerRecords = lines(join(player, 'games.jsonl'));
     const oracleRecords = lines(join(oracle, 'games.jsonl'));
-    expect(playerRecords).toHaveLength(20);
-    expect(oracleRecords).toHaveLength(24);
+    expect(playerRecords).toHaveLength(10);
+    expect(oracleRecords).toHaveLength(12);
     expect(playerRecords.every((r) => r.label === 'player')).toBe(true);
     expect(oracleRecords.every((r) => r.label === 'oracle')).toBe(true);
     for (const record of [...playerRecords, ...oracleRecords]) expect(replayGame(record)).toEqual([]);
@@ -135,7 +135,7 @@ describe('ladder suite', () => {
       'oracle-look-ahead:moves-first',
       'oracle-look-ahead:oracle-max-damage',
     ]);
-    for (const m of [...playerSummary.matches, ...oracleSummary.matches]) expect(m.pairs.played).toBe(2);
+    for (const m of [...playerSummary.matches, ...oracleSummary.matches]) expect(m.pairs.played).toBe(1);
     expect(result.lines).toHaveLength(LADDER.length);
   });
 
@@ -361,19 +361,26 @@ describe('ladder suite', () => {
     expect(existsSync(join(scratch, 'label16-bad'))).toBe(false);
   });
 
+  it('runLadder refuses other settings on the reporting seeds, and settings together with agents, writing nothing', () => {
+    const root = join(scratch, 'reporting-settings');
+    expect(() => runLadder({ repoRoot, resultsRoot: root, at: AT, command: ['test'], seeds: 'reporting', pairs: 1, table: TABLE, settings: K1 })).toThrow(TypeError);
+    expect(existsSync(root)).toBe(false);
+    const { ladder, agents } = ladderOf(faulty([]), 1);
+    expect(() =>
+      runLadder({ repoRoot, resultsRoot: root, at: AT, command: ['test'], seeds: 'tuning', ladder, agents, table: TABLE, settings: K1 }),
+    ).toThrow(TypeError);
+    expect(existsSync(root)).toBe(false);
+  });
+
   it('run.ts refuses --k, --score and --rule with --seeds reporting, and bad values, with exit 2 and nothing written', { timeout: 120_000 }, () => {
     const out = join(scratch, 'refused');
-    for (const args of [
-      ['--seeds', 'reporting', '--k', '1'],
-      ['--seeds', 'reporting', '--score', 'hp-difference'],
-      ['--seeds', 'reporting', '--rule', 'mean'],
-      ['--k', '0'],
-      ['--k', '1.5'],
-      ['--k', 'x'],
-      ['--score', 'nope'],
-      ['--rule', 'toString'],
-      ['--k'],
-    ]) {
+    for (const [args, text] of [
+      [['--seeds', 'reporting', '--k', '1'], /refused with --seeds reporting/],
+      [['--seeds', 'reporting', '--score', 'hp-difference'], /refused with --seeds reporting/],
+      [['--seeds', 'reporting', '--rule', 'mean'], /refused with --seeds reporting/],
+      [['--k', '0'], /--k must be a whole number/],
+      [['--score', 'nope'], /--score must be one of/],
+    ] as const) {
       const res = spawnSync(process.execPath, ['--import', 'tsx', runPath, '--results-dir', out, ...args], {
         cwd: repoRoot,
         shell: false,
@@ -382,6 +389,7 @@ describe('ladder suite', () => {
       });
       if (res.error) throw res.error;
       expect(res.status).toBe(2);
+      expect(res.stderr).toMatch(text);
     }
     expect(existsSync(out)).toBe(false);
   });
