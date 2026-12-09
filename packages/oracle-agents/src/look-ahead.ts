@@ -69,10 +69,11 @@ export function oracleLookAheadExplained(
         const samples = Array.from({ length: k }, () => trueSets);
         // No beliefs and no sampleSets draws: the only draw of a table decision is the seed.
         const decided = decideRow(view, samples, { score, rule }, Math.floor(random() * 2 ** 32));
-        const chosen = view.legalActions[decided.row];
-        if (chosen === undefined) throw new Error(`oracle-look-ahead: the rule picked row ${decided.row} of ${view.legalActions.length}`);
+        // The table's rows are the plain actions payoff built from view.legalActions.
+        const chosen = decided.table.rows[decided.row];
+        if (chosen === undefined) throw new Error(`oracle-look-ahead: the rule picked row ${decided.row} of ${decided.table.rows.length}`);
         return {
-          action: plain(chosen),
+          action: chosen,
           explanation: { took: 'table', trueSets, table: decided.table, scores: decided.scores, row: decided.row },
         };
       };
