@@ -26,6 +26,7 @@
     "bench:ladder": "node --import tsx bench/suites/ladder/run.ts",
     "bench:sets": "node --import tsx bench/suites/sets/run.ts",
     "bench:beliefs": "node --import tsx bench/suites/beliefs/run.ts",
+    "bench:look-ahead-failures": "node --import tsx bench/suites/look-ahead-failures/run.ts",
     "docs:formats": "node --import tsx scripts/write-format-support.mjs"
   },
   "devDependencies": {
