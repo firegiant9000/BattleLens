@@ -78,7 +78,7 @@ describe('look-ahead', () => {
       settings: { k: 3, score: 'hp-and-fainted', rule: 'worst-case' },
       datasets: [table.id],
     });
-    expect(lookAhead(table).info.settings).toEqual({ k: 8, score: 'hp-difference', rule: 'mean' });
+    expect(lookAhead(table).info.settings).toEqual({ k: 8, score: 'hp-and-fainted', rule: 'half-and-half' });
   });
 
   it('refuses k 0, k 1.5 and an unknown score or rule', () => {

@@ -451,7 +451,7 @@ The `player-view` row came in Stage 2 wave 3 (decision 0032), after which the ch
 (`docs/REPRODUCING.md`).
 The `reasoning-agents` row came in Stage 2 wave 4 (decision 0034), after which the check covered 128
 files. The `beliefs` row came in Stage 2's wave 5 (decisions 0035 to 0037), after which the check covered
-140 files; wave 6 (decision 0038) changed no row, and the check covered 143 files after it. The `payoff` package came in wave 8 (decisions 0040 to 0043); a row may name a package that is not there. Wave 9 added `player-view` and `payoff` to the `oracle-agents` row.
+140 files; wave 6 (decision 0038) changed no row, and the check covered 143 files after it. The `payoff` package came in wave 8 (decisions 0040 to 0043); a row may name a package that is not there. Wave 9 added `player-view` and `payoff` to the `oracle-agents` row, and the check covered 169 files after it (162 before).
 A package folder that has no row in the table is a finding (`UNKNOWN-PACKAGE`), so a new package
 needs a row in the same change. The table keeps ground truth out of `tracker` and keeps `testkit` out of everything else.
 

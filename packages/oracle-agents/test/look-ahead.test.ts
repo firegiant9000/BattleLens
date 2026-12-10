@@ -204,7 +204,7 @@ describe('oracle-look-ahead', () => {
     expect(oracleLookAhead().info).toEqual({
       id: 'oracle-look-ahead',
       version: '1',
-      settings: { k: 8, score: 'hp-difference', rule: 'mean' },
+      settings: { k: 8, score: 'hp-and-fainted', rule: 'half-and-half' },
       datasets: [],
     });
   });

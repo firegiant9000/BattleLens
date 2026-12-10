@@ -368,7 +368,7 @@ describe('ladder suite', () => {
   it('runLadder refuses other settings on the reporting seeds, and settings together with agents, writing nothing', () => {
     const root = join(scratch, 'reporting-settings');
     // Each field alone, so a guard that compared only one of them fails.
-    for (const settings of [K1, { ...LOOK_AHEAD_DEFAULTS, score: 'hp-and-fainted' }, { ...LOOK_AHEAD_DEFAULTS, rule: 'worst-case' }]) {
+    for (const settings of [K1, { ...LOOK_AHEAD_DEFAULTS, score: 'hp-difference' }, { ...LOOK_AHEAD_DEFAULTS, rule: 'worst-case' }]) {
       expect(() => runLadder({ repoRoot, resultsRoot: root, at: AT, command: ['test'], seeds: 'reporting', pairs: 1, table: TABLE, settings })).toThrow(TypeError);
     }
     expect(existsSync(root)).toBe(false);

@@ -189,7 +189,7 @@ describe('decideRow', () => {
   });
 
   it('the defaults name a score and a rule that exist, and K is 8', () => {
-    expect(LOOK_AHEAD_DEFAULTS).toEqual({ k: 8, score: 'hp-difference', rule: 'mean' });
+    expect(LOOK_AHEAD_DEFAULTS).toEqual({ k: 8, score: 'hp-and-fainted', rule: 'half-and-half' });
     expect(SCORES[LOOK_AHEAD_DEFAULTS.score]).toBeDefined();
     expect(RULES[LOOK_AHEAD_DEFAULTS.rule]).toBeDefined();
   });
