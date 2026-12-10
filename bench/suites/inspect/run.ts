@@ -13,7 +13,7 @@
 // file could not be read) and nothing was written; 2 bad arguments.
 //
 // This is never part of `npm test`.
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inspect as show } from 'node:util';
@@ -78,13 +78,21 @@ try {
   if (out === undefined) process.stdout.write(text);
   else {
     // 'wx' fails if --out appeared during the replay, so a file made meanwhile is never replaced.
+    let fd: number;
     try {
-      writeFileSync(out, text, { flag: 'wx' });
+      fd = openSync(out, 'wx');
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'EEXIST') usageError(`--out ${out} already exists`);
-      // This process created the file with 'wx', so a partial one is its own to remove.
-      rmSync(out, { force: true });
-      throw error;
+      throw error; // the file was not created here, so nothing is removed
+    }
+    let written = false;
+    try {
+      writeFileSync(fd, text);
+      written = true;
+    } finally {
+      closeSync(fd);
+      // Only a file this process created is removed, and only when the document did not reach it whole.
+      if (!written) rmSync(out, { force: true });
     }
   }
   process.exitCode = 0;
