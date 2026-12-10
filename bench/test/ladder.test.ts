@@ -576,6 +576,20 @@ describe('ladder suite', () => {
     expect(existsSync(out)).toBe(false);
   });
 
+  it('run.ts exits 0 when the hard floor and two rungs are not met (not played), and prints them', { timeout: 120_000 }, () => {
+    const out = join(scratch, 'exit-zero');
+    const res = spawnSync(
+      process.execPath,
+      ['--import', 'tsx', runPath, '--results-dir', out, '--matches', 'max-damage:moves-first', '--pairs', '1'],
+      { cwd: repoRoot, shell: false, encoding: 'utf8', timeout: 110_000 },
+    );
+    if (res.error) throw res.error;
+    expect(res.stderr).toBe('');
+    expect(res.status).toBe(0);
+    expect(res.stdout).toContain('hard floor look-ahead vs moves-first: not played in this run, met: not played');
+    expect(res.stdout).toContain('beats: not played');
+  });
+
   it('run.ts exits 2 for a bad argument', { timeout: 120_000 }, () => {
     for (const args of [['--pairs', 'x'], ['--pairs', '0'], ['--pairs', '600000'],['--seeds', 'baseline'], ['--matches', 'nocolon'], ['--matches', 'max-damage:nobody'], ['--salt', 'abc'], ['--salt'], ['--bogus'], ['--seeds']]) {
       const out = spawnSync(process.execPath, ['--import', 'tsx', runPath, ...args], {
