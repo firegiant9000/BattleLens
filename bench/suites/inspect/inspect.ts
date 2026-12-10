@@ -24,7 +24,10 @@ export interface InspectDocument {
   readonly decision: number;
   readonly agent: RecordAgent;
   readonly oracle: boolean;
-  /** What the agent was handed; for an oracle agent it holds ground truth. */
+  /**
+   * What the agent was handed, as it was handed in the replay; for an oracle agent it holds ground truth. Its `|t:|`
+   * lines are the replay's clock, not the recorded game's (the log hash leaves them out), so they differ between replays.
+   */
   readonly observation: JsonObject;
   readonly view: PlayerView;
   readonly action: Action;
@@ -222,6 +225,16 @@ export function inspect(options: InspectOptions): InspectDocument {
   if (!isDeepStrictEqual(replay.events, record.events)) differs.push('events');
   if (!isDeepStrictEqual(replay.result, record.result)) differs.push('result');
   if (replay.logHash !== record.logHash) differs.push('logHash');
+  // The compromise must be the same one: null-ness, reason, side and detail. Its `message` is not compared: the replay's
+  // other side is a different agent, so a message that names an agent or its text can differ for the same compromise.
+  const was = record.compromised;
+  const now = replay.compromised;
+  if (
+    (was === null) !== (now === null) ||
+    (was !== null && now !== null && (was.reason !== now.reason || was.side !== now.side || was.detail !== now.detail))
+  ) {
+    differs.push('compromised');
+  }
   if (differs.length > 0) {
     const why = ran ? ` (the other side's recorded choices ran out)` : replay.compromised === null ? '' : ` (the replay stopped: ${replay.compromised.message})`;
     throw new InspectError(`the game played again differs from the record in its ${differs.join(', ')}${why}`);

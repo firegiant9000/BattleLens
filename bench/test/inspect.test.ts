@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { choiceToAction, sameAction } from '@battlelens/arena';
 import type { GameRecord } from '@battlelens/arena';
 import type { SideId } from '@battlelens/core';
 import { LOOK_AHEAD_DEFAULTS } from '@battlelens/payoff';
@@ -21,6 +22,7 @@ const MATCHES = [
   'belief-max-damage:max-damage',
   'look-ahead:moves-first',
   'oracle-look-ahead:moves-first',
+  'look-ahead:oracle-max-damage',
 ];
 
 const scratch = mkdtempSync(join(tmpdir(), 'battlelens-inspect-'));
@@ -121,6 +123,8 @@ describe('inspect (test 18)', () => {
         for (const key of ['samples' in e ? 'samples' : 'trueSets', 'table', 'scores', 'row']) expect(e[key]).not.toBeNull();
       }
       if (id === 'look-ahead') expect(e['beliefs']).not.toBeNull();
+      // The document is JSON as it stands, the view included.
+      expect(JSON.parse(JSON.stringify(doc))).toEqual(doc);
       // The same document twice: a replay decides the same way.
       expect(withoutClock(inspect({ record, side, decision: 1, tables }))).toEqual(withoutClock(doc));
     },
@@ -211,6 +215,39 @@ describe('inspect (test 18)', () => {
     expect(res.status).toBe(0);
     const doc = JSON.parse(readFileSync(out, 'utf8')) as { agent: { id: string } };
     expect(doc.agent.id).toBe('belief-max-damage');
+  });
+
+  it('inspects a later look-ahead decision against an oracle opponent', { timeout: 300_000 }, () => {
+    const found = gamesOf('look-ahead').find((g) => g.record.agents[g.side === 'p1' ? 'p2' : 'p1'].kind === 'oracle');
+    if (found === undefined) throw new Error('no look-ahead game against an oracle');
+    const { record, side } = found;
+    const mine = record.events.filter((e) => e.side === side);
+    const d = Math.min(3, mine.length);
+    expect(d).toBeGreaterThan(1);
+    const doc = inspect({ record, side, decision: d, tables });
+    expect(doc.decision).toBe(d);
+    expect(sameAction(doc.action, choiceToAction((mine[d - 1] as { choice: string }).choice))).toBe(true);
+    expect(doc.oracle).toBe(false);
+  });
+
+  it('refuses a record whose compromise the replay does not reproduce', { timeout: 300_000 }, () => {
+    const { record, side } = gameOf('max-damage');
+    const fabricated = { ...record, compromised: { reason: 'agent-error' as const, side, message: 'made up', detail: null } };
+    expect(() => inspect({ record: fabricated, side, decision: 1, tables })).toThrow(/compromised/);
+  });
+
+  it('run.ts refuses an --out that exists, with exit 2', { timeout: 60_000 }, () => {
+    const found = gameOf('max-damage');
+    const out = join(scratch, 'exists.json');
+    writeFileSync(out, 'keep');
+    const res = spawnSync(
+      process.execPath,
+      ['--import', 'tsx', runPath, '--games', found.file, '--game', String(found.line), '--side', found.side, '--decision', '1', '--out', out],
+      { cwd: repoRoot, shell: false, encoding: 'utf8', timeout: 55_000 },
+    );
+    if (res.error) throw res.error;
+    expect(res.status).toBe(2);
+    expect(readFileSync(out, 'utf8')).toBe('keep');
   });
 
   it('run.ts exits 2 on bad arguments', { timeout: 60_000 }, () => {

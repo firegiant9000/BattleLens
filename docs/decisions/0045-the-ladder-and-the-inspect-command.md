@@ -60,14 +60,14 @@ reporting runs, decision 0046 onward.
      failed alike), and throws when it has none left. It is a player agent even when the recorded side was an oracle.
    - The agent is handed observations by the arena and nothing else: it sees no record, no team and no battle seed.
      The record is ground truth and is read only by `inspect`, which is under `bench/`.
-6. **The check.** The new game's `events` and `result` (deeply) and `logHash` must equal the record's. A difference is an
+6. **The check.** The new game's `events` and `result` (deeply), `logHash` and `compromised` must equal the record's; for `compromised` that is null or not, `reason`, `side` and `detail` (the `message` is not compared, since the other side of the replay is another agent). A difference is an
    `InspectError` that names which; so is a record naming an agent, a version or a set table the command does not
    have, and a side that made fewer than `d` decisions. The command then exits 1 and writes nothing: the document is
    written to `--out` or standard output only after `inspect` has returned. A record whose agent does not decide the
    same way twice is caught by the same check.
 7. **What the document holds** (`InspectDocument`): the game's format, seed and pair; the side; the decision; the
    record's entry for the agent; whether the agent is an oracle agent; the observation it was handed (for an oracle
-   agent this holds ground truth); the `PlayerView`; the action; `firstListed`, true when the action is the first listed
+   agent this holds ground truth; it is kept as handed in the replay, and its simulator `|t:|` lines are the replay's clock, not the recorded game's, so they differ between replays, which `logHash` leaves out); the `PlayerView`; the action; `firstListed`, true when the action is the first listed
    (spec 6.9); and the explanation. The explanation is what the explained form returned: for `max-damage` and
    `belief-max-damage` the damage of each move and, for the second, the belief; for the two look-ahead agents the
    beliefs or the true sets, the samples, the payoff table, its scores and the row chosen.
@@ -77,8 +77,6 @@ reporting runs, decision 0046 onward.
 
 ## What this does not show
 
-- The observation holds the simulator's wall-clock `|t:|` lines, which differ between two replays of the same game; two
-  documents of one decision are equal except for them. The check compares the log hash, which leaves them out.
 - A recorded oracle opponent's choices are repeated by a player agent. If the player's list of legal actions leaves out
   one the oracle was offered, the replay differs from the record and is refused rather than repaired.
 - The command works on a record from a ladder or baseline run; a record of another agent is refused.
@@ -86,4 +84,5 @@ reporting runs, decision 0046 onward.
 ## Consequences
 
 - Any new agent that should be inspectable adds a row to the registry in `bench/suites/inspect/inspect.ts`.
+- Writing `--out`: an existing file is refused (exit 2) before anything is played, and the document is written to `<out>.tmp` and renamed.
 - A change to an agent's behaviour changes its `version`, so older records are refused, not misread.

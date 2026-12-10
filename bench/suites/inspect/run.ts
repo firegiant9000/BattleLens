@@ -8,12 +8,12 @@
 // record's own settings and the set table its datasets name. The document goes to --out, or to standard output, only
 // after the game played again has been checked against the record (events, result and log hash).
 // A relative --games or --out is resolved against INIT_CWD when it is set, else the current directory.
-// Exit codes: 0 the document was written; 1 it could not be made (the record names an agent, a version or a table the
+// Exit codes: 0 the document was written (an existing --out is refused, exit 2, before anything is played); 1 it could not be made (the record names an agent, a version or a table the
 // command does not have, the game played again differs from the record, the side made fewer than <d> decisions, the
 // file could not be read) and nothing was written; 2 bad arguments.
 //
 // This is never part of `npm test`.
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inspect as show } from 'node:util';
@@ -65,6 +65,7 @@ if (gamesPath === undefined) usageError('--games is required');
 if (game === undefined) usageError('--game is required');
 if (side === undefined) usageError('--side is required');
 if (decision === undefined) usageError('--decision is required');
+if (out !== undefined && existsSync(out)) usageError(`--out ${out} already exists`);
 
 try {
   const lines = readFileSync(gamesPath, 'utf8').split('\n').filter((line) => line !== '');
@@ -75,7 +76,17 @@ try {
   const document = inspect({ record, side, decision, tables: (id) => (id === table.id ? table : undefined) });
   const text = `${JSON.stringify(document, null, 2)}\n`;
   if (out === undefined) process.stdout.write(text);
-  else writeFileSync(out, text);
+  else {
+    // Written beside the target and renamed, so a failed write leaves no half-written --out.
+    const tmp = `${out}.tmp`;
+    try {
+      writeFileSync(tmp, text);
+      renameSync(tmp, out);
+    } catch (error) {
+      rmSync(tmp, { force: true });
+      throw error;
+    }
+  }
   process.exitCode = 0;
 } catch (error) {
   const cause = (error as Error).cause;
