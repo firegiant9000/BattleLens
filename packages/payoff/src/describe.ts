@@ -52,7 +52,7 @@ export const EFFECT_IDS: Readonly<Record<string, string | null>> = {
   throatchop: 'throatchop', torment: 'torment', yawn: 'yawn',
   commanded: 'commanded', lockedmove: 'lockedmove', choicelock: 'choicelock', twoturnmove: 'twoturnmove', truant: 'truant',
   unburden: 'unburden', stall: 'stall', partiallytrapped: 'partiallytrapped',
-  // Mean Look, Block, Shadow Tag and the like (the simulator's `trapped` condition): the trapper holds the linked `trapper`.
+  // Mean Look, Block, Spider Web, Anchor Shot, Jaw Lock and the like (the simulator's `trapped` condition): the trapper holds the linked `trapper`.
   trapped: 'trapped',
   bounce: 'bounce', dig: 'dig', dive: 'dive', electroshot: 'electroshot', fly: 'fly', freezeshock: 'freezeshock', geomancy: 'geomancy',
   iceburn: 'iceburn', meteorbeam: 'meteorbeam', phantomforce: 'phantomforce', razorwind: 'razorwind', shadowforce: 'shadowforce',

@@ -393,7 +393,7 @@ describe('describeView', () => {
       expect(active.effects).toEqual([{ id: 'partiallytrapped', began: 2, move: 'firespin' }]);
     });
 
-    it('a tracked trapped effect (Mean Look, Block, Shadow Tag) is the position effect trapped, with no move', () => {
+    it('a tracked trapped effect (Mean Look, Block, Spider Web, Anchor Shot, Jaw Lock and the like) is the position effect trapped, with no move', () => {
       const { view, sets } = first;
       const shown = withSide(view, foeOf(view), (s) =>
         withPokemon(s, s.activeIndex!, (p) => ({ ...p, effects: [{ id: 'trapped', began: 3, move: null }] })),
