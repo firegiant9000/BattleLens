@@ -72,6 +72,11 @@ function faulty(failing: readonly number[], error: (n: number) => Error = () => 
   };
 }
 
+/** The same agent under another id, which is what a match is summarised by. */
+function named(agent: PlayerAgent, id: string): PlayerAgent {
+  return { ...agent, info: { ...agent.info, id } };
+}
+
 function ladderOf(agent: PlayerAgent, pairs: number): { ladder: LadderMatch[]; agents: Record<string, PlayerAgent | typeof movesFirst> } {
   return {
     ladder: [{ agent: 'faulty', opponent: 'moves-first', pairs }],
@@ -220,6 +225,51 @@ describe('ladder suite', () => {
     expect(manifestOf('tuning').seeds.battle[0]).toEqual(seed4(3_000_000));
   });
 
+  it('the hard-floor line says when the run is not the hard floor (tuning seeds, a quick look)', { timeout: 120_000 }, () => {
+    const floorLine = (seeds: 'tuning', pairs: number | undefined) => {
+      const agent = named(faulty([0, 1]), 'look-ahead');
+      const result = runLadder({
+        repoRoot,
+        resultsRoot: join(scratch, `floor-${seeds}-${pairs ?? 'full'}`),
+        at: AT,
+        command: ['test'],
+        seeds,
+        ...(pairs === undefined ? {} : { pairs }),
+        ladder: [{ agent: 'look-ahead', opponent: 'moves-first', pairs: 1 }],
+        agents: { 'look-ahead': agent, 'moves-first': movesFirst },
+        table: TABLE,
+        salt: SALT,
+      });
+      return result.lines.find((line) => line.startsWith('hard floor ')) as string;
+    };
+    expect(floorLine('tuning', undefined)).toMatch(/ \(tuning seeds: not the hard floor\)$/);
+    expect(floorLine('tuning', 1)).toMatch(/ \(quick look: not the hard floor\)$/);
+    // The reporting seeds at full length add no note; that run is not played here (the reporting seeds are not for tests).
+  });
+
+  it('onMatch is called once per match, in order, with the match line', { timeout: 120_000 }, () => {
+    const heard: string[] = [];
+    const result = runLadder({
+      repoRoot,
+      resultsRoot: join(scratch, 'on-match'),
+      at: AT,
+      command: ['test'],
+      seeds: 'tuning',
+      ladder: [
+        { agent: 'faulty', opponent: 'moves-first', pairs: 1 },
+        { agent: 'look-ahead', opponent: 'moves-first', pairs: 1 },
+      ],
+      agents: { faulty: faulty([0, 1]), 'look-ahead': named(faulty([0, 1]), 'look-ahead'), 'moves-first': movesFirst },
+      table: TABLE,
+      salt: SALT,
+      onMatch: (line) => heard.push(line),
+    });
+    expect(heard).toHaveLength(2);
+    expect(heard).toEqual(result.lines.slice(0, 2));
+    expect(heard[0]).toMatch(/^faulty vs moves-first/);
+    expect(heard[1]).toMatch(/^look-ahead vs moves-first/);
+  });
+
   it('--matches plays a subset, and an unknown name is refused', { timeout: 120_000 }, () => {
     const root = join(scratch, 'subset');
     const result = runLadder({
@@ -251,7 +301,7 @@ describe('ladder suite', () => {
     });
     expect(summary.comparisons.hardFloor.reportable).toBeNull();
     expect(result.lines[3]).toBe('rung look-ahead vs belief-max-damage: not played in this run, beats: not played');
-    expect(result.lines[4]).toBe('hard floor look-ahead vs moves-first: not played in this run, met: not played');
+    expect(result.lines[4]).toBe('hard floor look-ahead vs moves-first: not played in this run, met: not played (quick look: not the hard floor)');
     const refused = join(scratch, 'unknown');
     expect(() =>
       runLadder({ repoRoot, resultsRoot: refused, at: AT, command: ['test'], seeds: 'tuning', pairs: 1, matches: ['max-damage:nobody'], table: TABLE }),
@@ -390,6 +440,12 @@ describe('ladder suite', () => {
       expect(playerComparisonLines(notMet)[3]).toBe(
         'hard floor look-ahead vs moves-first: mean 0.4750, 95% interval [0.4000, 0.5500], met: no',
       );
+    });
+
+    it('says on the hard-floor line when the run is not the hard floor', () => {
+      const met = comparisonsOf([built('look-ahead', 'moves-first', [0.7, 0.8])]).player;
+      expect(playerComparisonLines(met, ' (tuning seeds: not the hard floor)')[3]).toMatch(/, met: yes \(tuning seeds: not the hard floor\)$/);
+      expect(playerComparisonLines(met, ' (quick look: not the hard floor)')[3]).toMatch(/, met: yes \(quick look: not the hard floor\)$/);
     });
 
     it('exits 0 with an unmet hard floor, a rung that does not beat the one below, and a match that is not reportable', () => {
@@ -584,9 +640,11 @@ describe('ladder suite', () => {
       { cwd: repoRoot, shell: false, encoding: 'utf8', timeout: 110_000 },
     );
     if (res.error) throw res.error;
-    expect(res.stderr).toBe('');
+    // Standard error carries only the progress line, one per match played.
+    expect(res.stderr).toMatch(/^\[1\/1\] max-damage vs moves-first: [^\n]*\n$/);
     expect(res.status).toBe(0);
-    expect(res.stdout).toContain('hard floor look-ahead vs moves-first: not played in this run, met: not played');
+    expect(res.stdout).not.toContain('[1/1]');
+    expect(res.stdout).toContain('hard floor look-ahead vs moves-first: not played in this run, met: not played (quick look: not the hard floor)');
     expect(res.stdout).toContain('beats: not played');
   });
 

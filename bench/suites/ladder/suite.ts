@@ -218,10 +218,10 @@ export function describeComparison(c: Comparison, verdict: 'beats' | 'met'): str
 }
 
 /** The lines of the player comparisons, rungs then hard floor. */
-export function playerComparisonLines(p: PlayerComparisons): string[] {
+export function playerComparisonLines(p: PlayerComparisons, hardFloorNote = ''): string[] {
   return [
     ...p.rungs.map((c) => `rung ${describeComparison(c, 'beats')}`),
-    `hard floor ${describeComparison(p.hardFloor, 'met')}`,
+    `hard floor ${describeComparison(p.hardFloor, 'met')}${hardFloorNote}`,
   ];
 }
 
@@ -308,6 +308,8 @@ export interface RunLadderOptions {
   readonly settings?: LookAheadSettings;
   /** 32 lowercase hex characters keying the agents' seeds; drawn with randomBytes(16) when absent. */
   readonly salt?: string;
+  /** Called with the match's printed line as each match finishes, in order. */
+  readonly onMatch?: (line: string) => void;
 }
 
 /** Plays the chosen matches over the pairs of the chosen seed range, then writes one result folder per label that has a match. */
@@ -403,14 +405,19 @@ export function runLadder(options: RunLadderOptions): {
     const pair = players.get(match) as readonly [Agent, Agent];
     const records = playMatch({ format: FORMAT, agents: pair, pairs: all.pairs.slice(0, match.pairs), provenance, salt });
     const summary = summariseMatch(records, match);
-    lines.push(describeMatch(summary));
+    const described = describeMatch(summary);
+    lines.push(described);
+    options.onMatch?.(described);
     const label = labelOf(match);
     byLabel[label].records.push(...records);
     byLabel[label].summary.push(summary);
   }
 
+  // The hard floor is defined on the reporting seeds at full length (spec section 5, point 3); anything else is not it.
+  const hardFloorNote =
+    options.pairs !== undefined ? ' (quick look: not the hard floor)' : seeds !== 'reporting' ? ' (tuning seeds: not the hard floor)' : '';
   const comparisons = comparisonsOf([...byLabel.player.summary, ...byLabel.oracle.summary]);
-  if (wanted.includes('player')) lines.push(...playerComparisonLines(comparisons.player));
+  if (wanted.includes('player')) lines.push(...playerComparisonLines(comparisons.player, hardFloorNote));
   if (wanted.includes('oracle')) lines.push(...oracleComparisonLines(comparisons.oracle));
 
   const folders: Partial<Record<GameLabel, string>> = {};

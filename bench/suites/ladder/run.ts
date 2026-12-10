@@ -121,6 +121,8 @@ if (seeds === 'reporting' && (k !== undefined || score !== undefined || rule !==
 }
 const settings = { ...LOOK_AHEAD_DEFAULTS, ...(k === undefined ? {} : { k }), ...(score === undefined ? {} : { score }), ...(rule === undefined ? {} : { rule }) };
 
+const total = matches === undefined ? LADDER.length : LADDER.filter((m) => matches.includes(`${m.agent}:${m.opponent}`)).length;
+let played = 0;
 try {
   const outcome = runLadder({
     repoRoot,
@@ -129,6 +131,8 @@ try {
     seeds,
     table: loadSetTable(repoRoot),
     settings,
+    // Progress on standard error: a reporting run takes hours and prints its results only at the end.
+    onMatch: (line) => process.stderr.write(`[${++played}/${total}] ${line}\n`),
     ...(pairs === undefined ? {} : { pairs }),
     ...(matches === undefined ? {} : { matches }),
     ...(salt === undefined ? {} : { salt }),
