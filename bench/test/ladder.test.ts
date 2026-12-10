@@ -15,8 +15,19 @@ import { seed4 } from '@battlelens/testkit';
 import { pairsFor } from '../suites/shared/seeds.js';
 import { loadSetTable } from '../suites/sets/build.js';
 import { resultFolderName } from '../suites/throughput/results.js';
-import { FORMAT, LADDER, ladderAgents, runLadder, writeLadderFolder } from '../suites/ladder/suite.js';
-import type { LadderMatch, MatchSummary } from '../suites/ladder/suite.js';
+import {
+  FORMAT,
+  LADDER,
+  comparisonsOf,
+  describeComparison,
+  ladderAgents,
+  oracleComparisonLines,
+  playerComparisonLines,
+  runLadder,
+  writeLadderFolder,
+} from '../suites/ladder/suite.js';
+import type { LadderMatch, MatchSummary, OracleComparisons, PlayerComparisons } from '../suites/ladder/suite.js';
+import type { PairStatistics } from '@battlelens/arena';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const runPath = join(repoRoot, 'bench', 'suites', 'ladder', 'run.ts');
@@ -137,7 +148,24 @@ describe('ladder suite', () => {
       'oracle-look-ahead:oracle-max-damage',
     ]);
     for (const m of [...playerSummary.matches, ...oracleSummary.matches]) expect(m.pairs.played).toBe(1);
-    expect(result.lines).toHaveLength(LADDER.length);
+    // The matches, then 4 player comparisons and 3 + 6 oracle comparisons.
+    expect(result.lines).toHaveLength(LADDER.length + 13);
+    expect(JSON.stringify(playerSummary)).not.toContain('oracle');
+    const playerComparisons = (playerSummary as unknown as { comparisons: PlayerComparisons }).comparisons;
+    const oracleComparisons = (oracleSummary as unknown as { comparisons: OracleComparisons }).comparisons;
+    expect(Object.keys(playerComparisons)).toEqual(['rungs', 'hardFloor']);
+    expect(Object.keys(oracleComparisons)).toEqual(['againstOracleMaxDamage', 'besideTheOracle']);
+    expect(oracleComparisons.againstOracleMaxDamage.map((c) => c.agent)).toEqual(['max-damage', 'belief-max-damage', 'look-ahead']);
+    expect(oracleComparisons.besideTheOracle.map((b) => b.opponent)).toEqual(['belief-max-damage', 'moves-first', 'oracle-max-damage']);
+    for (const b of oracleComparisons.besideTheOracle) {
+      expect(b.lookAhead.agent).toBe('look-ahead');
+      expect(b.oracleLookAhead.agent).toBe('oracle-look-ahead');
+      expect(b.lookAhead.opponent).toBe(b.opponent);
+      expect(b.oracleLookAhead.opponent).toBe(b.opponent);
+    }
+    expect(result.lines.slice(LADDER.length)[0]).toMatch(/^rung max-damage vs moves-first: /);
+    expect(result.lines.slice(LADDER.length)[3]).toMatch(/^hard floor look-ahead vs moves-first: /);
+    expect(result.lines.slice(LADDER.length)[4]).toMatch(/^against the oracle max-damage vs oracle-max-damage: /);
   });
 
   it('refuses an existing folder and plays nothing', () => {
@@ -204,8 +232,25 @@ describe('ladder suite', () => {
       table: TABLE,
     });
     expect(Object.keys(result.folders)).toEqual(['player']);
-    expect(result.lines).toHaveLength(1);
+    // One match line, then the 4 player comparisons: no oracle comparisons for a run without an oracle folder.
+    expect(result.lines).toHaveLength(5);
     expect(existsSync(join(root, 'oracle'))).toBe(false);
+    const summary = JSON.parse(readFileSync(join(result.folders.player as string, 'summary.json'), 'utf8')) as {
+      comparisons: PlayerComparisons;
+    };
+    // A comparison whose match was not played says so.
+    expect(summary.comparisons.rungs[0]!.reportable).not.toBeNull();
+    expect(summary.comparisons.rungs[1]).toEqual({
+      agent: 'belief-max-damage',
+      opponent: 'max-damage',
+      reportable: null,
+      mean: null,
+      interval: null,
+      beats: null,
+    });
+    expect(summary.comparisons.hardFloor.reportable).toBeNull();
+    expect(result.lines[3]).toBe('rung look-ahead vs belief-max-damage: not played in this run, beats no-match');
+    expect(result.lines[4]).toBe('hard floor look-ahead vs moves-first: not played in this run, met no-match');
     const refused = join(scratch, 'unknown');
     expect(() =>
       runLadder({ repoRoot, resultsRoot: refused, at: AT, command: ['test'], seeds: 'tuning', pairs: 1, matches: ['max-damage:nobody'], table: TABLE }),
@@ -281,7 +326,103 @@ describe('ladder suite', () => {
     expect(result.lines[0]).toContain('calculator-error (protocol-exception) 1');
   });
 
-  it('refuses a record in the wrong folder', { timeout: 60_000 }, () => {
+  describe('comparisons', () => {
+    function built(agent: string, opponent: string, interval: [number, number] | null): MatchSummary {
+      const statistics =
+        interval === null
+          ? null
+          : ({ meanPairScore: (interval[0] + interval[1]) / 2, interval: { low: interval[0], high: interval[1] } } as unknown as PairStatistics);
+      return {
+        agent,
+        opponent,
+        label: agent.startsWith('oracle') || opponent.startsWith('oracle') ? 'oracle' : 'player',
+        pairs: { played: 10, complete: 10, incomplete: 0 } as unknown as PairStatistics['pairs'],
+        reportable: interval !== null,
+        statistics,
+        compromised: [],
+      };
+    }
+
+    it('lists, for each rung, whether it beats the rung below', () => {
+      const { player } = comparisonsOf([
+        built('max-damage', 'moves-first', [0.52, 0.6]),
+        built('belief-max-damage', 'max-damage', [0.48, 0.6]),
+        built('look-ahead', 'belief-max-damage', null),
+      ]);
+      expect(player.rungs.map((c) => `${c.agent}:${c.opponent}`)).toEqual([
+        'max-damage:moves-first',
+        'belief-max-damage:max-damage',
+        'look-ahead:belief-max-damage',
+      ]);
+      expect(player.rungs[0]).toEqual({
+        agent: 'max-damage',
+        opponent: 'moves-first',
+        reportable: true,
+        mean: 0.56,
+        interval: { low: 0.52, high: 0.6 },
+        beats: true,
+      });
+      expect(player.rungs[1]!.beats).toBe(false);
+      expect(player.rungs[2]).toEqual({
+        agent: 'look-ahead',
+        opponent: 'belief-max-damage',
+        reportable: false,
+        mean: null,
+        interval: null,
+        beats: null,
+      });
+      // The whole interval must be above 0.5, strictly.
+      expect(comparisonsOf([built('max-damage', 'moves-first', [0.5, 0.6])]).player.rungs[0]!.beats).toBe(false);
+      expect(describeComparison(player.rungs[0]!, 'beats')).toBe(
+        'max-damage vs moves-first: mean 0.5600, 95% interval [0.5200, 0.6000], beats yes',
+      );
+      expect(describeComparison(player.rungs[2]!, 'beats')).toBe(
+        'look-ahead vs belief-max-damage: not reportable, no mean or interval, beats no-match',
+      );
+    });
+
+    it('reports the hard floor, met or not, and still exits 0', () => {
+      const met = comparisonsOf([built('look-ahead', 'moves-first', [0.7, 0.8])]).player;
+      const notMet = comparisonsOf([built('look-ahead', 'moves-first', [0.4, 0.55])]).player;
+      expect(met.hardFloor.beats).toBe(true);
+      expect(notMet.hardFloor.beats).toBe(false);
+      expect(playerComparisonLines(notMet)[3]).toBe(
+        'hard floor look-ahead vs moves-first: mean 0.4750, 95% interval [0.4000, 0.5500], met no',
+      );
+      // The exit code is run.ts's, and it is set to 0 after the lines are printed whatever they say.
+      const source = readFileSync(runPath, 'utf8');
+      expect(source).toMatch(/process\.exitCode = 0;/);
+    });
+
+    it('puts each rung\'s score against oracle-max-damage, and look-ahead beside oracle-look-ahead, in the oracle folder only', () => {
+      const all = [
+        built('max-damage', 'oracle-max-damage', [0.1, 0.2]),
+        built('belief-max-damage', 'oracle-max-damage', [0.3, 0.4]),
+        built('look-ahead', 'oracle-max-damage', [0.5, 0.6]),
+        built('look-ahead', 'moves-first', [0.7, 0.8]),
+        built('oracle-look-ahead', 'moves-first', [0.9, 0.95]),
+      ];
+      const { oracle, player } = comparisonsOf(all);
+      expect(oracle.againstOracleMaxDamage.map((c) => c.mean)).toEqual([0.15000000000000002, 0.35, 0.55]);
+      expect(oracle.besideTheOracle.map((b) => b.opponent)).toEqual(['belief-max-damage', 'moves-first', 'oracle-max-damage']);
+      const moves = oracle.besideTheOracle[1]!;
+      expect(moves.lookAhead.beats).toBe(true);
+      expect(moves.oracleLookAhead.beats).toBe(true);
+      // Not played in this run: every field null.
+      expect(oracle.besideTheOracle[0]!.oracleLookAhead).toEqual({
+        agent: 'oracle-look-ahead',
+        opponent: 'belief-max-damage',
+        reportable: null,
+        mean: null,
+        interval: null,
+        beats: null,
+      });
+      expect(JSON.stringify(player)).not.toContain('oracle');
+      expect(oracleComparisonLines(oracle)).toHaveLength(9);
+    });
+  });
+
+  it('refuses a record in the wrong folder',{ timeout: 60_000 }, () => {
     const root = join(scratch, 'wrong');
     const manifest = buildResultManifest({ repoRoot, command: ['test'], seeds: {}, packages: ['tsx'] });
     const { pairs } = pairsFor(FORMAT, 'tuning', 1);
@@ -292,7 +433,7 @@ describe('ladder suite', () => {
       provenance: provenanceOf(manifest),
       salt: SALT,
     });
-    expect(() => writeLadderFolder(root, 'player', AT, 'tuning', manifest, [oracleRecord as GameRecord], [])).toThrow(/label/);
+    expect(() => writeLadderFolder(root, 'player', AT, 'tuning', manifest, [oracleRecord as GameRecord], [], comparisonsOf([]).player)).toThrow(/label/);
     expect(existsSync(join(root, 'player'))).toBe(false);
   });
 
@@ -360,7 +501,7 @@ describe('ladder suite', () => {
     const records = lines(join(folder, 'games.jsonl'));
     expect(records.every((r) => r.label === 'oracle')).toBe(true);
     expect(() =>
-      writeLadderFolder(join(scratch, 'label16-bad'), 'player', AT, 'tuning', {} as never, records, []),
+      writeLadderFolder(join(scratch, 'label16-bad'), 'player', AT, 'tuning', {} as never, records, [], comparisonsOf([]).player),
     ).toThrow(/label 'oracle', not 'player'/);
     expect(existsSync(join(scratch, 'label16-bad'))).toBe(false);
   });

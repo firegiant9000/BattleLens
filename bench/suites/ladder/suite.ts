@@ -146,6 +146,96 @@ export function describeMatch(summary: MatchSummary): string {
   );
 }
 
+export interface Comparison {
+  readonly agent: string;
+  readonly opponent: string;
+  /** Null when the match was not played in this run. */
+  readonly reportable: boolean | null;
+  readonly mean: number | null;
+  readonly interval: { readonly low: number; readonly high: number } | null;
+  /** The whole interval is above 0.5; null without a reportable match. */
+  readonly beats: boolean | null;
+}
+
+export interface PlayerComparisons {
+  /** max-damage:moves-first, belief-max-damage:max-damage, look-ahead:belief-max-damage. */
+  readonly rungs: readonly Comparison[];
+  /** look-ahead:moves-first. */
+  readonly hardFloor: Comparison;
+}
+
+export interface OracleComparisons {
+  /** The three rungs against oracle-max-damage. */
+  readonly againstOracleMaxDamage: readonly Comparison[];
+  readonly besideTheOracle: readonly {
+    readonly opponent: string;
+    readonly lookAhead: Comparison;
+    readonly oracleLookAhead: Comparison;
+  }[];
+}
+
+function comparisonOf(matches: readonly MatchSummary[], agent: string, opponent: string): Comparison {
+  const summary = matches.find((m) => m.agent === agent && m.opponent === opponent);
+  if (summary === undefined) return { agent, opponent, reportable: null, mean: null, interval: null, beats: null };
+  const statistics = summary.statistics;
+  if (!summary.reportable || statistics === null || statistics.meanPairScore === null || statistics.interval === null) {
+    return { agent, opponent, reportable: false, mean: null, interval: null, beats: null };
+  }
+  const { low, high } = statistics.interval;
+  return { agent, opponent, reportable: true, mean: statistics.meanPairScore, interval: { low, high }, beats: low > 0.5 };
+}
+
+/** The comparisons between rungs, from the summaries of both labels together. */
+export function comparisonsOf(matches: readonly MatchSummary[]): { player: PlayerComparisons; oracle: OracleComparisons } {
+  const of = (agent: string, opponent: string): Comparison => comparisonOf(matches, agent, opponent);
+  return {
+    player: {
+      rungs: [
+        of('max-damage', 'moves-first'),
+        of('belief-max-damage', 'max-damage'),
+        of('look-ahead', 'belief-max-damage'),
+      ],
+      hardFloor: of('look-ahead', 'moves-first'),
+    },
+    oracle: {
+      againstOracleMaxDamage: ['max-damage', 'belief-max-damage', 'look-ahead'].map((a) => of(a, 'oracle-max-damage')),
+      besideTheOracle: ['belief-max-damage', 'moves-first', 'oracle-max-damage'].map((opponent) => ({
+        opponent,
+        lookAhead: of('look-ahead', opponent),
+        oracleLookAhead: of('oracle-look-ahead', opponent),
+      })),
+    },
+  };
+}
+
+/** One line: the agent and opponent, the mean and interval or why there is none, and the verdict under `verdict` (beats or met). */
+export function describeComparison(c: Comparison, verdict: 'beats' | 'met'): string {
+  const head = `${c.agent} vs ${c.opponent}`;
+  if (c.reportable === null) return `${head}: not played in this run, ${verdict} no-match`;
+  if (c.mean === null || c.interval === null) return `${head}: not reportable, no mean or interval, ${verdict} no-match`;
+  const yes = c.beats === true ? 'yes' : 'no';
+  return `${head}: mean ${c.mean.toFixed(4)}, 95% interval [${c.interval.low.toFixed(4)}, ${c.interval.high.toFixed(4)}], ${verdict} ${yes}`;
+}
+
+/** The lines of the player comparisons, rungs then hard floor. */
+export function playerComparisonLines(p: PlayerComparisons): string[] {
+  return [
+    ...p.rungs.map((c) => `rung ${describeComparison(c, 'beats')}`),
+    `hard floor ${describeComparison(p.hardFloor, 'met')}`,
+  ];
+}
+
+/** The lines of the oracle comparisons: each rung against oracle-max-damage, then each look-ahead beside its oracle twin. */
+export function oracleComparisonLines(o: OracleComparisons): string[] {
+  return [
+    ...o.againstOracleMaxDamage.map((c) => `against the oracle ${describeComparison(c, 'beats')}`),
+    ...o.besideTheOracle.flatMap((b) => [
+      `beside the oracle ${describeComparison(b.lookAhead, 'beats')}`,
+      `beside the oracle ${describeComparison(b.oracleLookAhead, 'beats')}`,
+    ]),
+  ];
+}
+
 /** Writes manifest.json, games.jsonl and summary.json into a new folder for `label`; throws before creating it when a record has another label. */
 export function writeLadderFolder(
   resultsRoot: string,
@@ -155,6 +245,7 @@ export function writeLadderFolder(
   manifest: ResultManifest,
   records: readonly GameRecord[],
   summary: readonly MatchSummary[],
+  comparisons: PlayerComparisons | OracleComparisons,
 ): string {
   records.forEach((record, i) => {
     if (record.label !== label) {
@@ -164,7 +255,7 @@ export function writeLadderFolder(
   const folder = createResultFolder(join(resultsRoot, label), folderName(at, seeds));
   writeResultFile(folder, 'manifest.json', pretty(manifest));
   writeResultFile(folder, 'games.jsonl', records.map((r) => `${JSON.stringify(r)}\n`).join(''));
-  writeResultFile(folder, 'summary.json', pretty({ seeds, matches: summary }));
+  writeResultFile(folder, 'summary.json', pretty({ seeds, matches: summary, comparisons }));
   return folder;
 }
 
@@ -288,13 +379,26 @@ export function runLadder(options: RunLadderOptions): { folders: Partial<Record<
     byLabel[label].summary.push(summary);
   }
 
+  const comparisons = comparisonsOf([...byLabel.player.summary, ...byLabel.oracle.summary]);
+  if (wanted.includes('player')) lines.push(...playerComparisonLines(comparisons.player));
+  if (wanted.includes('oracle')) lines.push(...oracleComparisonLines(comparisons.oracle));
+
   const folders: Partial<Record<GameLabel, string>> = {};
   let attempted = '';
   try {
     for (const label of wanted) {
       const { records, summary } = byLabel[label];
       attempted = join(resultsRoot, label, folderName(at, seeds));
-      folders[label] = writeLadderFolder(resultsRoot, label, at, seeds, manifest, records, summary);
+      folders[label] = writeLadderFolder(
+        resultsRoot,
+        label,
+        at,
+        seeds,
+        manifest,
+        records,
+        summary,
+        label === 'player' ? comparisons.player : comparisons.oracle,
+      );
     }
   } catch (error) {
     const written = Object.values(folders);
