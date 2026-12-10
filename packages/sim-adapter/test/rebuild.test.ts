@@ -1303,6 +1303,11 @@ describe('rebuild', () => {
       expect(volatiles(rebuilt, 'p2')['trapper']).toBeDefined();
       const active = (moveRequestOf(rebuilt, 'p1')['active'] as { trapped?: boolean }[])[0];
       expect(active?.trapped).toBeUndefined();
+      const [one, two] = unwrap(rebuilt).sides.map((s) => s.active[0]);
+      expect(one?.volatiles['trapped']?.linkedPokemon).toEqual([two]);
+      expect(two?.volatiles['trapper']?.linkedPokemon).toEqual([one]);
+      step(rebuilt, { p1: { kind: 'move', slot: 1 }, p2: { kind: 'switch', slot: 2 } });
+      expect(volatiles(rebuilt, 'p1')['trapped']).toBeUndefined();
     });
 
     it('effects tied to a move need it, an effect is listed once, a charging move holds its own volatile, and only the active Pokémon has transformed', () => {

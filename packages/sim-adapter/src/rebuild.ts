@@ -988,7 +988,7 @@ function setVolatile(battle: Battle, p: Pokemon, d: Described, foe: Pokemon, eff
       ...(condition.duration ? { duration: condition.duration } : {}),
     });
     p.volatiles[id] = state;
-    if (id === 'trapped') {
+    if (id === 'trapped' && !dex.getImmunity('trapped', p)) {
       // A Ghost-type is immune to `addVolatile('trapped')` (a Tera Ghost after Mean Look), yet the simulator keeps the volatile
       // and `tryTrap` does not trap it: link the two as pokemon.ts does after a start.
       state['linkedPokemon'] = [foe];

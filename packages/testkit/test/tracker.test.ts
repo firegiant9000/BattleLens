@@ -40,7 +40,7 @@ const SAMPLES: readonly Sample[] = [
   },
   {
     // Games found by a scan of 650: Trick Room is set in 108, 327, 553 and 594 (the field effects check is
-    // not exercised in the smoke or the full sample), and 485 holds a trapped Pokémon (Shadow Tag).
+    // not exercised in the smoke or the full sample), and 485 holds a trapped Pokémon.
     name: 'random battle, seeded games',
     format: RANDOM,
     games: 5,

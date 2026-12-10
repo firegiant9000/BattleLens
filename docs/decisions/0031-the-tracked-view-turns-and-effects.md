@@ -82,7 +82,7 @@ Decision 0030 is the record of wave 1; this one follows its form.
      state), and `fallen1` to `fallen5` (the same, for Supreme Overlord). A `null` row is not compared.
    - A tracked effect with no row fails the check. The rows were added from games, not guessed: the
      partial-trap rows after national dex games showed Magma Storm, and `trapped` after a random-battle game
-     with a Shadow Tag.
+     with a trapped Pokémon.
 
 4. **The seven checks and the history.** `TRACKER_CHECKS` lists `entered`, `statusBegan`, `effects`,
    `conditionStates`, `terrain`, `fieldEffects` and `weatherBegan` after the fifteen of decisions 0009 and
@@ -210,7 +210,7 @@ Decision 0030 is the record of wave 1; this one follows its form.
      compared position, and each of the 22 is exercised in the random-battle samples.
    - *The seeded games* are random-battle games 108, 327, 553 and 594, which set Trick Room (the field
      effects check is not exercised in the smoke or the full random sample), and 485, which holds a
-     trapped Pokémon (Shadow Tag). A test asserts that the seeded games exercise `fieldEffects` and
+     trapped Pokémon. A test asserts that the seeded games exercise `fieldEffects` and
      `effects`, so a reseed cannot drop them. They were found by the scan below.
    - *The wide scans* (outside the tests, with the same driver): random-battle games 0 to 649 (seeds
      61000 + g), `gen9ou` games 0 to 19 and `gen9nationaldexag` games 0 to 19, after the last code
