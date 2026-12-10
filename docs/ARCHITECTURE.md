@@ -1,11 +1,13 @@
 # Architecture
 
 BattleLens is meant to become an analysis engine for Pokémon Showdown singles battles. Stage 0, which
-this document describes, built only a tested foundation: six packages, their tests, a throughput
-benchmark, a reproduction runner and a research sandbox. No analysis feature exists. Nothing here
-estimates a hidden team or recommends anything, and nothing chooses a move apart from the random and
-scripted drivers that tests and the benchmark need and, since Stage 1, the arena's agents (`random`,
-`movesFirst` and the oracle `oracle-max-damage`; sections 1 and 6).
+sections 1 to 5 describe, built only a tested foundation: six packages, their tests, a throughput
+benchmark, a reproduction runner and a research sandbox. Stage 1 added an arena with scripted agents
+(section 6). Stage 2 added agents that see only a player's view, hold beliefs about the opposing sets
+and look one turn ahead, and measured them in a ladder (section 7). No analysis feature for a user
+exists. Nothing here recommends anything to a user, and nothing submits a choice to a real battle.
+Nothing chooses a move apart from the random and scripted drivers that tests and the benchmark need
+and the arena's agents (sections 6 and 7).
 
 Section 6 describes what Stage 1 built and the requirements it was held to. Wave 1 of Stage 1
 changed Stage 0 packages as `docs/STAGE1_SPEC.md` section 6.2 says (Ultra Burst and the format
@@ -24,9 +26,9 @@ Stage 1. This document notes those changes where they apply.
 
 | Folder | What it holds |
 | --- | --- |
-| `packages/` | The twelve workspace packages: six from Stage 0, `agents`, `arena` and `oracle-agents` from Stage 1, `player-view`, `reasoning-agents` and `beliefs` from Stage 2 (npm workspaces, source only; decision 0003). |
+| `packages/` | The thirteen workspace packages: six from Stage 0, `agents`, `arena` and `oracle-agents` from Stage 1, `player-view`, `reasoning-agents`, `beliefs` and `payoff` from Stage 2 (npm workspaces, source only; decision 0003). |
 | `fixtures/` | `teams/` (four handwritten fixture teams) `golden/` (recorded expected values) and `sets/` (the committed set table, decision 0035). |
-| `bench/` | The throughput benchmark (`bench/suites/throughput/`), the baseline suite (`bench/suites/baseline/`), the ladder suite (`bench/suites/ladder/`), the set table program (`bench/suites/sets/`), the belief measurement (`bench/suites/beliefs/`), the seed ranges they share (`bench/suites/shared/seeds.ts`) and their tests (`bench/test/`). Each run writes new dated folders, under `bench/results/` unless another results folder is named on the command line. |
+| `bench/` | The throughput benchmark (`bench/suites/throughput/`), the baseline suite (`bench/suites/baseline/`), the ladder suite (`bench/suites/ladder/`), the set table program (`bench/suites/sets/`), the belief measurement (`bench/suites/beliefs/`), the look-ahead failure measurement (`bench/suites/look-ahead-failures/`), the inspect command (`bench/suites/inspect/`), the seed ranges they share (`bench/suites/shared/seeds.ts`) and their tests (`bench/test/`). Each run writes new dated folders, under `bench/results/` unless another results folder is named on the command line. |
 | `scripts/` | Node programs: `repro.mjs`, `repro-historical.mjs` with `historical-normalize.mjs`, `check-boundaries.mjs`, `verify-preserved.mjs`, `write-format-support.mjs`. Tests of the first four are in `scripts/test/`. |
 | `research/` | The research track. `research/ml/` holds one Python replication of a round-2 result. Isolated from everything else. |
 | `models/` | `registry.json`, an empty list. |
@@ -405,6 +407,17 @@ there are at least 200 games and 6,000 decisions, no game is compromised, and th
 in 6,000 (decision 0043). `suite.ts` has the code and `run.ts` the command line. It is a long run, never part
 of `npm test`. The command is in `docs/REPRODUCING.md`.
 
+### The inspect command (`bench/suites/inspect/`)
+
+Stage 2 wave 10, decision 0045. Also in `bench/`. `npm run inspect -- --games <games.jsonl> --game <n> --side
+<p1|p2> --decision <d> [--out <file>]` plays game `n` of a ladder or baseline `games.jsonl` again through
+`playGame`, with the agent on `side` made from the record's own settings and the set table its datasets name, and
+writes one JSON document: what the agent was handed at its `d`-th decision and what it decided from (the
+observation, the `PlayerView`, the action, whether it took the first listed action, and what the agent's explained
+form returned). The other side repeats the recorded choices. The game played again must give the record's events,
+result, log hash and compromise, or the command writes nothing (exit 1). `inspect.ts` has the code and `run.ts`
+the command line.
+
 ## 2. Import rules
 
 `scripts/check-boundaries.mjs` (`npm run check:boundaries`) reads every `.ts`, `.mts`, `.cts`, `.js`,
@@ -451,7 +464,7 @@ The `player-view` row came in Stage 2 wave 3 (decision 0032), after which the ch
 (`docs/REPRODUCING.md`).
 The `reasoning-agents` row came in Stage 2 wave 4 (decision 0034), after which the check covered 128
 files. The `beliefs` row came in Stage 2's wave 5 (decisions 0035 to 0037), after which the check covered
-140 files; wave 6 (decision 0038) changed no row, and the check covered 143 files after it. The `payoff` package came in wave 8 (decisions 0040 to 0043); a row may name a package that is not there. Wave 9 added `player-view` and `payoff` to the `oracle-agents` row, and the check covered 169 files after it (162 before).
+140 files; wave 6 (decision 0038) changed no row, and the check covered 143 files after it. The `payoff` package came in wave 8 (decisions 0040 to 0043); a row may name a package that is not there. Wave 9 added `player-view` and `payoff` to the `oracle-agents` row, and the check covered 169 files after it (162 before). Wave 10 changed no row, and the check covers 172 files at the close of Stage 2. The table above has the thirteen rows, one for each package under `packages/`.
 A package folder that has no row in the table is a finding (`UNKNOWN-PACKAGE`), so a new package
 needs a row in the same change. The table keeps ground truth out of `tracker` and keeps `testkit` out of everything else.
 
@@ -464,6 +477,10 @@ needs a row in the same change. The table keeps ground truth out of `tracker` an
   `globalThis`, `window` or `self`.
 - An `import()` or `require()` whose argument is not one string literal is a finding.
 - No `catch` clause, and no function given to `.catch()`, has an empty or comment-only block.
+- `payoff` may take only these value names from `sim-adapter` in its `src/`: `rebuild`, `choose`,
+  `legalActions`, `statusOf`, `truthOf`, `requestOf`, `moveInfo` and `speciesInfo` (rule `SYMBOL-IMPORT`).
+  Types are free; a namespace, default or side-effect import and `export *` are refused. It is a check on
+  the source, not on what runs.
 - A file the lexer cannot read to its end, and a symbolic link, are findings. The script does not
   report success for something it did not check.
 
@@ -575,7 +592,7 @@ supported on Linux only.
 - **Golden files**, `fixtures/golden/`: recorded expected values that tests compare against
   (`calc-unsupported.json`, `clone-fidelity.json`, `known-mismatches.json`).
 - **Benchmark**, `bench/`: the throughput benchmark, run with `npm run bench:throughput`, and the
-  baseline suite, run with `npm run bench:baseline`, the ladder suite, run with `npm run bench:ladder`, the set table program, run with `npm run bench:sets`, the belief measurement, run with `npm run bench:beliefs`, and the look-ahead failure measurement, run with `npm run bench:look-ahead-failures` (decision 0043). Each run writes new dated folders under
+  baseline suite, run with `npm run bench:baseline`, the ladder suite, run with `npm run bench:ladder`, the set table program, run with `npm run bench:sets`, the belief measurement, run with `npm run bench:beliefs`, and the look-ahead failure measurement, run with `npm run bench:look-ahead-failures` (decision 0043). The inspect command (`npm run inspect`, decision 0045) writes one document rather than a folder. Each run of the others writes new dated folders under
   `bench/results/` and refuses to write into an existing one (decisions 0010 and 0025).
 - **Reproduction**: `npm run repro` runs the type-check, the smoke tests, `verify:preserved` and
   `check:boundaries`, and exits non-zero if any step failed. `npm run repro:historical` re-runs five
@@ -685,3 +702,59 @@ Long-term items, none of which has a schedule:
 - Cross-format transfer is judged only with equal training budgets, realistic information boundaries,
   different opponent policies and actual competitive performance. (No schedule.)
 - Educational ML experiments stay isolated from production recommendations. (No schedule.)
+
+## 7. What Stage 2 built
+
+Stage 2 built a ladder: three rungs of agents that see only a player's view, plus an oracle version of the
+top rung, each measured in the arena against the rung below. It was built in ten waves (decisions 0028 to
+0046; `docs/STAGE2_SPEC.md`). The four agents are `max-damage` (rung 1), `belief-max-damage` (rung 2),
+`look-ahead` (rung 3) and `oracle-look-ahead` (the same rule as rung 3, handed the true sets of the
+opposing team). They play `gen9randombattle` only.
+
+New packages: `player-view` (a player's view of a position as one plain-data value), `beliefs` (the sets an
+opposing Pokémon could still have), `reasoning-agents` (`max-damage`, `belief-max-damage`, `look-ahead`) and
+`payoff` (one turn's payoff table, the scores and the rules). `sim-adapter` gained `rebuild`, which builds a
+battle from a described position, and `tracker` a fuller tracked view. `oracle-agents` gained
+`oracle-look-ahead`. The import table in section 2 has the rows. In `bench/`: the set table program, the belief
+measurement, the look-ahead failure measurement, the ladder suite and the inspect command (section 1).
+
+**Each goal of the specification (section 2) and the test that shows it.** Test numbers are those of
+`docs/STAGE2_SPEC.md` section 7.
+
+| Goal | Test | Where |
+| --- | --- | --- |
+| The tracker's view holds what the agents need, and every field is checked against truth | 2 | `packages/testkit/test/tracker-check.test.ts`, `packages/testkit/test/tracker.test.ts` |
+| A player's view is one plain-data value built only from what the agent is handed | 1, 3 | `scripts/test/check-boundaries.test.ts` (the rows), `packages/payoff/test/exports.test.ts` (the pinned exports), `packages/player-view/test/request.test.ts`, `packages/player-view/test/view.test.ts` |
+| Beliefs come from the generator and the stream, and are scored against truth | 4, 5, 6 | `bench/test/sets.test.ts`, `packages/beliefs/test/beliefs.test.ts`, `bench/test/beliefs.test.ts` (the full run is in decision 0037) |
+| A battle can be built from a described position, and its fidelity has a floor | 7, 8 | `packages/sim-adapter/test/rebuild-fidelity.test.ts`, `packages/payoff/test/fidelity.test.ts`, `packages/sim-adapter/test/rebuild.test.ts` |
+| The look-ahead returns a payoff table of simulator outcomes; the score is a separate function | 9, 10 | `packages/payoff/test/table.test.ts`, `packages/payoff/test/choose.test.ts` |
+| The rungs and `oracle-look-ahead` exist and are measured on seeds nothing was tuned on | 12 to 17, 19, 20 | `packages/reasoning-agents/test/agents.test.ts`, `packages/oracle-agents/test/look-ahead-games.test.ts` (12, 14, 15), `packages/reasoning-agents/test/same-rule.test.ts` and `max-damage.test.ts` (13), `packages/oracle-agents/test/look-ahead.test.ts` and `bench/test/ladder.test.ts` (16), `bench/test/seeds.test.ts` and `bench/test/ladder.test.ts` (17); test 19 is `npm run repro`, the full tier in CI and `npm run bench:baseline`; test 20 is decision 0046 |
+| One command shows what an agent believed and what its payoff table held | 18 | `bench/test/inspect.test.ts` |
+| A failure compromises the game and is counted; the failure rate is measured first | 11, 12, 17 | `bench/test/look-ahead-failures.test.ts` (the full run is in decision 0042), the four named failure tests of test 12, `bench/test/ladder.test.ts` |
+
+The anti-goals have their guards in `docs/STAGE2_SPEC.md` section 7 (the second table), and
+`docs/INFORMATION_BOUNDARIES.md` section 6 says which a program enforces and which rest on review.
+
+**The reporting run.** Run 1 (decision 0046) played the eleven matches of the ladder on the reporting seeds
+from a clean tree, in one process: 8 hours 21 minutes, `K` = 8, the score `hp-and-fainted` and the rule
+`half-and-half` (decision 0044). No game was compromised and every pair was complete. Each rung beats the rung
+below: `max-damage` against `moves-first` 0.8475, `belief-max-damage` against `max-damage` 0.5195 (interval
+0.5095 to 0.5300), `look-ahead` against `belief-max-damage` 0.7525. The hard floor is met: `look-ahead`
+against `moves-first` scores 0.8875, interval 0.8550 to 0.9175. Decision 0046 has every printed line. The numbers
+describe these seeds and this salt, and rung 3 is a bundle (specification section 11).
+
+**What Stage 2 does not do.** Nothing here is a user feature. BattleLens still submits no choice to a real
+battle and has no network client. The known gaps of specification section 11 stand: rung 3 is a bundle, rung 2's
+margin over rung 1 is small, nobody chooses who comes in at a forced switch, the opponent's unseen Pokémon and its
+Terastallization are not in the look-ahead, the look-ahead is one turn, and a rebuilt position is not the real
+one.
+
+**Left open.**
+
+- The ladder holds every match's results in memory until the end of the run and writes the folders only then. A
+  run that dies late loses everything, and the remedy is to run it again. It prints `[i/n]` progress lines
+  to standard error as each match finishes.
+- `inspect --out`: an existing file is refused before the game is played. A file that appears between that
+  check and the write is refused by the exclusive-create open (exit 2) and never replaced.
+- `inspect` does not check the shape of a game record. A malformed line fails with exit 1 and a message that does
+  not say what is wrong.
