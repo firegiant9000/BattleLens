@@ -52,6 +52,8 @@ export const EFFECT_IDS: Readonly<Record<string, string | null>> = {
   throatchop: 'throatchop', torment: 'torment', yawn: 'yawn',
   commanded: 'commanded', lockedmove: 'lockedmove', choicelock: 'choicelock', twoturnmove: 'twoturnmove', truant: 'truant',
   unburden: 'unburden', stall: 'stall', partiallytrapped: 'partiallytrapped',
+  // Mean Look, Block, Shadow Tag and the like (the simulator's `trapped` condition): the trapper holds the linked `trapper`.
+  trapped: 'trapped',
   bounce: 'bounce', dig: 'dig', dive: 'dive', electroshot: 'electroshot', fly: 'fly', freezeshock: 'freezeshock', geomancy: 'geomancy',
   iceburn: 'iceburn', meteorbeam: 'meteorbeam', phantomforce: 'phantomforce', razorwind: 'razorwind', shadowforce: 'shadowforce',
   skullbash: 'skullbash', skyattack: 'skyattack', solarbeam: 'solarbeam', solarblade: 'solarblade',
@@ -67,12 +69,16 @@ export const EFFECT_IDS: Readonly<Record<string, string | null>> = {
   bind: 'partiallytrapped', clamp: 'partiallytrapped', firespin: 'partiallytrapped',
   infestation: 'partiallytrapped', magmastorm: 'partiallytrapped', sandtomb: 'partiallytrapped', snaptrap: 'partiallytrapped',
   thundercage: 'partiallytrapped', whirlpool: 'partiallytrapped', wrap: 'partiallytrapped',
+  // G-Max Centiferno and G-Max Sandblast add `partiallytrapped` with the Max move as its source effect (moves.ts, `self.onHit`).
+  gmaxcentiferno: 'partiallytrapped', gmaxsandblast: 'partiallytrapped',
 
   // Real state of the simulator that `rebuild` cannot set: it refuses the description, so none of these is dropped.
   stockpile: 'stockpile', bide: 'bide', uproar: 'uproar', rollout: 'rollout', iceball: 'iceball', autotomize: 'autotomize',
   foresight: 'foresight', miracleeye: 'miracleeye', mimic: 'mimic', lockon: 'lockon', rage: 'rage', echoedvoice: 'echoedvoice',
   powertrick: 'powertrick', desolateland: 'desolateland', primordialsea: 'primordialsea', deltastream: 'deltastream',
   waterpledge: 'waterpledge', firepledge: 'firepledge', grasspledge: 'grasspledge',
+  // Grudge's volatile lasts until its user's next move (`onBeforeMove` removes it), so it is in a position; the description cannot carry it.
+  grudge: 'grudge',
 
   // Type state, not a volatile: `types` is left unset (a named gap).
   typechange: null, typeadd: null,
@@ -85,6 +91,11 @@ export const EFFECT_IDS: Readonly<Record<string, string | null>> = {
   shelltrap: null, beakblast: null, magiccoat: null, snatch: null, powder: null, spotlight: null, kingsshield: null,
   spikyshield: null, banefulbunker: null, obstruct: null, silktrap: null, burningbulwark: null, detect: null,
   quickguard: null, wideguard: null, craftyshield: null, matblock: null,
+  // Electrify and Max Guard have `duration: 1` (their condition data); Instruct adds no volatile, only a `-singleturn` line.
+  electrify: null, maxguard: null, instruct: null,
+
+  // Client-only markers: the forme is in the species, and the item (knocked off, or an Air Balloon) in the item field; the simulator has no volatile for them.
+  formechange: null, itemremoved: null, airballoon: null,
 };
 
 /** The effect ids whose simulator volatile is `partiallytrapped`: the tracked id is the trapping move. */
