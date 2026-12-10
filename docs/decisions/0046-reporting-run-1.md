@@ -31,12 +31,14 @@ for the stage's close-out.
 3. **The pairs** match 6.12 and decision 0045, item 1: 1,000 pairs in each of the five matches of `max-damage` and
    `belief-max-damage`, and 200 in each of the six matches of `look-ahead` and `oracle-look-ahead`. Every pair of
    every match is complete.
-4. **The time.** The manifests were written at 07:03:06 UTC and the summaries at 15:23:41 UTC: **8 hours 21 minutes**
-   for the eleven matches, in one process. Decision 0044 estimated 10.6 hours for the six look-ahead matches.
+4. **The time.** The manifests' `createdAt`, set when the run started, is 07:03:06 UTC, and the summaries were written
+   at 15:23:41 UTC: **8 hours 21 minutes** for the eleven matches, in one process. Decision 0044 estimated 10.6 hours
+   for the whole run (10.1 for the six look-ahead matches).
 
 ### Every line
 
-5. As printed:
+5. As printed, leaving out the two `results (player|oracle): <folder>` lines, which name a folder on the machine,
+   and the eleven `[i/n]` progress lines on standard error, which repeat the match lines:
 
    ```
    max-damage vs moves-first: mean pair score 0.8475, 95% interval [0.8315, 0.8630], pairs played 1000, complete 1000, incomplete 0, compromised games none
@@ -104,7 +106,9 @@ for the stage's close-out.
 
 ### Test 19: the baseline
 
-12. `npm run bench:baseline` at `121060d`, clean tree, 200 pairs, salt `ff4fd86748ce378b08763fa2e8836eae`:
+12. `npm run bench:baseline` at `121060d`, clean tree, 200 pairs, salt `ff4fd86748ce378b08763fa2e8836eae`; its folders
+    `player/20261210T065242Z-baseline/` and `oracle/20261210T065242Z-baseline/` are kept outside the repository with
+    those of the reporting run:
 
     ```
     moves-first vs random: mean pair score 0.9425, 95% interval [0.9175, 0.9650], complete pairs 200 of 200, compromised games none (agent 0, opponent 0, arena 0)

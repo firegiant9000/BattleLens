@@ -38,9 +38,9 @@ reporting runs, decision 0046 onward.
    One line a comparison is printed after the match lines. A hard floor that is not met, a rung that does not beat the
    one below and a match that is not reportable are printed, not failures: the exit code is unchanged (0 when it ran,
    1 when it could not, 2 bad arguments).
-4. **The owner's ruling of 2026-12-10.** The reporting runs keep `K` = 8 without decision 0043's 25% margin. A night of
-   six look-ahead matches was measured at 10.6 hours when run alone (decision 0044, item 6) and would be 13.2 with the
-   margin, which is more than the 12 hours a night allows.
+4. **The owner's ruling of 2026-12-10.** The reporting runs keep `K` = 8 without decision 0043's 25% margin. A night's
+   run, six look-ahead matches and the rest, was estimated at 10.6 hours when run alone (decision 0044, item 6) and
+   would be 13.2 with the margin, which is more than the 12 hours a night allows.
 
 ### The inspect command
 

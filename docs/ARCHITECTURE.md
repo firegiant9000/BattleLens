@@ -730,7 +730,7 @@ measurement, the look-ahead failure measurement, the ladder suite and the inspec
 | The look-ahead returns a payoff table of simulator outcomes; the score is a separate function | 9, 10 | `packages/payoff/test/table.test.ts`, `packages/payoff/test/choose.test.ts` |
 | The rungs and `oracle-look-ahead` exist and are measured on seeds nothing was tuned on | 12 to 17, 19, 20 | `packages/reasoning-agents/test/agents.test.ts`, `packages/oracle-agents/test/look-ahead-games.test.ts` (12, 14, 15), `packages/reasoning-agents/test/same-rule.test.ts` and `max-damage.test.ts` (13), `packages/oracle-agents/test/look-ahead.test.ts` and `bench/test/ladder.test.ts` (16), `bench/test/seeds.test.ts` and `bench/test/ladder.test.ts` (17); test 19 is `npm run repro`, the full tier in CI and `npm run bench:baseline`; test 20 is decision 0046 |
 | One command shows what an agent believed and what its payoff table held | 18 | `bench/test/inspect.test.ts` |
-| A failure compromises the game and is counted; the failure rate is measured first | 11, 12, 17 | `bench/test/look-ahead-failures.test.ts` (the full run is in decision 0042), the four named failure tests of test 12, `bench/test/ladder.test.ts` |
+| A failure compromises the game and is counted; the failure rate is measured first | 11, 12, 17 | `bench/test/look-ahead-failures.test.ts` (the full run is in decision 0043, run again in decision 0044, item 7), the four named failure tests of test 12, `bench/test/ladder.test.ts` |
 
 The anti-goals have their guards in `docs/STAGE2_SPEC.md` section 7 (the second table), and
 `docs/INFORMATION_BOUNDARIES.md` section 6 says which a program enforces and which rest on review.
