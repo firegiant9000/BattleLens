@@ -84,5 +84,5 @@ reporting runs, decision 0046 onward.
 ## Consequences
 
 - Any new agent that should be inspectable adds a row to the registry in `bench/suites/inspect/inspect.ts`.
-- Writing `--out`: an existing file is refused (exit 2) before anything is played, and the document is written to `<out>.tmp` and renamed.
+- Writing `--out`: an existing file is refused (exit 2) before anything is played, and the document is written with the exclusive-create flag, so a file that appeared during the replay is refused too (exit 2) and never replaced; any other failed write removes the partial file.
 - A change to an agent's behaviour changes its `version`, so older records are refused, not misread.
