@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { toFormatId } from '@battlelens/core';
 import type { SideId } from '@battlelens/core';
-import { create, importTeam, logOf, requestOf, statusOf, step, truthOf } from '@battlelens/sim-adapter';
+import { create, importTeam, logOf, rebuild, requestOf, statusOf, step, truthOf } from '@battlelens/sim-adapter';
 import type { LookingPokemon, PokemonTruth, PositionDescription, PositionEffect, PositionPokemon, SimBattle } from '@battlelens/sim-adapter';
 import { describeTruth, fixtureTeam, mulberry32, randomActions, randomTeam, seed4, tierSize } from '../src/index.js';
 
@@ -255,6 +255,20 @@ describe('describeTruth', () => {
     const description = describeTruth(battle, 'p2', seed4(3));
     expect(JSON.parse(JSON.stringify(description))).toEqual(description);
     expect(sidesOf(description).looking.team.length).toBeGreaterThan(0);
+  });
+
+  it("leaves out the foe's trapper, which trapped implies, so a trapped position rebuilds from its own description", () => {
+    const start = describeTruth(newBattle(1), 'p1', seed4(5));
+    const trapped: PositionDescription = {
+      ...start,
+      looking: { ...start.looking, team: start.looking.team.map((p) => (p.active ? { ...p, effects: [{ id: 'trapped', began: 1 }] } : p)) },
+    };
+    const rebuilt = rebuild(trapped);
+    expect(truthOf(rebuilt).sides.p2.active?.volatiles['trapper']).toBeDefined();
+    const again = describeTruth(rebuilt, 'p1', seed4(5));
+    expect(again.looking.team.find((p) => p.active)?.effects.map((e) => e.id)).toContain('trapped');
+    expect(again.opposing.team.find((p) => p.active)?.effects.map((e) => e.id)).not.toContain('trapper');
+    expect(() => rebuild(again)).not.toThrow();
   });
 
   it('throws at a forced switch and at team preview', () => {
