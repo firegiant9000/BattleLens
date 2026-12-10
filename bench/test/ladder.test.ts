@@ -21,6 +21,7 @@ import {
   comparisonsOf,
   describeComparison,
   ladderAgents,
+  ladderExitCode,
   oracleComparisonLines,
   playerComparisonLines,
   runLadder,
@@ -249,8 +250,8 @@ describe('ladder suite', () => {
       beats: null,
     });
     expect(summary.comparisons.hardFloor.reportable).toBeNull();
-    expect(result.lines[3]).toBe('rung look-ahead vs belief-max-damage: not played in this run, beats no-match');
-    expect(result.lines[4]).toBe('hard floor look-ahead vs moves-first: not played in this run, met no-match');
+    expect(result.lines[3]).toBe('rung look-ahead vs belief-max-damage: not played in this run, beats: not played');
+    expect(result.lines[4]).toBe('hard floor look-ahead vs moves-first: not played in this run, met: not played');
     const refused = join(scratch, 'unknown');
     expect(() =>
       runLadder({ repoRoot, resultsRoot: refused, at: AT, command: ['test'], seeds: 'tuning', pairs: 1, matches: ['max-damage:nobody'], table: TABLE }),
@@ -374,10 +375,10 @@ describe('ladder suite', () => {
       // The whole interval must be above 0.5, strictly.
       expect(comparisonsOf([built('max-damage', 'moves-first', [0.5, 0.6])]).player.rungs[0]!.beats).toBe(false);
       expect(describeComparison(player.rungs[0]!, 'beats')).toBe(
-        'max-damage vs moves-first: mean 0.5600, 95% interval [0.5200, 0.6000], beats yes',
+        'max-damage vs moves-first: mean 0.5600, 95% interval [0.5200, 0.6000], beats: yes',
       );
       expect(describeComparison(player.rungs[2]!, 'beats')).toBe(
-        'look-ahead vs belief-max-damage: not reportable, no mean or interval, beats no-match',
+        'look-ahead vs belief-max-damage: not reportable, no mean or interval, beats: not reportable',
       );
     });
 
@@ -387,11 +388,26 @@ describe('ladder suite', () => {
       expect(met.hardFloor.beats).toBe(true);
       expect(notMet.hardFloor.beats).toBe(false);
       expect(playerComparisonLines(notMet)[3]).toBe(
-        'hard floor look-ahead vs moves-first: mean 0.4750, 95% interval [0.4000, 0.5500], met no',
+        'hard floor look-ahead vs moves-first: mean 0.4750, 95% interval [0.4000, 0.5500], met: no',
       );
-      // The exit code is run.ts's, and it is set to 0 after the lines are printed whatever they say.
-      const source = readFileSync(runPath, 'utf8');
-      expect(source).toMatch(/process\.exitCode = 0;/);
+    });
+
+    it('exits 0 with an unmet hard floor, a rung that does not beat the one below, and a match that is not reportable', () => {
+      const all = comparisonsOf([
+        built('max-damage', 'moves-first', [0.4, 0.45]),
+        built('belief-max-damage', 'max-damage', [0.3, 0.4]),
+        built('look-ahead', 'belief-max-damage', null),
+        built('look-ahead', 'moves-first', [0.4, 0.5]),
+      ]);
+      expect(all.player.rungs.map((c) => c.beats)).toEqual([false, false, null]);
+      expect(all.player.hardFloor.beats).toBe(false);
+      expect(ladderExitCode(all)).toBe(0);
+    });
+
+    it('prints a null comparison as not played, not as a verdict', () => {
+      const none = comparisonsOf([]);
+      expect(describeComparison(none.player.hardFloor, 'met')).toBe('look-ahead vs moves-first: not played in this run, met: not played');
+      expect(describeComparison(none.player.rungs[0]!, 'beats')).toBe('max-damage vs moves-first: not played in this run, beats: not played');
     });
 
     it('puts each rung\'s score against oracle-max-damage, and look-ahead beside oracle-look-ahead, in the oracle folder only', () => {
@@ -422,7 +438,7 @@ describe('ladder suite', () => {
     });
   });
 
-  it('refuses a record in the wrong folder',{ timeout: 60_000 }, () => {
+  it('refuses a record in the wrong folder', { timeout: 60_000 }, () => {
     const root = join(scratch, 'wrong');
     const manifest = buildResultManifest({ repoRoot, command: ['test'], seeds: {}, packages: ['tsx'] });
     const { pairs } = pairsFor(FORMAT, 'tuning', 1);
@@ -496,6 +512,17 @@ describe('ladder suite', () => {
       salt: SALT,
     });
     expect(result.folders.player).toBeUndefined();
+    const oracleSummary = JSON.parse(readFileSync(join(result.folders.oracle as string, 'summary.json'), 'utf8')) as {
+      comparisons: OracleComparisons;
+    };
+    // The look-ahead matches have the player label and were not played in this run.
+    expect(oracleSummary.comparisons.besideTheOracle).toHaveLength(3);
+    for (const b of oracleSummary.comparisons.besideTheOracle) {
+      expect(b.lookAhead.reportable).toBeNull();
+      expect(b.lookAhead.beats).toBeNull();
+    }
+    expect(result.lines.slice(1)).toEqual(oracleComparisonLines(result.comparisons.oracle));
+    expect(result.lines).toHaveLength(10);
     const folder = (result.folders.oracle as string).replaceAll('\\', '/');
     expect(folder).toMatch(/\/oracle\/[^/]+$/);
     const records = lines(join(folder, 'games.jsonl'));

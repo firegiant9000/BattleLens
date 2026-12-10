@@ -211,10 +211,10 @@ export function comparisonsOf(matches: readonly MatchSummary[]): { player: Playe
 /** One line: the agent and opponent, the mean and interval or why there is none, and the verdict under `verdict` (beats or met). */
 export function describeComparison(c: Comparison, verdict: 'beats' | 'met'): string {
   const head = `${c.agent} vs ${c.opponent}`;
-  if (c.reportable === null) return `${head}: not played in this run, ${verdict} no-match`;
-  if (c.mean === null || c.interval === null) return `${head}: not reportable, no mean or interval, ${verdict} no-match`;
+  if (c.reportable === null) return `${head}: not played in this run, ${verdict}: not played`;
+  if (c.mean === null || c.interval === null) return `${head}: not reportable, no mean or interval, ${verdict}: not reportable`;
   const yes = c.beats === true ? 'yes' : 'no';
-  return `${head}: mean ${c.mean.toFixed(4)}, 95% interval [${c.interval.low.toFixed(4)}, ${c.interval.high.toFixed(4)}], ${verdict} ${yes}`;
+  return `${head}: mean ${c.mean.toFixed(4)}, 95% interval [${c.interval.low.toFixed(4)}, ${c.interval.high.toFixed(4)}], ${verdict}: ${yes}`;
 }
 
 /** The lines of the player comparisons, rungs then hard floor. */
@@ -236,7 +236,33 @@ export function oracleComparisonLines(o: OracleComparisons): string[] {
   ];
 }
 
+/** The exit code of a ladder run that played: always 0. An unmet hard floor, a rung that does not beat the one below and a match that is not reportable are printed, not failed. */
+export function ladderExitCode(comparisons: { player: PlayerComparisons; oracle: OracleComparisons }): number {
+  void comparisons;
+  return 0;
+}
+
 /** Writes manifest.json, games.jsonl and summary.json into a new folder for `label`; throws before creating it when a record has another label. */
+export function writeLadderFolder(
+  resultsRoot: string,
+  label: 'player',
+  at: Date,
+  seeds: LadderSeeds,
+  manifest: ResultManifest,
+  records: readonly GameRecord[],
+  summary: readonly MatchSummary[],
+  comparisons: PlayerComparisons,
+): string;
+export function writeLadderFolder(
+  resultsRoot: string,
+  label: 'oracle',
+  at: Date,
+  seeds: LadderSeeds,
+  manifest: ResultManifest,
+  records: readonly GameRecord[],
+  summary: readonly MatchSummary[],
+  comparisons: OracleComparisons,
+): string;
 export function writeLadderFolder(
   resultsRoot: string,
   label: GameLabel,
@@ -285,7 +311,11 @@ export interface RunLadderOptions {
 }
 
 /** Plays the chosen matches over the pairs of the chosen seed range, then writes one result folder per label that has a match. */
-export function runLadder(options: RunLadderOptions): { folders: Partial<Record<GameLabel, string>>; lines: string[] } {
+export function runLadder(options: RunLadderOptions): {
+  folders: Partial<Record<GameLabel, string>>;
+  lines: string[];
+  comparisons: { player: PlayerComparisons; oracle: OracleComparisons };
+} {
   const { repoRoot, resultsRoot, at, command, seeds } = options;
   const ladder = options.ladder ?? LADDER;
   const settings = options.settings ?? LOOK_AHEAD_DEFAULTS;
@@ -389,16 +419,10 @@ export function runLadder(options: RunLadderOptions): { folders: Partial<Record<
     for (const label of wanted) {
       const { records, summary } = byLabel[label];
       attempted = join(resultsRoot, label, folderName(at, seeds));
-      folders[label] = writeLadderFolder(
-        resultsRoot,
-        label,
-        at,
-        seeds,
-        manifest,
-        records,
-        summary,
-        label === 'player' ? comparisons.player : comparisons.oracle,
-      );
+      folders[label] =
+        label === 'player'
+          ? writeLadderFolder(resultsRoot, label, at, seeds, manifest, records, summary, comparisons.player)
+          : writeLadderFolder(resultsRoot, label, at, seeds, manifest, records, summary, comparisons.oracle);
     }
   } catch (error) {
     const written = Object.values(folders);
@@ -409,5 +433,5 @@ export function runLadder(options: RunLadderOptions): { folders: Partial<Record<
       { cause: error },
     );
   }
-  return { folders, lines };
+  return { folders, lines, comparisons };
 }

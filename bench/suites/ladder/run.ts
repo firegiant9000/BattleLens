@@ -26,7 +26,7 @@ import { isSalt } from '@battlelens/arena';
 import { LOOK_AHEAD_DEFAULTS, RULES, SCORES } from '@battlelens/payoff';
 import { MAX_PAIRS } from '../shared/seeds.js';
 import { loadSetTable } from '../sets/build.js';
-import { LADDER, runLadder } from './suite.js';
+import { LADDER, ladderExitCode, runLadder } from './suite.js';
 import type { LadderSeeds } from './suite.js';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -136,7 +136,7 @@ try {
   });
   for (const line of outcome.lines) process.stdout.write(`${line}\n`);
   for (const [label, folder] of Object.entries(outcome.folders)) process.stdout.write(`results (${label}): ${folder}\n`);
-  process.exitCode = 0;
+  process.exitCode = ladderExitCode(outcome.comparisons);
 } catch (error) {
   const text = (error as Error).message;
   const plain = text.startsWith('refusing') || text.startsWith('could not write') || text.startsWith('unknown match');
