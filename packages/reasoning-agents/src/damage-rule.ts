@@ -40,7 +40,7 @@ function score(rolls: DamageRolls): number {
 }
 
 /** The action as the simulator takes it: kind and slot, with the modifier only when there is one, never `possiblyIllegal`. */
-function plain(action: LegalAction): Action {
+export function plain(action: LegalAction): Action {
   if (action.kind === 'default') return { kind: 'default' };
   if (action.kind === 'switch') return { kind: 'switch', slot: action.slot };
   return action.modifier === undefined

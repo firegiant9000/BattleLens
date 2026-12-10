@@ -1277,6 +1277,39 @@ describe('rebuild', () => {
       expect(volatiles(rebuilt, 'p1')['partiallytrapped']?.duration).toBe(7);
     });
 
+    it('a trapped Pokémon (Mean Look, Block, Spider Web, Anchor Shot, Jaw Lock and the like) is offered no switch, the foe holds trapper, and the trap ends when the trapper switches out', () => {
+      const d = at6(startOf(3).description);
+      const rebuilt = rebuild(withEffects(d, [bare('trapped', 5)]));
+      expect(volatiles(rebuilt, 'p1')['trapped']).toBeDefined();
+      expect(volatiles(rebuilt, 'p2')['trapper']).toBeDefined();
+      const active = (moveRequestOf(rebuilt, 'p1')['active'] as { trapped?: boolean }[])[0];
+      expect(active?.trapped).toBe(true);
+      step(rebuilt, { p1: { kind: 'move', slot: 1 }, p2: { kind: 'switch', slot: 2 } });
+      expect(volatiles(rebuilt, 'p1')['trapped']).toBeUndefined();
+      expect(truthOf(rebuilt).sides.p2.active?.volatiles['trapper']).toBeUndefined();
+      const after = (moveRequestOf(rebuilt, 'p1')['active'] as { trapped?: boolean }[])[0];
+      expect(after?.trapped).toBeUndefined();
+    });
+
+    it('a trapped Pokémon that Terastallized to Ghost keeps the volatile and the foe holds trapper, but it is offered a switch', () => {
+      const d = at6(startOf(3).description);
+      const ghost = withEffects(d, [bare('trapped', 5)]);
+      const teraed = {
+        ...ghost,
+        looking: { ...ghost.looking, teraUsed: true, team: ghost.looking.team.map((p) => (p.active ? { ...p, terastallized: 'Ghost' } : p)) },
+      };
+      const rebuilt = rebuild(teraed);
+      expect(volatiles(rebuilt, 'p1')['trapped']).toBeDefined();
+      expect(volatiles(rebuilt, 'p2')['trapper']).toBeDefined();
+      const active = (moveRequestOf(rebuilt, 'p1')['active'] as { trapped?: boolean }[])[0];
+      expect(active?.trapped).toBeUndefined();
+      const [one, two] = unwrap(rebuilt).sides.map((s) => s.active[0]);
+      expect(one?.volatiles['trapped']?.linkedPokemon).toEqual([two]);
+      expect(two?.volatiles['trapper']?.linkedPokemon).toEqual([one]);
+      step(rebuilt, { p1: { kind: 'move', slot: 1 }, p2: { kind: 'switch', slot: 2 } });
+      expect(volatiles(rebuilt, 'p1')['trapped']).toBeUndefined();
+    });
+
     it('effects tied to a move need it, an effect is listed once, a charging move holds its own volatile, and only the active Pokémon has transformed', () => {
       const d = at6(startOf(3).description);
       for (const id of ['twoturnmove', 'encore', 'disable', 'choicelock', 'lockedmove']) {

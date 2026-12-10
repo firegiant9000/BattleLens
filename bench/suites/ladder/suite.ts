@@ -6,9 +6,11 @@ import { isSalt, pairStatistics, playMatch, provenanceOf } from '@battlelens/are
 import type { Agent, CompromiseReason, GameLabel, GameRecord, PairStatistics } from '@battlelens/arena';
 import { buildResultManifest, toFormatId } from '@battlelens/core';
 import type { FormatId, ResultManifest } from '@battlelens/core';
-import { oracleMaxDamage } from '@battlelens/oracle-agents';
+import { oracleLookAhead, oracleMaxDamage } from '@battlelens/oracle-agents';
 import type { SetTable } from '@battlelens/beliefs';
-import { beliefMaxDamage, maxDamage } from '@battlelens/reasoning-agents';
+import { LOOK_AHEAD_DEFAULTS } from '@battlelens/payoff';
+import type { LookAheadSettings } from '@battlelens/payoff';
+import { beliefMaxDamage, lookAhead, maxDamage } from '@battlelens/reasoning-agents';
 import { MAX_PAIRS, pairsFor } from '../shared/seeds.js';
 import { createResultFolder, resultFolderName, writeResultFile } from '../throughput/results.js';
 
@@ -31,12 +33,27 @@ export const LADDER: readonly LadderMatch[] = [
   { agent: 'belief-max-damage', opponent: 'max-damage', pairs: 1000 },
   { agent: 'belief-max-damage', opponent: 'moves-first', pairs: 1000 },
   { agent: 'belief-max-damage', opponent: 'oracle-max-damage', pairs: 1000 },
+  { agent: 'look-ahead', opponent: 'belief-max-damage', pairs: 200 },
+  { agent: 'look-ahead', opponent: 'moves-first', pairs: 200 },
+  { agent: 'look-ahead', opponent: 'oracle-max-damage', pairs: 200 },
+  { agent: 'oracle-look-ahead', opponent: 'belief-max-damage', pairs: 200 },
+  { agent: 'oracle-look-ahead', opponent: 'moves-first', pairs: 200 },
+  { agent: 'oracle-look-ahead', opponent: 'oracle-max-damage', pairs: 200 },
 ];
 
-/** The agents the ladder can play, by info.id; the belief agent plays with the given set table. */
-export function ladderAgents(table: SetTable): Readonly<Record<string, Agent>> {
+/** The agents the ladder can play, by info.id; the belief and look-ahead agents play with the given set table, and both look-ahead agents with the same settings. */
+export function ladderAgents(table: SetTable, settings: LookAheadSettings = LOOK_AHEAD_DEFAULTS): Readonly<Record<string, Agent>> {
   const agents: Record<string, Agent> = {};
-  for (const agent of [maxDamage, movesFirst, oracleMaxDamage, beliefMaxDamage(table)]) agents[agent.info.id] = agent;
+  for (const agent of [
+    maxDamage,
+    movesFirst,
+    oracleMaxDamage,
+    beliefMaxDamage(table),
+    lookAhead(table, settings),
+    oracleLookAhead(settings),
+  ]) {
+    agents[agent.info.id] = agent;
+  }
   return agents;
 }
 
@@ -170,6 +187,8 @@ export interface RunLadderOptions {
   readonly agents?: Readonly<Record<string, Agent>>;
   /** The set table the belief agent plays with; its id is written to the manifest. */
   readonly table: SetTable;
+  /** K, score and rule of both look-ahead agents; the committed defaults when absent. Not allowed together with `agents`. */
+  readonly settings?: LookAheadSettings;
   /** 32 lowercase hex characters keying the agents' seeds; drawn with randomBytes(16) when absent. */
   readonly salt?: string;
 }
@@ -178,7 +197,26 @@ export interface RunLadderOptions {
 export function runLadder(options: RunLadderOptions): { folders: Partial<Record<GameLabel, string>>; lines: string[] } {
   const { repoRoot, resultsRoot, at, command, seeds } = options;
   const ladder = options.ladder ?? LADDER;
-  const agents = options.agents ?? ladderAgents(options.table);
+  const settings = options.settings ?? LOOK_AHEAD_DEFAULTS;
+  if (options.agents !== undefined && options.settings !== undefined) {
+    throw new TypeError('runLadder: settings and agents are both given; the settings would be ignored');
+  }
+  // Every key of both, so a field added to the settings is compared too.
+  const committed: Readonly<Record<string, unknown>> = { ...LOOK_AHEAD_DEFAULTS };
+  const isCommitted = (candidate: Readonly<Record<string, unknown>>): boolean => {
+    const keys = new Set([...Object.keys(committed), ...Object.keys(candidate)]);
+    return [...keys].every((key) => candidate[key] === committed[key]);
+  };
+  if (seeds === 'reporting') {
+    if (!isCommitted({ ...settings })) throw new TypeError('runLadder: a reporting run plays the committed look-ahead settings');
+    // Agents the caller made are held to the same: a look-ahead agent among them must carry the committed settings.
+    for (const agent of Object.values(options.agents ?? {})) {
+      if ((agent.info.id === 'look-ahead' || agent.info.id === 'oracle-look-ahead') && !isCommitted(agent.info.settings)) {
+        throw new TypeError(`runLadder: a reporting run plays the committed look-ahead settings, and ${agent.info.id} was made with others`);
+      }
+    }
+  }
+  const agents = options.agents ?? ladderAgents(options.table, settings);
   const salt = options.salt ?? randomBytes(16).toString('hex');
   if (!isSalt(salt)) throw new Error('runLadder: the salt must be exactly 32 lowercase hex characters');
 
@@ -230,6 +268,8 @@ export function runLadder(options: RunLadderOptions): { folders: Partial<Record<
     ...buildResultManifest({ repoRoot, command, seeds: all.seeds, packages: PACKAGES }),
     salt,
     table: options.table.id,
+    // Only when the ladder made the agents: agents the caller made carry their own settings, which the records' agents hold.
+    lookAhead: options.agents === undefined ? settings : null,
   };
   const provenance = provenanceOf(manifest);
 

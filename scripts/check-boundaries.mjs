@@ -59,7 +59,7 @@ const ALLOWED_PACKAGE_IMPORTS = {
   beliefs: ['core', 'player-view'],
   agents: ['core'],
   arena: ['core', 'formats', 'sim-adapter'],
-  'oracle-agents': ['core', 'sim-adapter', 'calc-adapter', 'arena'],
+  'oracle-agents': ['core', 'sim-adapter', 'calc-adapter', 'arena', 'player-view', 'payoff'],
   testkit: ['core', 'sim-adapter', 'calc-adapter', 'tracker'],
   payoff: ['core', 'player-view', 'sim-adapter'],
   'reasoning-agents': ['core', 'calc-adapter', 'player-view', 'beliefs', 'payoff'],

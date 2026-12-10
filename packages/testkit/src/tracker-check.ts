@@ -266,7 +266,7 @@ export const EFFECT_IDS: Readonly<Record<string, string | null>> = {
   electrify: 'electrify',
   destinybond: 'destinybond',
   partiallytrapped: 'partiallytrapped',
-  // Trapped by Shadow Tag, Mean Look, Block and the like: the client's `|-activate|…|trapped` and the
+  // Trapped by Mean Look, Block, Spider Web, Anchor Shot, Jaw Lock and the like: the client's `|-activate|…|trapped` and the
   // simulator's `trapped` condition (data/conditions.ts), seen in random battle, game 485 (own p2).
   trapped: 'trapped',
   // The client names a partial trap by its move (`|-activate|…|move: Magma Storm`); the simulator keeps one

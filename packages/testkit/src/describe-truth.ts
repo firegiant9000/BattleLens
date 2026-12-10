@@ -27,7 +27,8 @@ function effectOf(id: string, exact: EffectTruth): PositionEffect {
 }
 
 function effectsOf(effects: EffectsTruth): PositionEffect[] {
-  return Object.entries(effects).map(([id, exact]) => effectOf(id, exact));
+  // `trapper` is left out: the foe's `trapped` implies it, and rebuild links the two (it has no rule of its own).
+  return Object.entries(effects).filter(([id]) => id !== 'trapper').map(([id, exact]) => effectOf(id, exact));
 }
 
 function fieldEffectOf(truth: ({ readonly id: string } & EffectTruth) | null): PositionEffect | null {

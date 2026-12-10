@@ -10,6 +10,7 @@
     "@battlelens/beliefs": "0.0.0",
     "@battlelens/calc-adapter": "0.0.0",
     "@battlelens/core": "0.0.0",
+    "@battlelens/payoff": "0.0.0",
     "@battlelens/player-view": "0.0.0"
   }
 }

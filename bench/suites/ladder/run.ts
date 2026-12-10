@@ -1,7 +1,9 @@
 // Ladder suite, command-line entry.
 //
 // Usage: node --import tsx bench/suites/ladder/run.ts [--seeds tuning|reporting] [--pairs <n>] [--matches <a:b>[,<a:b>...]]
-//          [--results-dir <dir>] [--stamp <YYYYMMDDTHHMMSSZ>] [--salt <32 hex>]
+//          [--results-dir <dir>] [--stamp <YYYYMMDDTHHMMSSZ>] [--salt <32 hex>] [--k <n>] [--score <name>] [--rule <name>]
+// --k, --score and --rule tune both look-ahead agents (defaults: the committed settings); they are refused with
+// --seeds reporting, which plays the committed defaults. The settings are written to manifest.json as "lookAhead".
 // --salt sets the 32 lowercase hex characters that key the agents' seeds; without it a random salt is drawn.
 // Either way it is written to manifest.json as "salt"; pass it again to repeat a run.
 //   (or: npm run bench:ladder -- [options])
@@ -21,6 +23,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inspect } from 'node:util';
 import { isSalt } from '@battlelens/arena';
+import { LOOK_AHEAD_DEFAULTS, RULES, SCORES } from '@battlelens/payoff';
 import { MAX_PAIRS } from '../shared/seeds.js';
 import { loadSetTable } from '../sets/build.js';
 import { LADDER, runLadder } from './suite.js';
@@ -28,7 +31,7 @@ import type { LadderSeeds } from './suite.js';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const USAGE =
-  'usage: run.ts [--seeds tuning|reporting] [--pairs <n>] [--matches <a:b>[,<a:b>...]] [--results-dir <dir>] [--stamp <YYYYMMDDTHHMMSSZ>] [--salt <32 hex>]';
+  'usage: run.ts [--seeds tuning|reporting] [--pairs <n>] [--matches <a:b>[,<a:b>...]] [--results-dir <dir>] [--stamp <YYYYMMDDTHHMMSSZ>] [--salt <32 hex>] [--k <n>] [--score <name>] [--rule <name>]';
 
 function usageError(text: string): never {
   process.stderr.write(`ladder: ${text}\n${USAGE}\n`);
@@ -72,6 +75,17 @@ function parseSalt(text: string): string {
   return text;
 }
 
+function parseK(text: string): number {
+  const n = Number(text);
+  if (!/^\d+$/.test(text) || !Number.isSafeInteger(n) || n < 1) usageError(`--k must be a whole number from 1, got '${text}'`);
+  return n;
+}
+
+function parseName(option: string, text: string, known: Readonly<Record<string, unknown>>): string {
+  if (!Object.hasOwn(known, text)) usageError(`${option} must be one of ${Object.keys(known).join(', ')}, got '${text}'`);
+  return text;
+}
+
 const args = process.argv.slice(2);
 let resultsRoot = join(repoRoot, 'bench', 'results');
 let at = new Date();
@@ -79,9 +93,12 @@ let pairs: number | undefined;
 let seeds: LadderSeeds = 'tuning';
 let matches: string[] | undefined;
 let salt: string | undefined;
+let k: number | undefined;
+let score: string | undefined;
+let rule: string | undefined;
 for (let i = 0; i < args.length; i++) {
   const arg = args[i] as string;
-  if (arg === '--results-dir' || arg === '--stamp' || arg === '--pairs' || arg === '--seeds' || arg === '--matches' || arg === '--salt') {
+  if (arg === '--results-dir' || arg === '--stamp' || arg === '--pairs' || arg === '--seeds' || arg === '--matches' || arg === '--salt' || arg === '--k' || arg === '--score' || arg === '--rule') {
     const value = args[i + 1];
     if (value === undefined) usageError(`${arg} needs a value`);
     i++;
@@ -90,11 +107,19 @@ for (let i = 0; i < args.length; i++) {
     else if (arg === '--seeds') seeds = parseSeeds(value);
     else if (arg === '--matches') matches = parseMatches(value);
     else if (arg === '--salt') salt = parseSalt(value);
+    else if (arg === '--k') k = parseK(value);
+    else if (arg === '--score') score = parseName(arg, value, SCORES);
+    else if (arg === '--rule') rule = parseName(arg, value, RULES);
     else pairs = parsePairs(value);
   } else {
     usageError(`unknown option '${arg}'`);
   }
 }
+
+if (seeds === 'reporting' && (k !== undefined || score !== undefined || rule !== undefined)) {
+  usageError('--k, --score and --rule are refused with --seeds reporting: a reporting run plays the committed defaults');
+}
+const settings = { ...LOOK_AHEAD_DEFAULTS, ...(k === undefined ? {} : { k }), ...(score === undefined ? {} : { score }), ...(rule === undefined ? {} : { rule }) };
 
 try {
   const outcome = runLadder({
@@ -103,6 +128,7 @@ try {
     at,
     seeds,
     table: loadSetTable(repoRoot),
+    settings,
     ...(pairs === undefined ? {} : { pairs }),
     ...(matches === undefined ? {} : { matches }),
     ...(salt === undefined ? {} : { salt }),

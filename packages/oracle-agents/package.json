@@ -3,13 +3,15 @@
   "version": "0.0.0",
   "private": true,
   "license": "MIT",
-  "description": "Oracle agents. Depends on core, sim-adapter, calc-adapter and arena.",
+  "description": "Oracle agents. Depends on core, sim-adapter, calc-adapter, arena, player-view and payoff.",
   "type": "module",
   "exports": "./src/index.ts",
   "dependencies": {
     "@battlelens/arena": "0.0.0",
     "@battlelens/calc-adapter": "0.0.0",
     "@battlelens/core": "0.0.0",
+    "@battlelens/payoff": "0.0.0",
+    "@battlelens/player-view": "0.0.0",
     "@battlelens/sim-adapter": "0.0.0"
   }
 }

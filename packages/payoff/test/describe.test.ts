@@ -3,7 +3,7 @@ import { AdapterError, SimulatorError } from '@battlelens/core';
 import type { SideId } from '@battlelens/core';
 import type { PlayerView } from '@battlelens/player-view';
 import { REBUILD_EFFECTS, moveInfo, rebuild, requestOf, speciesInfo } from '@battlelens/sim-adapter';
-import { seed4, tierSize } from '@battlelens/testkit';
+import { EFFECT_IDS as TESTKIT_EFFECT_IDS, seed4, tierSize } from '@battlelens/testkit';
 import { EFFECT_IDS, describeView } from '../src/describe.js';
 import { FORMAT, play, teamsOf } from './played.js';
 import type { Position } from './played.js';
@@ -392,6 +392,15 @@ describe('describeView', () => {
       const active = describeView(shown, sets, SEED).opposing.team.find((p) => p.active)!;
       expect(active.effects).toEqual([{ id: 'partiallytrapped', began: 2, move: 'firespin' }]);
     });
+
+    it('a tracked trapped effect (Mean Look, Block, Spider Web, Anchor Shot, Jaw Lock and the like) is the position effect trapped, with no move', () => {
+      const { view, sets } = first;
+      const shown = withSide(view, foeOf(view), (s) =>
+        withPokemon(s, s.activeIndex!, (p) => ({ ...p, effects: [{ id: 'trapped', began: 3, move: null }] })),
+      );
+      const active = describeView(shown, sets, SEED).opposing.team.find((p) => p.active)!;
+      expect(active.effects).toEqual([{ id: 'trapped', began: 3 }]);
+    });
   });
 
   it('teraUsed of each side is the tracker\'s, whatever the request or the Tera types say', () => {
@@ -472,6 +481,10 @@ describe('describeView', () => {
   });
 
   describe('EFFECT_IDS', () => {
+    it('has a row for every id the testkit table of the tracker check has', () => {
+      for (const id of Object.keys(TESTKIT_EFFECT_IDS)) expect(Object.hasOwn(EFFECT_IDS, id), id).toBe(true);
+    });
+
     it('every id that maps to an effect is one rebuild can set, or one it refuses', () => {
       const mapped = [...new Set(Object.values(EFFECT_IDS).filter((id): id is string => id !== null))];
       const refused: string[] = [];

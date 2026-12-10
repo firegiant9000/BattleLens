@@ -30,7 +30,7 @@ const VOLATILE_IDS = [
   'encore', 'flashfire', 'focusenergy', 'gastroacid', 'glaiverush', 'healblock', 'imprison', 'ingrain', 'laserfocus', 'leechseed',
   'lockedmove', 'magnetrise', 'minimize', 'mustrecharge', 'nightmare', 'noretreat', 'octolock', 'partiallytrapped', 'perishsong',
   'protosynthesis', 'quarkdrive', 'saltcure', 'slowstart', 'smackdown', 'stall', 'substitute', 'syrupbomb', 'tarshot', 'taunt',
-  'telekinesis', 'throatchop', 'torment', 'truant', 'twoturnmove', 'unburden', 'yawn',
+  'telekinesis', 'throatchop', 'torment', 'trapped', 'truant', 'twoturnmove', 'unburden', 'yawn',
   // The volatile a two-turn move adds for itself while it is charging.
   'bounce', 'dig', 'dive', 'electroshot', 'fly', 'freezeshock', 'geomancy', 'iceburn', 'meteorbeam', 'phantomforce', 'razorwind',
   'shadowforce', 'skullbash', 'skyattack', 'solarbeam', 'solarblade',
@@ -56,7 +56,7 @@ export const REBUILD_EFFECTS: readonly string[] = [
 /** Volatiles a foe inflicts: their source is the opposing active Pokémon. */
 const FOE_SOURCE: readonly string[] = [
   'attract', 'curse', 'disable', 'embargo', 'encore', 'gastroacid', 'healblock', 'leechseed', 'nightmare', 'octolock', 'partiallytrapped',
-  'saltcure', 'smackdown', 'syrupbomb', 'tarshot', 'taunt', 'telekinesis', 'throatchop', 'torment', 'yawn',
+  'saltcure', 'smackdown', 'syrupbomb', 'tarshot', 'taunt', 'telekinesis', 'throatchop', 'torment', 'trapped', 'yawn',
 ];
 /** Volatiles whose starter throws or needs an event the new battle does not have: the state is assigned, not started. */
 const ASSIGNED: readonly string[] = [
@@ -849,6 +849,8 @@ function verifyActives(actives: Record<SideId, Pokemon>, ordered: Record<SideId,
     const twoTurn = d.effects.find((effect) => effect.id === 'twoturnmove');
     const own = toId(twoTurn?.move ?? twoTurn?.exact?.move ?? '');
     if (TWO_TURN_OWN.includes(own)) wanted.add(own);
+    // The trapper of a trapped foe holds the linked `trapper` volatile (setVolatile).
+    if (ordered[otherSide(id)][0]?.effects.some((effect) => effect.id === 'trapped')) wanted.add('trapper');
     const have = Object.keys(p.volatiles).sort();
     const missing = [...wanted].filter((volatile) => !have.includes(volatile));
     const extra = have.filter((volatile) => !wanted.has(volatile));
@@ -970,7 +972,8 @@ function setVolatile(battle: Battle, p: Pokemon, d: Described, foe: Pokemon, eff
   const sourceEffect = sourceMove?.exists ? sourceMove : null;
   const source = FOE_SOURCE.includes(id) ? foe : p;
 
-  if (!ASSIGNED.includes(id)) p.addVolatile(id, source, sourceEffect);
+  // Mean Look, Block and the like link the two: the trapper holds `trapper`, and the trap ends when it leaves (as in the moves' data).
+  if (!ASSIGNED.includes(id)) p.addVolatile(id, source, sourceEffect, id === 'trapped' ? 'trapper' : null);
   let state: EffectState | undefined = p.volatiles[id];
   if (state === undefined) {
     // Assigned: a starter that throws or refuses on a fresh battle is not run.
@@ -985,6 +988,20 @@ function setVolatile(battle: Battle, p: Pokemon, d: Described, foe: Pokemon, eff
       ...(condition.duration ? { duration: condition.duration } : {}),
     });
     p.volatiles[id] = state;
+    if (id === 'trapped' && !dex.getImmunity('trapped', p)) {
+      // A Ghost-type is immune to `addVolatile('trapped')` (a Tera Ghost after Mean Look), yet the simulator keeps the volatile
+      // and `tryTrap` does not trap it: link the two as pokemon.ts does after a start.
+      state['linkedPokemon'] = [foe];
+      state['linkedStatus'] = 'trapper';
+      const held: EffectState | undefined = foe.volatiles['trapper'];
+      if (held === undefined) {
+        foe.volatiles['trapper'] = battle.initEffectState({
+          id: 'trapper', name: 'trapper', target: foe, source: p, sourceSlot: p.getSlot(), linkedPokemon: [p], linkedStatus: 'trapped',
+        });
+      } else {
+        (held['linkedPokemon'] as Pokemon[]).push(p);
+      }
+    }
   }
 
   if (id === 'twoturnmove' || id === 'choicelock') state['move'] = move;

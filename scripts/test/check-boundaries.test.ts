@@ -196,6 +196,16 @@ describe('PACKAGE-IMPORT', () => {
       ),
     });
   });
+  it('allows oracle-agents src to import player-view and payoff', () => {
+    expectPass({
+      'packages/oracle-agents/src/x.ts': lines("import a from '@battlelens/player-view';", "import b from '@battlelens/payoff';"),
+    });
+  });
+  it('flags oracle-agents src importing tracker, agents, testkit, beliefs or reasoning-agents', () => {
+    for (const name of ['tracker', 'agents', 'testkit', 'beliefs', 'reasoning-agents']) {
+      expectFlag({ 'packages/oracle-agents/src/x.ts': `import { a } from '@battlelens/${name}';\n` }, 'PACKAGE-IMPORT', 'packages/oracle-agents/src/x.ts:1');
+    }
+  });
   it('allows testkit src to import the adapters, the tracker and core', () => {
     expectPass({
       'packages/testkit/src/x.ts': lines(

@@ -10,6 +10,7 @@ import { playMatch, provenanceOf, replayGame } from '@battlelens/arena';
 import type { GameRecord } from '@battlelens/arena';
 import { AdapterError, buildResultManifest } from '@battlelens/core';
 import type { PlayerAgent } from '@battlelens/core';
+import { LOOK_AHEAD_DEFAULTS } from '@battlelens/payoff';
 import { seed4 } from '@battlelens/testkit';
 import { pairsFor } from '../suites/shared/seeds.js';
 import { loadSetTable } from '../suites/sets/build.js';
@@ -22,6 +23,7 @@ const runPath = join(repoRoot, 'bench', 'suites', 'ladder', 'run.ts');
 const AT = new Date('2026-12-06T00:00:00Z');
 const SALT = '00112233445566778899aabbccddeeff';
 const TABLE = loadSetTable(repoRoot);
+const K1 = { k: 1, score: 'hp-and-fainted', rule: 'worst-case' };
 
 const scratch = mkdtempSync(join(tmpdir(), 'battlelens-ladder-'));
 afterAll(() => {
@@ -66,13 +68,19 @@ function ladderOf(agent: PlayerAgent, pairs: number): { ladder: LadderMatch[]; a
 }
 
 describe('ladder suite', () => {
-  it('holds the five matches of spec 6.12 in its order, 1,000 pairs each', () => {
+  it('the ladder is the eleven matches of spec 6.12, in order, with their pairs', () => {
     expect(LADDER).toEqual([
       { agent: 'max-damage', opponent: 'moves-first', pairs: 1000 },
       { agent: 'max-damage', opponent: 'oracle-max-damage', pairs: 1000 },
       { agent: 'belief-max-damage', opponent: 'max-damage', pairs: 1000 },
       { agent: 'belief-max-damage', opponent: 'moves-first', pairs: 1000 },
       { agent: 'belief-max-damage', opponent: 'oracle-max-damage', pairs: 1000 },
+      { agent: 'look-ahead', opponent: 'belief-max-damage', pairs: 200 },
+      { agent: 'look-ahead', opponent: 'moves-first', pairs: 200 },
+      { agent: 'look-ahead', opponent: 'oracle-max-damage', pairs: 200 },
+      { agent: 'oracle-look-ahead', opponent: 'belief-max-damage', pairs: 200 },
+      { agent: 'oracle-look-ahead', opponent: 'moves-first', pairs: 200 },
+      { agent: 'oracle-look-ahead', opponent: 'oracle-max-damage', pairs: 200 },
     ]);
   });
 
@@ -94,7 +102,7 @@ describe('ladder suite', () => {
 
   it('writes a player folder and an oracle folder named for the seeds, three files each', { timeout: 600_000 }, () => {
     const root = join(scratch, 'both');
-    const result = runLadder({ repoRoot, resultsRoot: root, at: AT, command: ['test'], seeds: 'tuning', pairs: 2, table: TABLE });
+    const result = runLadder({ repoRoot, resultsRoot: root, at: AT, command: ['test'], seeds: 'tuning', pairs: 1, table: TABLE, settings: K1 });
     const player = result.folders.player as string;
     const oracle = result.folders.oracle as string;
     expect(player.replaceAll('\\', '/')).toMatch(/\/player\/20261206T000000Z-ladder-tuning$/);
@@ -104,8 +112,8 @@ describe('ladder suite', () => {
     }
     const playerRecords = lines(join(player, 'games.jsonl'));
     const oracleRecords = lines(join(oracle, 'games.jsonl'));
-    expect(playerRecords).toHaveLength(12);
-    expect(oracleRecords).toHaveLength(8);
+    expect(playerRecords).toHaveLength(10);
+    expect(oracleRecords).toHaveLength(12);
     expect(playerRecords.every((r) => r.label === 'player')).toBe(true);
     expect(oracleRecords.every((r) => r.label === 'oracle')).toBe(true);
     for (const record of [...playerRecords, ...oracleRecords]) expect(replayGame(record)).toEqual([]);
@@ -117,12 +125,18 @@ describe('ladder suite', () => {
       'max-damage:moves-first',
       'belief-max-damage:max-damage',
       'belief-max-damage:moves-first',
+      'look-ahead:belief-max-damage',
+      'look-ahead:moves-first',
     ]);
     expect(oracleSummary.matches.map((m) => `${m.agent}:${m.opponent}`)).toEqual([
       'max-damage:oracle-max-damage',
       'belief-max-damage:oracle-max-damage',
+      'look-ahead:oracle-max-damage',
+      'oracle-look-ahead:belief-max-damage',
+      'oracle-look-ahead:moves-first',
+      'oracle-look-ahead:oracle-max-damage',
     ]);
-    for (const m of [...playerSummary.matches, ...oracleSummary.matches]) expect(m.pairs.played).toBe(2);
+    for (const m of [...playerSummary.matches, ...oracleSummary.matches]) expect(m.pairs.played).toBe(1);
     expect(result.lines).toHaveLength(LADDER.length);
   });
 
@@ -168,9 +182,12 @@ describe('ladder suite', () => {
       expect(summary.matches[0]!.reportable).toBe(false);
       expect(summary.matches[0]!.statistics).toBeNull();
       const text = readFileSync(join(folder, 'manifest.json'), 'utf8');
-      return JSON.parse(text) as { seeds: { battle: unknown[] } };
+      return JSON.parse(text) as { seeds: { battle: unknown[] }; lookAhead: unknown };
     };
-    expect(manifestOf('reporting').seeds.battle[0]).toEqual(seed4(5_000_000));
+    const reporting = manifestOf('reporting');
+    // The caller made the agents, so the manifest names no look-ahead settings of its own.
+    expect(reporting.lookAhead).toBeNull();
+    expect(reporting.seeds.battle[0]).toEqual(seed4(5_000_000));
     expect(manifestOf('tuning').seeds.battle[0]).toEqual(seed4(3_000_000));
   });
 
@@ -292,8 +309,103 @@ describe('ladder suite', () => {
     for (const match of LADDER) {
       expect(agents[match.agent]?.info.id).toBe(match.agent);
       expect(agents[match.opponent]?.info.id).toBe(match.opponent);
-      expect(match.pairs).toBe(1000);
+      expect(match.pairs).toBe(match.agent.endsWith('look-ahead') ? 200 : 1000);
     }
+  });
+
+  it('look-ahead and oracle-look-ahead are made with the same settings, and the records say which', { timeout: 120_000 }, () => {
+    const agents = ladderAgents(TABLE, K1);
+    expect(agents['look-ahead']?.info.settings).toEqual(K1);
+    expect(agents['oracle-look-ahead']?.info.settings).toEqual(K1);
+    const result = runLadder({
+      repoRoot,
+      resultsRoot: join(scratch, 'settings'),
+      at: AT,
+      command: ['test'],
+      seeds: 'tuning',
+      pairs: 1,
+      matches: ['look-ahead:moves-first', 'oracle-look-ahead:moves-first'],
+      table: TABLE,
+      settings: K1,
+      salt: SALT,
+    });
+    for (const folder of [result.folders.player as string, result.folders.oracle as string]) {
+      const records = lines(join(folder, 'games.jsonl'));
+      expect(records).toHaveLength(2);
+      const manifest = JSON.parse(readFileSync(join(folder, 'manifest.json'), 'utf8')) as { lookAhead: unknown };
+      expect(manifest.lookAhead).toEqual(K1);
+      for (const record of records) {
+        const look = Object.values(record.agents).find((a) => a.id.endsWith('look-ahead'));
+        expect(look?.settings).toEqual(K1);
+      }
+    }
+  });
+
+  it('a game with oracle-look-ahead is written under oracle/, and the writer refuses it under player/', { timeout: 120_000 }, () => {
+    const result = runLadder({
+      repoRoot,
+      resultsRoot: join(scratch, 'label16'),
+      at: AT,
+      command: ['test'],
+      seeds: 'tuning',
+      pairs: 1,
+      matches: ['oracle-look-ahead:moves-first'],
+      table: TABLE,
+      settings: K1,
+      salt: SALT,
+    });
+    expect(result.folders.player).toBeUndefined();
+    const folder = (result.folders.oracle as string).replaceAll('\\', '/');
+    expect(folder).toMatch(/\/oracle\/[^/]+$/);
+    const records = lines(join(folder, 'games.jsonl'));
+    expect(records.every((r) => r.label === 'oracle')).toBe(true);
+    expect(() =>
+      writeLadderFolder(join(scratch, 'label16-bad'), 'player', AT, 'tuning', {} as never, records, []),
+    ).toThrow(/label 'oracle', not 'player'/);
+    expect(existsSync(join(scratch, 'label16-bad'))).toBe(false);
+  });
+
+  it('runLadder refuses other settings on the reporting seeds, and settings together with agents, writing nothing', () => {
+    const root = join(scratch, 'reporting-settings');
+    // Each field alone, so a guard that compared only one of them fails.
+    for (const settings of [K1, { ...LOOK_AHEAD_DEFAULTS, score: 'hp-difference' }, { ...LOOK_AHEAD_DEFAULTS, rule: 'worst-case' }]) {
+      expect(() => runLadder({ repoRoot, resultsRoot: root, at: AT, command: ['test'], seeds: 'reporting', pairs: 1, table: TABLE, settings })).toThrow(TypeError);
+    }
+    expect(existsSync(root)).toBe(false);
+    // Agents the caller made with other settings are refused on the reporting seeds too.
+    expect(() =>
+      runLadder({ repoRoot, resultsRoot: root, at: AT, command: ['test'], seeds: 'reporting', pairs: 1, table: TABLE, agents: ladderAgents(TABLE, K1) }),
+    ).toThrow(/look-ahead was made with others/);
+    expect(existsSync(root)).toBe(false);
+    const { ladder, agents } = ladderOf(faulty([]), 1);
+    expect(() =>
+      runLadder({ repoRoot, resultsRoot: root, at: AT, command: ['test'], seeds: 'tuning', ladder, agents, table: TABLE, settings: K1 }),
+    ).toThrow(TypeError);
+    expect(existsSync(root)).toBe(false);
+  });
+
+  it('run.ts refuses --k, --score and --rule with --seeds reporting, and bad values, with exit 2 and nothing written', { timeout: 120_000 }, () => {
+    const out = join(scratch, 'refused');
+    for (const [args, text] of [
+      [['--seeds', 'reporting', '--k', '1'], /refused with --seeds reporting/],
+      [['--seeds', 'reporting', '--score', 'hp-difference'], /refused with --seeds reporting/],
+      [['--seeds', 'reporting', '--rule', 'mean'], /refused with --seeds reporting/],
+      [['--k', '0'], /--k must be a whole number/],
+      [['--score', 'nope'], /--score must be one of/],
+      [['--k', '1.5'], /--k must be a whole number/],
+      [['--rule', 'toString'], /--rule must be one of/],
+    ] as const) {
+      const res = spawnSync(process.execPath, ['--import', 'tsx', runPath, '--results-dir', out, ...args], {
+        cwd: repoRoot,
+        shell: false,
+        encoding: 'utf8',
+        timeout: 110_000,
+      });
+      if (res.error) throw res.error;
+      expect(res.status).toBe(2);
+      expect(res.stderr).toMatch(text);
+    }
+    expect(existsSync(out)).toBe(false);
   });
 
   it('run.ts exits 2 for a bad argument', { timeout: 120_000 }, () => {
