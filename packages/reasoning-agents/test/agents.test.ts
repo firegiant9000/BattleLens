@@ -80,7 +80,7 @@ function play(g: number, agents: Readonly<Record<SideId, PlayerAgent>>): GameRec
 const AGENTS = [
   { name: 'max-damage', make: (): PlayerAgent => maxDamage, hash: '20f2b368856a35cfb46c44d45740e7baf15fe6023967f575ab8c6a8e1e5d4b17' },
   { name: 'belief-max-damage', make: (): PlayerAgent => beliefMaxDamage(suiteTable()), hash: '20f2b368856a35cfb46c44d45740e7baf15fe6023967f575ab8c6a8e1e5d4b17' },
-  { name: 'look-ahead', make: (): PlayerAgent => lookAhead(suiteTable(), { ...LOOK_AHEAD_DEFAULTS, k: 1 }), hash: 'a10530827e0e3cfa48e5f15e0b60b9ec1ee26caa6091f9c6358c9fcd9e85d06c', games: { smoke: 2, full: 12 }, timeout: 300_000 },
+  { name: 'look-ahead', make: (): PlayerAgent => lookAhead(suiteTable(), { ...LOOK_AHEAD_DEFAULTS, k: 1 }), hash: '9fbf1e8c1471f4962a66d6d4cf433c3fb3e21a222084f0eabdf00658c3de5867', games: { smoke: 2, full: 12 }, timeout: 300_000 },
 ];
 
 describe.each(AGENTS)('$name', ({ make, hash, games: sizes, timeout }) => {

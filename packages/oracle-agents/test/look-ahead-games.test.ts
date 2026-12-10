@@ -69,6 +69,6 @@ describe('oracle-look-ahead', () => {
   });
 
   it('game 0 has the pinned log hash on every system', { timeout: 300_000 }, () => {
-    expect(play(0, { p1: make(), p2: movesFirst }).logHash).toBe('925c2be45d2bda7204123bc75d846f92a21de8050c873f78b9901271ad5124b8');
+    expect(play(0, { p1: make(), p2: movesFirst }).logHash).toBe('84e0511947e25125fd5d2aaea93718240742288c7a88f5c6b77dcab50fc0f7c5');
   });
 });

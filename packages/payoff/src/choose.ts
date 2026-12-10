@@ -125,8 +125,8 @@ export const RULES: Readonly<Record<string, Rule>> = {
     pick(table, scores, seed, (s, row) => (meanValue(s, row) + worstValue(s, row)) / 2),
 };
 
-/** Decision 0043 sets K = 8; S2-41 sets the score and the rule. */
-export const LOOK_AHEAD_DEFAULTS: LookAheadSettings = { k: 8, score: 'hp-difference', rule: 'mean' };
+/** Decision 0043 sets K = 8; decision 0044 sets the score and the rule, chosen on the tuning seeds. */
+export const LOOK_AHEAD_DEFAULTS: LookAheadSettings = { k: 8, score: 'hp-and-fainted', rule: 'half-and-half' };
 
 export function scoreTable(table: PayoffTable, score: CellScore): ScoreTable {
   return table.samples.map((sample) => sample.cells.map((row) => row.map((outcome) => score(outcome, table.side))));
