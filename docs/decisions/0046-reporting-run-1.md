@@ -119,8 +119,9 @@ for the stage's close-out.
     These are not decision 0025's numbers (0.9125, 0.8500, 0.9800). Decision 0025's run came before the salted agent
     seeds of decision 0027; every run since draws a salt, and the unsalted seeding no longer exists, so 0025's lines
     cannot be printed again number for number. The same three matches were played, every pair is complete, no game is
-    compromised and each match falls the same way, well above 0.5. Test 19's baseline half is taken as met in this
-    sense; `npm run repro` and the full tier in CI on Windows and Linux are its other halves, and both passed at
+    compromised and each match falls the same way, well above 0.5. **The owner ruled (2026-12-10)** that test 19's
+    baseline half is met in this sense: the same three matches, every pair complete, none compromised, the same
+    orderings. The specification's text is left as it is. `npm run repro` and the full tier in CI on Windows and Linux are its other halves, and both passed at
     `121060d`.
 
 ## Consequences
