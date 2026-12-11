@@ -146,7 +146,123 @@ export function describeMatch(summary: MatchSummary): string {
   );
 }
 
+export interface Comparison {
+  readonly agent: string;
+  readonly opponent: string;
+  /** Null when the match was not played in this run. */
+  readonly reportable: boolean | null;
+  readonly mean: number | null;
+  readonly interval: { readonly low: number; readonly high: number } | null;
+  /** The whole interval is above 0.5; null without a reportable match. */
+  readonly beats: boolean | null;
+}
+
+export interface PlayerComparisons {
+  /** max-damage:moves-first, belief-max-damage:max-damage, look-ahead:belief-max-damage. */
+  readonly rungs: readonly Comparison[];
+  /** look-ahead:moves-first. */
+  readonly hardFloor: Comparison;
+}
+
+export interface OracleComparisons {
+  /** The three rungs against oracle-max-damage. */
+  readonly againstOracleMaxDamage: readonly Comparison[];
+  readonly besideTheOracle: readonly {
+    readonly opponent: string;
+    readonly lookAhead: Comparison;
+    readonly oracleLookAhead: Comparison;
+  }[];
+}
+
+function comparisonOf(matches: readonly MatchSummary[], agent: string, opponent: string): Comparison {
+  const summary = matches.find((m) => m.agent === agent && m.opponent === opponent);
+  if (summary === undefined) return { agent, opponent, reportable: null, mean: null, interval: null, beats: null };
+  const statistics = summary.statistics;
+  if (!summary.reportable || statistics === null || statistics.meanPairScore === null || statistics.interval === null) {
+    return { agent, opponent, reportable: false, mean: null, interval: null, beats: null };
+  }
+  const { low, high } = statistics.interval;
+  return { agent, opponent, reportable: true, mean: statistics.meanPairScore, interval: { low, high }, beats: low > 0.5 };
+}
+
+/** The comparisons between rungs, from the summaries of both labels together. */
+export function comparisonsOf(matches: readonly MatchSummary[]): { player: PlayerComparisons; oracle: OracleComparisons } {
+  const of = (agent: string, opponent: string): Comparison => comparisonOf(matches, agent, opponent);
+  return {
+    player: {
+      rungs: [
+        of('max-damage', 'moves-first'),
+        of('belief-max-damage', 'max-damage'),
+        of('look-ahead', 'belief-max-damage'),
+      ],
+      hardFloor: of('look-ahead', 'moves-first'),
+    },
+    oracle: {
+      againstOracleMaxDamage: ['max-damage', 'belief-max-damage', 'look-ahead'].map((a) => of(a, 'oracle-max-damage')),
+      besideTheOracle: ['belief-max-damage', 'moves-first', 'oracle-max-damage'].map((opponent) => ({
+        opponent,
+        lookAhead: of('look-ahead', opponent),
+        oracleLookAhead: of('oracle-look-ahead', opponent),
+      })),
+    },
+  };
+}
+
+/** One line: the agent and opponent, the mean and interval or why there is none, and the verdict under `verdict` (beats or met). */
+export function describeComparison(c: Comparison, verdict: 'beats' | 'met'): string {
+  const head = `${c.agent} vs ${c.opponent}`;
+  if (c.reportable === null) return `${head}: not played in this run, ${verdict}: not played`;
+  if (c.mean === null || c.interval === null) return `${head}: not reportable, no mean or interval, ${verdict}: not reportable`;
+  const yes = c.beats === true ? 'yes' : 'no';
+  return `${head}: mean ${c.mean.toFixed(4)}, 95% interval [${c.interval.low.toFixed(4)}, ${c.interval.high.toFixed(4)}], ${verdict}: ${yes}`;
+}
+
+/** The lines of the player comparisons, rungs then hard floor. */
+export function playerComparisonLines(p: PlayerComparisons, hardFloorNote = ''): string[] {
+  return [
+    ...p.rungs.map((c) => `rung ${describeComparison(c, 'beats')}`),
+    `hard floor ${describeComparison(p.hardFloor, 'met')}${hardFloorNote}`,
+  ];
+}
+
+/** The lines of the oracle comparisons: each rung against oracle-max-damage, then each look-ahead beside its oracle twin. */
+export function oracleComparisonLines(o: OracleComparisons): string[] {
+  return [
+    ...o.againstOracleMaxDamage.map((c) => `against the oracle ${describeComparison(c, 'beats')}`),
+    ...o.besideTheOracle.flatMap((b) => [
+      `beside the oracle ${describeComparison(b.lookAhead, 'beats')}`,
+      `beside the oracle ${describeComparison(b.oracleLookAhead, 'beats')}`,
+    ]),
+  ];
+}
+
+/** The exit code of a ladder run that played: always 0. An unmet hard floor, a rung that does not beat the one below and a match that is not reportable are printed, not failed. */
+export function ladderExitCode(comparisons: { player: PlayerComparisons; oracle: OracleComparisons }): number {
+  void comparisons;
+  return 0;
+}
+
 /** Writes manifest.json, games.jsonl and summary.json into a new folder for `label`; throws before creating it when a record has another label. */
+export function writeLadderFolder(
+  resultsRoot: string,
+  label: 'player',
+  at: Date,
+  seeds: LadderSeeds,
+  manifest: ResultManifest,
+  records: readonly GameRecord[],
+  summary: readonly MatchSummary[],
+  comparisons: PlayerComparisons,
+): string;
+export function writeLadderFolder(
+  resultsRoot: string,
+  label: 'oracle',
+  at: Date,
+  seeds: LadderSeeds,
+  manifest: ResultManifest,
+  records: readonly GameRecord[],
+  summary: readonly MatchSummary[],
+  comparisons: OracleComparisons,
+): string;
 export function writeLadderFolder(
   resultsRoot: string,
   label: GameLabel,
@@ -155,6 +271,7 @@ export function writeLadderFolder(
   manifest: ResultManifest,
   records: readonly GameRecord[],
   summary: readonly MatchSummary[],
+  comparisons: PlayerComparisons | OracleComparisons,
 ): string {
   records.forEach((record, i) => {
     if (record.label !== label) {
@@ -164,7 +281,7 @@ export function writeLadderFolder(
   const folder = createResultFolder(join(resultsRoot, label), folderName(at, seeds));
   writeResultFile(folder, 'manifest.json', pretty(manifest));
   writeResultFile(folder, 'games.jsonl', records.map((r) => `${JSON.stringify(r)}\n`).join(''));
-  writeResultFile(folder, 'summary.json', pretty({ seeds, matches: summary }));
+  writeResultFile(folder, 'summary.json', pretty({ seeds, matches: summary, comparisons }));
   return folder;
 }
 
@@ -191,10 +308,16 @@ export interface RunLadderOptions {
   readonly settings?: LookAheadSettings;
   /** 32 lowercase hex characters keying the agents' seeds; drawn with randomBytes(16) when absent. */
   readonly salt?: string;
+  /** Called with the match's printed line as each match finishes, in order. */
+  readonly onMatch?: (line: string) => void;
 }
 
 /** Plays the chosen matches over the pairs of the chosen seed range, then writes one result folder per label that has a match. */
-export function runLadder(options: RunLadderOptions): { folders: Partial<Record<GameLabel, string>>; lines: string[] } {
+export function runLadder(options: RunLadderOptions): {
+  folders: Partial<Record<GameLabel, string>>;
+  lines: string[];
+  comparisons: { player: PlayerComparisons; oracle: OracleComparisons };
+} {
   const { repoRoot, resultsRoot, at, command, seeds } = options;
   const ladder = options.ladder ?? LADDER;
   const settings = options.settings ?? LOOK_AHEAD_DEFAULTS;
@@ -282,11 +405,20 @@ export function runLadder(options: RunLadderOptions): { folders: Partial<Record<
     const pair = players.get(match) as readonly [Agent, Agent];
     const records = playMatch({ format: FORMAT, agents: pair, pairs: all.pairs.slice(0, match.pairs), provenance, salt });
     const summary = summariseMatch(records, match);
-    lines.push(describeMatch(summary));
+    const described = describeMatch(summary);
+    lines.push(described);
+    options.onMatch?.(described);
     const label = labelOf(match);
     byLabel[label].records.push(...records);
     byLabel[label].summary.push(summary);
   }
+
+  // The hard floor is defined on the reporting seeds at full length (spec section 5, point 3); anything else is not it.
+  const hardFloorNote =
+    options.pairs !== undefined ? ' (quick look: not the hard floor)' : seeds !== 'reporting' ? ' (tuning seeds: not the hard floor)' : '';
+  const comparisons = comparisonsOf([...byLabel.player.summary, ...byLabel.oracle.summary]);
+  if (wanted.includes('player')) lines.push(...playerComparisonLines(comparisons.player, hardFloorNote));
+  if (wanted.includes('oracle')) lines.push(...oracleComparisonLines(comparisons.oracle));
 
   const folders: Partial<Record<GameLabel, string>> = {};
   let attempted = '';
@@ -294,7 +426,10 @@ export function runLadder(options: RunLadderOptions): { folders: Partial<Record<
     for (const label of wanted) {
       const { records, summary } = byLabel[label];
       attempted = join(resultsRoot, label, folderName(at, seeds));
-      folders[label] = writeLadderFolder(resultsRoot, label, at, seeds, manifest, records, summary);
+      folders[label] =
+        label === 'player'
+          ? writeLadderFolder(resultsRoot, label, at, seeds, manifest, records, summary, comparisons.player)
+          : writeLadderFolder(resultsRoot, label, at, seeds, manifest, records, summary, comparisons.oracle);
     }
   } catch (error) {
     const written = Object.values(folders);
@@ -305,5 +440,5 @@ export function runLadder(options: RunLadderOptions): { folders: Partial<Record<
       { cause: error },
     );
   }
-  return { folders, lines };
+  return { folders, lines, comparisons };
 }
