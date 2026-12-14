@@ -2,18 +2,31 @@
 // to one worker with the number of its first pair; the records are put back in order of pair and game and
 // pairStatistics is computed once over all of them. A worker that dies, or a playMatch error in a worker,
 // makes the call reject and no records are returned.
+import { pathToFileURL } from 'node:url';
 import { Worker } from 'node:worker_threads';
 import { pairStatistics } from '@battlelens/arena';
 import type { GameRecord, MatchPair, PairStatistics, Provenance } from '@battlelens/arena';
 import type { FormatId } from '@battlelens/core';
 import type { MatchJob, MatchWorkerReply } from './match-worker.js';
+// Type-only: the runner never loads match-worker.ts itself; the worker entry does.
 
 export const MAX_WORKERS = 16;
 
+const BOOTSTRAP = `
+const { workerData } = require('node:worker_threads');
+(async () => {
+  const { register } = await import('tsx/esm/api');
+  register();
+  await import(workerData.entry);
+})().catch((error) => {
+  setImmediate(() => { throw error; });
+});
+`;
+
 export interface PlayMatchWithWorkersOptions {
   readonly format: FormatId;
-  /** Absolute path of a module that exports `createAgent(id, { settings, setTable }): Agent`. */
-  readonly agentsModule: string;
+  /** Absolute path of the worker entry: a module that calls `serveMatchJob(createAgent)` from match-worker.ts. */
+  readonly workerEntry: string;
   readonly agentIds: readonly [string, string];
   readonly settings: Record<string, unknown>;
   readonly setTable: unknown;
@@ -59,7 +72,6 @@ export async function playMatchWithWorkers(options: PlayMatchWithWorkersOptions)
           new Promise<GameRecord[]>((resolve, reject) => {
             const job: MatchJob = {
               format: options.format,
-              agentsModule: options.agentsModule,
               agentIds: options.agentIds,
               settings: options.settings,
               setTable: options.setTable,
@@ -68,8 +80,11 @@ export async function playMatchWithWorkers(options: PlayMatchWithWorkersOptions)
               pairs: options.pairs.slice(first, first + length),
               firstPair: first,
             };
-            const worker = new Worker(new URL('./match-worker.ts', import.meta.url), {
-              workerData: job,
+            // A worker thread does not get the TypeScript loader of the process that started it, so the thread
+            // registers tsx first and then loads the entry.
+            const worker = new Worker(BOOTSTRAP, {
+              eval: true,
+              workerData: { ...job, entry: pathToFileURL(options.workerEntry).href },
             });
             started.push(worker);
             let replied = false;

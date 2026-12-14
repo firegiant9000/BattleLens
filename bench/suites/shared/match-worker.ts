@@ -1,15 +1,23 @@
-// One worker of a match (spec 6.3). It is told the format, the two agents by id, the settings and set table,
-// the salt, the provenance and its pairs with the number of the first one. It makes the agents itself, calls
-// playMatch, and posts { ok: true, records } or { ok: false, name, message } once.
-import { pathToFileURL } from 'node:url';
+// The worker side of a match (spec 6.3). A worker is told the format, the two agents by id, the settings and
+// set table, the salt, the provenance and its pairs with the number of the first one. It makes the agents
+// itself, calls playMatch, and posts { ok: true, records } or { ok: false, name, message } once.
+//
+// A suite gives the runner a worker entry: a small module that imports `serveMatchJob` from here and calls it
+// with the suite's own `createAgent`. The runner starts that entry in a worker thread.
 import { parentPort, workerData } from 'node:worker_threads';
-import type { Agent, MatchPair, Provenance, playMatch } from '@battlelens/arena';
+import { playMatch } from '@battlelens/arena';
+import type { Agent, GameRecord, MatchPair, Provenance } from '@battlelens/arena';
 import type { FormatId } from '@battlelens/core';
+
+export interface AgentContext {
+  readonly settings: Record<string, unknown>;
+  readonly setTable: unknown;
+}
+
+export type CreateAgent = (id: string, context: AgentContext) => Agent;
 
 export interface MatchJob {
   readonly format: FormatId;
-  /** Absolute path of a module that exports `createAgent(id, { settings, setTable }): Agent`. */
-  readonly agentsModule: string;
   readonly agentIds: readonly [string, string];
   readonly settings: Record<string, unknown>;
   readonly setTable: unknown;
@@ -20,23 +28,16 @@ export interface MatchJob {
 }
 
 export type MatchWorkerReply =
-  | { readonly ok: true; readonly records: ReturnType<typeof playMatch> }
+  | { readonly ok: true; readonly records: GameRecord[] }
   | { readonly ok: false; readonly name: string; readonly message: string };
 
-async function run(job: MatchJob): Promise<MatchWorkerReply> {
+/** Plays the job; a throw of any kind becomes a failed reply, never a thrown error. */
+export function runMatchJob(job: MatchJob, createAgent: CreateAgent): MatchWorkerReply {
   try {
-    // A worker thread does not get the TypeScript loader of the process that started it; register it here,
-    // before anything of the repo is imported (this file imports only types and node: modules statically).
-    const { register } = await import('tsx/esm/api');
-    register();
-    const { playMatch } = await import('@battlelens/arena');
-    const module = (await import(pathToFileURL(job.agentsModule).href)) as {
-      createAgent: (id: string, context: { settings: Record<string, unknown>; setTable: unknown }) => Agent;
-    };
     const context = { settings: job.settings, setTable: job.setTable };
     const records = playMatch({
       format: job.format,
-      agents: [module.createAgent(job.agentIds[0], context), module.createAgent(job.agentIds[1], context)],
+      agents: [createAgent(job.agentIds[0], context), createAgent(job.agentIds[1], context)],
       pairs: job.pairs,
       provenance: job.provenance,
       salt: job.salt,
@@ -49,7 +50,8 @@ async function run(job: MatchJob): Promise<MatchWorkerReply> {
   }
 }
 
-if (parentPort !== null) {
-  const port = parentPort;
-  void run(workerData as MatchJob).then((reply) => port.postMessage(reply));
+/** Called by a worker entry: plays the job the runner gave this thread and posts the reply. */
+export function serveMatchJob(createAgent: CreateAgent): void {
+  if (parentPort === null) throw new Error('serveMatchJob: this module is not running in a worker thread');
+  parentPort.postMessage(runMatchJob(workerData as MatchJob, createAgent));
 }
