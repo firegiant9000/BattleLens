@@ -1,4 +1,6 @@
+import { opponentOf } from '@battlelens/core';
 import type { PlayerView } from '@battlelens/player-view';
+import { sampleSets, startBelief } from './beliefs.js';
 import type { Belief } from './beliefs.js';
 import type { PokemonSet, SetTable } from './table.js';
 
@@ -22,15 +24,71 @@ export interface UnseenDraw {
   readonly unseen: { readonly species: string; readonly set: PokemonSet }[];
 }
 
-export function unseenOf(_view: PlayerView, _table: SetTable): UnseenDescription {
-  return { count: -1, species: [] };
+const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/**
+ * How many opposing Pokémon have not appeared (the side's size less the Pokémon tracked), and the weight of
+ * every table species not seen: the sum of the counts of its sets, over the sum for all of them. A species is
+ * seen when a tracked Pokémon's firstSpecies is that table key exactly; other forms of it stay possible.
+ */
+export function unseenOf(view: PlayerView, table: SetTable): UnseenDescription {
+  const side = view.tracked.sides[opponentOf(view.side)];
+  const seen = new Set(side.team.map((pokemon) => pokemon.firstSpecies));
+  const counts: [string, number][] = [];
+  let total = 0;
+  for (const name of Object.keys(table.species).sort(byCodeUnit)) {
+    if (seen.has(name)) continue;
+    const count = table.species[name]!.reduce((sum, set) => sum + set.count, 0);
+    if (count <= 0) continue;
+    counts.push([name, count]);
+    total += count;
+  }
+  return {
+    count: Math.max(0, side.size - side.team.length),
+    species: counts.map(([species, count]) => ({ species, weight: count / total })),
+  };
 }
 
+function checked(random: () => number): number {
+  const draw = random();
+  if (!Number.isFinite(draw) || draw < 0 || draw >= 1) {
+    throw new RangeError(`drawUnseen: random() gave ${draw}, which is not a number in [0, 1)`);
+  }
+  return draw;
+}
+
+/**
+ * The sets of the Pokémon that have appeared (`sampleSets`, one call of `random` each, first), then `count`
+ * different species by weight without putting one back: one call per species, against the weights of those
+ * left, followed by one call for its set, drawn from the start belief of the species (6.6).
+ */
 export function drawUnseen(
-  _beliefs: readonly Belief[],
-  _unseen: UnseenDescription,
-  _table: SetTable,
-  _random: () => number,
+  beliefs: readonly Belief[],
+  unseen: UnseenDescription,
+  table: SetTable,
+  random: () => number,
 ): UnseenDraw {
-  return { seen: [], unseen: [] };
+  if (unseen.count > unseen.species.length) {
+    throw new RangeError(`drawUnseen: ${unseen.count} species wanted, ${unseen.species.length} possible`);
+  }
+  const seen = sampleSets(beliefs, random);
+  const left = [...unseen.species];
+  const drawn: UnseenDraw['unseen'] = [];
+  for (let i = 0; i < unseen.count; i++) {
+    const total = left.reduce((sum, s) => sum + s.weight, 0);
+    const target = checked(random) * total;
+    let cumulative = 0;
+    let index = left.length - 1;
+    for (let j = 0; j < left.length; j++) {
+      cumulative += left[j]!.weight;
+      if (cumulative > target) {
+        index = j;
+        break;
+      }
+    }
+    const [{ species }] = left.splice(index, 1) as [UnseenSpecies];
+    const [set] = sampleSets([startBelief(species, species, table)], random) as [PokemonSet];
+    drawn.push({ species, set });
+  }
+  return { seen, unseen: drawn };
 }

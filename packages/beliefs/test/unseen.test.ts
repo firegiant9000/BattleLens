@@ -72,7 +72,7 @@ describe('unseenOf', () => {
 });
 
 describe('drawUnseen', () => {
-  const view = viewOf(['Garchomp', 'Pikachu'], 6);
+  const view = viewOf(['Garchomp', 'Pikachu'], 5);
   const unseen = unseenOf(view, TABLE);
   const beliefs = beliefsOf(view, TABLE);
 
@@ -80,8 +80,8 @@ describe('drawUnseen', () => {
     for (let seed = 0; seed < 50; seed++) {
       const draw = drawUnseen(beliefs, unseen, TABLE, mulberry32(seed));
       const names = draw.unseen.map((u) => u.species);
-      expect(names).toHaveLength(4);
-      expect(new Set(names).size).toBe(4);
+      expect(names).toHaveLength(3);
+      expect(new Set(names).size).toBe(3);
       expect(names).not.toContain('Garchomp');
       expect(names).not.toContain('Pikachu');
       for (const u of draw.unseen) {
@@ -119,6 +119,6 @@ describe('drawUnseen', () => {
   });
 
   it('throws when more are wanted than species remain', () => {
-    expect(() => drawUnseen(beliefs, { count: 5, species: unseen.species }, TABLE, mulberry32(1))).toThrow(RangeError);
+    expect(() => drawUnseen(beliefs, { count: 4, species: unseen.species }, TABLE, mulberry32(1))).toThrow(RangeError);
   });
 });
