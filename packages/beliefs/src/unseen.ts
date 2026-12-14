@@ -29,7 +29,12 @@ const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0
 /**
  * How many opposing Pokémon have not appeared (the side's size less the Pokémon tracked), and the weight of
  * every table species not seen: the sum of the counts of its sets, over the sum for all of them. A species is
- * seen when a tracked Pokémon's firstSpecies is that table key exactly; other forms of it stay possible.
+ * seen when a tracked Pokémon's firstSpecies is that table key exactly.
+ *
+ * UNDECIDED (left to a measurement): whether a seen species rules out its other forms. Today it does not: a
+ * seen Greninja leaves Greninja-Bond in the pool as its own species. A drawn species goes through startBelief,
+ * which merges forme keys via FIRST_SHOWN_KEYS, so a drawn Greninja can get a Greninja-Bond set while
+ * Greninja-Bond stays in the pool as its own species.
  */
 export function unseenOf(view: PlayerView, table: SetTable): UnseenDescription {
   const side = view.tracked.sides[opponentOf(view.side)];

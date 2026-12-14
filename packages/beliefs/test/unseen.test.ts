@@ -69,6 +69,25 @@ describe('unseenOf', () => {
     const { species } = unseenOf(viewOf(['Garchomp', 'Pikachu', 'Ditto'], 6), TABLE);
     expect(species.map((s) => s.species)).toEqual(['Mimikyu', 'Snorlax']);
   });
+
+  it('counts a seen Pokémon whose species the table lacks', () => {
+    expect(unseenOf(viewOf(['Missingno', 'Garchomp'], 6), TABLE).count).toBe(4);
+    expect(unseenOf(viewOf(['Missingno'], 6), TABLE).species.map((s) => s.species)).toHaveLength(5);
+  });
+
+  // Pins UNDECIDED behaviour (left to a measurement): a seen species does not rule out its other forms.
+  it('pins undecided behaviour: a seen Greninja leaves Greninja-Bond in the unseen weights', () => {
+    const forms = makeSetTable({
+      format: toFormatId('gen9randombattle'),
+      simulator: 'test',
+      teams: 1000,
+      firstSeed: 0,
+      species: { Greninja: [tableSet(10, {})], 'Greninja-Bond': [tableSet(30, {})], Pikachu: [tableSet(60, {})] },
+    });
+    const { species } = unseenOf(viewOf(['Greninja'], 6), forms);
+    expect(species.map((s) => s.species)).toEqual(['Greninja-Bond', 'Pikachu']);
+    expect(species[0]!.weight).toBeCloseTo(0.3 / 0.9, 12);
+  });
 });
 
 describe('drawUnseen', () => {
@@ -97,13 +116,13 @@ describe('drawUnseen', () => {
   it('draws different species by weight', () => {
     const one = { count: 1, species: unseen.species };
     const hits = new Map<string, number>();
-    for (let seed = 0; seed < 2000; seed++) {
+    for (let seed = 0; seed < 20000; seed++) {
       const name = drawUnseen(beliefs, one, TABLE, mulberry32(seed)).unseen[0]!.species;
       hits.set(name, (hits.get(name) ?? 0) + 1);
     }
     // Garchomp and Pikachu are seen: Snorlax 60, Ditto 20, Mimikyu 20 of 100.
     expect([...hits.keys()].sort()).toEqual(['Ditto', 'Mimikyu', 'Snorlax']);
-    expect(hits.get('Snorlax')! / 2000).toBeCloseTo(0.6, 1);
+    expect(hits.get('Snorlax')! / 20000).toBeCloseTo(0.6, 2);
   });
 
   it('draws the sets of the Pokémon that have appeared as sampleSets does', () => {
