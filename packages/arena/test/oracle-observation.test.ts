@@ -13,6 +13,7 @@ import {
 } from '@battlelens/sim-adapter';
 import type { SimBattle } from '@battlelens/sim-adapter';
 import { StreamRewrittenError, oracleObservation } from '../src/index.js';
+import { set, team } from './helpers.js';
 
 const FORMAT = toFormatId('gen9randombattle');
 
@@ -74,6 +75,26 @@ describe('oracleObservation', () => {
     expect(second.legalActions).toEqual(legalActions(battle, 'p1', 'omniscient'));
     expect(second.truth).toEqual(JSON.parse(JSON.stringify(truthOf(battle))));
     expect(stream.handed).toEqual(playerLogOf(battle, 'p1'));
+  });
+
+  it('lists legal actions omniscient, not as the player view would', () => {
+    const trapped = create({
+      format: toFormatId('gen9nationaldexag'),
+      seed: toSeed([5, 6, 7, 8]),
+      teams: {
+        p1: team(
+          set('Pikachu', ['Ability: Static'], ['Thunderbolt', 'Quick Attack']),
+          set('Blissey', ['Ability: Natural Cure'], ['Seismic Toss', 'Soft-Boiled']),
+        ),
+        p2: team(set('Dugtrio', ['Ability: Arena Trap'], ['Earthquake'])),
+      },
+    });
+    step(trapped, { p1: { kind: 'default' }, p2: { kind: 'default' } });
+    const o = oracleObservation(trapped, toFormatId('gen9nationaldexag'), 'p1', { handed: [] });
+    expect(o.legalActions.filter((a) => a.kind === 'switch')).toEqual([]);
+    expect(o.legalActions).toEqual(legalActions(trapped, 'p1', 'omniscient'));
+    expect(o.legalActions).not.toEqual(legalActions(trapped, 'p1', 'player'));
+    expect(legalActions(trapped, 'p1', 'player')).toContainEqual({ kind: 'switch', slot: 2, possiblyIllegal: true });
   });
 
   it('throws StreamRewrittenError when a handed line no longer matches', () => {
