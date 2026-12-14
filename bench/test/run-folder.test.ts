@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -179,7 +179,8 @@ describe('run folder: files are whole or absent, and never overwritten', () => {
     await expect(
       startRun(
         options({
-          renameFile: () => {
+          renameFile: (from, to) => {
+            if (to.endsWith('manifest.json')) return renameSync(from, to);
             throw new Error('disk gone');
           },
         }),

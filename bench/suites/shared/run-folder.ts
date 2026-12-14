@@ -1,6 +1,20 @@
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
+
+/*
+ * The folders of a Stage 3 run (spec 6.4). One folder per label ('oracle', 'player') holds a manifest, one file per
+ * match and, when the run is complete, a summary computed from those files. A match's file goes in the folder of the
+ * label the list gives it, so nothing an oracle match holds reaches player/ and the reverse. The module plays nothing:
+ * the function that plays a match is a parameter.
+ *
+ * Times: the manifest holds the start time and the resume times; no other file holds one.
+ */
+
 export type RunLabel = 'player' | 'oracle';
 
 export interface RunMatch {
+  /** Names the match's file, `<id>.json`; letters, digits, dot, dash and underscore only. */
   readonly id: string;
   readonly label: RunLabel;
   readonly pairs: number;
@@ -10,9 +24,11 @@ export interface RunSpec {
   readonly salt: string;
   readonly seedRange: string;
   readonly matches: readonly RunMatch[];
+  /** Every agent's settings and the set table's id, as JSON-able data. */
   readonly settings: unknown;
 }
 
+/** The provenance a record would carry now. */
 export interface RunEnv {
   readonly commit: string;
   readonly clean: boolean;
@@ -23,12 +39,17 @@ export interface RunEnv {
 
 export interface RunOptions {
   readonly resultsRoot: string;
+  /** The run's folder name under each label folder. */
   readonly name: string;
   readonly spec: RunSpec;
   readonly env: RunEnv;
+  /** The only source of times; they go to the manifest and nowhere else. */
   readonly now: () => string;
+  /** Plays one match and returns the text of its file. */
   readonly playMatch: (match: RunMatch) => string | Promise<string>;
+  /** Text of a label's summary from that label's match files, in list order. */
   readonly summarise?: (files: readonly { readonly match: RunMatch; readonly text: string }[]) => string;
+  /** Tests replace it to stop a write. */
   readonly renameFile?: (from: string, to: string) => void;
 }
 
@@ -53,13 +74,183 @@ export class RunRefusal extends Error {
     message: string,
   ) {
     super(message);
+    this.name = 'RunRefusal';
   }
 }
 
-export function startRun(_options: RunOptions): Promise<Partial<Record<RunLabel, string>>> {
-  return Promise.reject(new Error('not implemented'));
+export type RunFolders = Partial<Record<RunLabel, string>>;
+
+interface Manifest {
+  readonly salt: string;
+  readonly seedRange: string;
+  readonly matches: readonly RunMatch[];
+  readonly settings: unknown;
+  readonly provenance: {
+    readonly commit: string;
+    readonly node: string;
+    readonly system: string;
+    readonly packages: Readonly<Record<string, string>>;
+  };
+  readonly startedAt: string;
+  readonly resumedAt: readonly string[];
 }
 
-export function resumeRun(_options: RunOptions): Promise<Partial<Record<RunLabel, string>>> {
-  return Promise.reject(new Error('not implemented'));
+const LABELS: readonly RunLabel[] = ['player', 'oracle'];
+const SAFE_ID = /^[A-Za-z0-9._-]+$/;
+const RESERVED = new Set(['manifest', 'summary']);
+
+const pretty = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;
+
+function labelsOf(spec: RunSpec): RunLabel[] {
+  return LABELS.filter((label) => spec.matches.some((m) => m.label === label));
+}
+
+function validate(spec: RunSpec): void {
+  const seen = new Set<string>();
+  for (const m of spec.matches) {
+    if (!SAFE_ID.test(m.id) || RESERVED.has(m.id)) throw new RangeError(`run folder: bad match id '${m.id}'`);
+    if (seen.has(m.id)) throw new RangeError(`run folder: match id '${m.id}' is listed twice`);
+    seen.add(m.id);
+  }
+  if (spec.matches.length === 0) throw new RangeError('run folder: the list has no match');
+}
+
+/** Written under another name, then renamed; never replaces a file; a failure leaves no file and no temporary one. */
+function writeWhole(folder: string, file: string, text: string, rename: (from: string, to: string) => void): void {
+  const target = join(folder, file);
+  if (existsSync(target)) throw new RunRefusal('exists', `refusing to overwrite ${target}`);
+  const temporary = join(folder, `.${file}.tmp`);
+  try {
+    writeFileSync(temporary, text);
+    rename(temporary, target);
+  } catch (error) {
+    rmSync(temporary, { force: true });
+    throw error;
+  }
+}
+
+/** Replaces the manifest: whole or unchanged, by write and rename. */
+function replaceManifest(folder: string, manifest: Manifest, rename: (from: string, to: string) => void): void {
+  const target = join(folder, 'manifest.json');
+  const temporary = join(folder, '.manifest.json.tmp');
+  try {
+    writeFileSync(temporary, pretty(manifest));
+    rename(temporary, target);
+  } catch (error) {
+    rmSync(temporary, { force: true });
+    throw error;
+  }
+}
+
+function folderOf(options: RunOptions, label: RunLabel): string {
+  return join(options.resultsRoot, label, options.name);
+}
+
+function manifestOf(options: RunOptions, startedAt: string, resumedAt: readonly string[]): Manifest {
+  const { spec, env } = options;
+  return {
+    salt: spec.salt,
+    seedRange: spec.seedRange,
+    matches: spec.matches,
+    settings: spec.settings,
+    provenance: { commit: env.commit, node: env.node, system: env.system, packages: env.packages },
+    startedAt,
+    resumedAt,
+  };
+}
+
+/** Plays every match that has no file, then writes each label's summary from the files. */
+async function playAndSummarise(options: RunOptions): Promise<RunFolders> {
+  const rename = options.renameFile ?? renameSync;
+  const folders: RunFolders = {};
+  for (const label of labelsOf(options.spec)) folders[label] = folderOf(options, label);
+  for (const match of options.spec.matches) {
+    const folder = folders[match.label] as string;
+    if (existsSync(join(folder, `${match.id}.json`))) continue;
+    const text = await options.playMatch(match);
+    writeWhole(folder, `${match.id}.json`, text, rename);
+  }
+  for (const label of labelsOf(options.spec)) {
+    const folder = folders[label] as string;
+    const files = options.spec.matches
+      .filter((m) => m.label === label)
+      .map((match) => ({ match, text: readFileSync(join(folder, `${match.id}.json`), 'utf8') }));
+    const summary =
+      options.summarise?.(files) ??
+      pretty({
+        matches: files.map(({ match, text }) => ({ id: match.id, pairs: match.pairs, bytes: Buffer.byteLength(text) })),
+      });
+    writeWhole(folder, 'summary.json', summary, rename);
+  }
+  return folders;
+}
+
+/** Makes the folders and manifests of a new run and plays it. Refuses when a folder of the name exists. */
+export async function startRun(options: RunOptions): Promise<RunFolders> {
+  validate(options.spec);
+  const labels = labelsOf(options.spec);
+  for (const label of labels) {
+    const path = folderOf(options, label);
+    if (existsSync(path)) throw new RunRefusal('exists', `refusing to write into ${path}: it already exists`);
+  }
+  const rename = options.renameFile ?? renameSync;
+  const manifest = manifestOf(options, options.now(), []);
+  for (const label of labels) {
+    mkdirSync(join(options.resultsRoot, label), { recursive: true });
+    try {
+      mkdirSync(folderOf(options, label));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+        throw new RunRefusal('exists', `refusing to write into ${folderOf(options, label)}: it already exists`);
+      }
+      throw error;
+    }
+    replaceManifest(folderOf(options, label), manifest, rename);
+  }
+  return playAndSummarise(options);
+}
+
+function refuse(reason: RefusalReason, what: string): never {
+  throw new RunRefusal(reason, `refusing to resume: ${what} is not that of the manifest`);
+}
+
+function check(manifest: Manifest, options: RunOptions): void {
+  const { spec, env } = options;
+  if (manifest.salt !== spec.salt) refuse('salt', 'the salt');
+  if (manifest.seedRange !== spec.seedRange) refuse('seed-range', 'the seed range');
+  const shape = (matches: readonly RunMatch[]) => matches.map((m) => [m.id, m.label]);
+  if (!isDeepStrictEqual(shape(manifest.matches), shape(spec.matches))) refuse('list', 'the list');
+  if (!isDeepStrictEqual(manifest.matches, spec.matches)) refuse('pairs', 'the number of pairs');
+  if (!isDeepStrictEqual(manifest.settings, spec.settings)) refuse('settings', 'a setting');
+  if (!env.clean) throw new RunRefusal('tree-not-clean', 'refusing to resume: the tree is not clean');
+  const p = manifest.provenance;
+  if (p.commit !== env.commit) refuse('commit', 'the commit');
+  if (p.node !== env.node) refuse('node', 'the version of Node');
+  if (p.system !== env.system) refuse('system', 'the system');
+  if (!isDeepStrictEqual(p.packages, env.packages)) refuse('packages', 'a version of a package');
+}
+
+/** Goes on with a run that has no summary; refuses unless everything the manifest holds is as it is now. */
+export async function resumeRun(options: RunOptions): Promise<RunFolders> {
+  validate(options.spec);
+  const labels = labelsOf(options.spec);
+  const manifests = new Map<RunLabel, Manifest>();
+  for (const label of labels) {
+    const folder = folderOf(options, label);
+    const path = join(folder, 'manifest.json');
+    if (!existsSync(path)) throw new RunRefusal('missing', `refusing to resume: ${path} does not exist`);
+    manifests.set(label, JSON.parse(readFileSync(path, 'utf8')) as Manifest);
+  }
+  for (const label of labels) {
+    if (existsSync(join(folderOf(options, label), 'summary.json'))) {
+      throw new RunRefusal('finished', `refusing to resume: ${folderOf(options, label)} has its summary`);
+    }
+  }
+  for (const manifest of manifests.values()) check(manifest, options);
+  const rename = options.renameFile ?? renameSync;
+  const at = options.now();
+  for (const [label, manifest] of manifests) {
+    replaceManifest(folderOf(options, label), { ...manifest, resumedAt: [...manifest.resumedAt, at] }, rename);
+  }
+  return playAndSummarise(options);
 }
