@@ -40,6 +40,11 @@ describe('AdapterError', () => {
     expect(error.message).toBe('the set table has no sets for Missingno');
   });
 
+  it('carries the reason position-exception', () => {
+    const error = new AdapterError('position-exception', 'the request is not an ordinary move request');
+    expect(error.reason).toBe('position-exception');
+  });
+
   it('keeps the original exception as its cause', () => {
     const original = new Error('Cannot read properties of undefined');
     const error = new AdapterError('calculator-exception', original.message, { cause: original });

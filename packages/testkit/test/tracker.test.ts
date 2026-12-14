@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { toFormatId } from '@battlelens/core';
 import type { FormatId } from '@battlelens/core';
-import { create, playerLogOf, statusOf, step, truthOf } from '@battlelens/sim-adapter';
+import { create, generateTeam, playerLogOf, statusOf, step, truthOf } from '@battlelens/sim-adapter';
 import { createTracker, feed, viewOf } from '@battlelens/tracker';
 import {
   TRACKER_CHECKS,
@@ -40,12 +40,19 @@ const SAMPLES: readonly Sample[] = [
   },
   {
     // Games found by a scan of 650: Trick Room is set in 108, 327, 553 and 594 (the field effects check is
-    // not exercised in the smoke or the full sample), and 485 holds a trapped Pokémon (Shadow Tag).
+    // not exercised in the smoke or the full sample), and 485 holds a trapped Pokémon.
     name: 'random battle, seeded games',
     format: RANDOM,
     games: 5,
     numbers: [108, 327, 485, 553, 594],
     teams: (g) => ({ p1: randomTeam(RANDOM, 90000 + 2 * g), p2: randomTeam(RANDOM, 90001 + 2 * g) }),
+  },
+  {
+    // The team of seed 22 holds an Imposter Ditto, so the transformedInto check has something to get wrong.
+    name: 'random battle, Imposter Ditto',
+    format: RANDOM,
+    games: 6,
+    teams: () => ({ p1: generateTeam(RANDOM, seed4(22)), p2: generateTeam(RANDOM, seed4(1022)) }),
   },
   {
     name: 'ou',

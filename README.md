@@ -1,9 +1,10 @@
 # BattleLens
 
 BattleLens is being built as a multi-format analysis engine for Pokémon Showdown singles battles.
-This repository holds **Stage 0**, the tested, reproducible foundation, and **Stage 1**, an arena
-where scripted agents play paired games under information boundaries. No analysis feature exists
-yet.
+This repository holds **Stage 0**, the tested, reproducible foundation, **Stage 1**, an arena
+where scripted agents play paired games under information boundaries, and **Stage 2**, a ladder of
+agents that see only a player's view, hold beliefs about the opposing sets and look one turn ahead.
+No analysis feature for a user exists yet.
 
 ## What it is
 
@@ -19,6 +20,10 @@ yet.
 - An arena (Stage 1): player and oracle agent interfaces, a game record that replays, compromised
   games that are counted and never hidden, paired matches with pair statistics, and a baseline suite
   that plays three scripted agents against each other.
+- A ladder (Stage 2): a tracked view, a player's view, beliefs from the simulator's own team generator,
+  a battle rebuilt from a described position, a one-turn payoff table, four agents (`max-damage`,
+  `belief-max-damage`, `look-ahead` and the oracle `oracle-look-ahead`), a ladder suite that measures each
+  rung against the one below, and a command that shows what an agent believed at one decision.
 - A throughput benchmark, a research sandbox with one replicated result, and an empty model
   registry.
 
@@ -27,21 +32,24 @@ only what a player can see; nothing fails silently.
 
 ## What it is not
 
-- Not a battle bot. Nothing here chooses moves, beyond the scripted agents (`random`, `moves-first`
-  and the oracle `oracle-max-damage`) and the drivers that tests need, and nothing can submit a
-  choice to a real battle.
+- Not a battle bot. Nothing here chooses moves, beyond the arena's agents (`random`, `moves-first`,
+  `max-damage`, `belief-max-damage`, `look-ahead` and the oracles `oracle-max-damage` and
+  `oracle-look-ahead`) and the drivers that tests need. BattleLens submits no choice to a real battle,
+  and nothing can.
 - Not connected to anything. No code under `packages/` opens a network connection. Nothing talks to
   Pokémon Showdown's servers or its replay API, and nothing downloads replays, teams, datasets or
   model weights.
-- Not an analysis tool yet. There is no search, belief tracking, report, browser extension or user
-  interface. Those belong to later stages (`docs/ARCHITECTURE.md`). The arena's only command-line
-  programs are the two benchmark suites.
+- Not an analysis tool yet. There is no report, browser extension or user interface, and the
+  look-ahead is one turn. Those belong to later stages (`docs/ARCHITECTURE.md`). The command-line
+  programs are the benchmark suites, the set table and belief programs, and the inspect command.
 - Not a trained model. The research sandbox repeats one round-2 result (two small logistic models)
   and stops there.
 
 ## Current stage
 
-Stage 1 is complete: it built the arena and a baseline suite (`docs/ARCHITECTURE.md`, section 6).
+Stage 2 is complete: it built the ladder and measured it (`docs/ARCHITECTURE.md`, section 7). Reporting
+run 1 is recorded in decision 0046: every rung beats the rung below, and the hard floor is met. A Stage 3
+specification comes next. Stage 1 built the arena and a baseline suite (`docs/ARCHITECTURE.md`, section 6).
 What is supported, per format, is in `docs/FORMAT_SUPPORT.md`, which is generated from the format
 registry. Stage 1 added the format `gen7randombattle` there, at level 0 ("recognized"). The levels
 Stage 0 set:
@@ -85,7 +93,7 @@ npm run repro:historical
 ```
 
 `npm run repro` type-checks, runs the tests at their small sizes, verifies the preserved experiments
-and checks the import boundaries, then prints a summary table. It takes about a minute.
+and checks the import boundaries, then prints a summary table. It takes about two minutes.
 `npm run repro:historical` re-runs five round-2 scripts and takes one to two minutes. Both exit
 non-zero when anything fails.
 
@@ -101,9 +109,9 @@ supported on Linux only.
 
 | Path | What it holds |
 | --- | --- |
-| `packages/` | `core`, `formats`, `sim-adapter`, `calc-adapter`, `tracker`, `testkit`; from Stage 1 `agents`, `arena`, `oracle-agents`; from Stage 2 `player-view`, `reasoning-agents`, `beliefs` |
+| `packages/` | `core`, `formats`, `sim-adapter`, `calc-adapter`, `tracker`, `testkit`; from Stage 1 `agents`, `arena`, `oracle-agents`; from Stage 2 `player-view`, `reasoning-agents`, `beliefs`, `payoff` |
 | `fixtures/` | Fixture teams and golden files used by the tests, and the committed set table (`fixtures/sets/`) |
-| `bench/` | The throughput benchmark, the baseline suite (`npm run bench:baseline`), the ladder suite (`npm run bench:ladder`), the set table program (`npm run bench:sets`), the belief measurement (`npm run bench:beliefs`) and their tests |
+| `bench/` | The throughput benchmark, the baseline suite (`npm run bench:baseline`), the ladder suite (`npm run bench:ladder`), the set table program (`npm run bench:sets`), the belief measurement (`npm run bench:beliefs`), the look-ahead failure measurement (`npm run bench:look-ahead-failures`), the inspect command (`npm run inspect`) and their tests |
 | `scripts/` | The reproduction runner, the preserved-file check, the boundary check, the historical re-run |
 | `experiments/` | The three preserved rounds of experiments. Read-only |
 | `research/` | The research sandbox. Isolated from the packages. Linux only |
@@ -112,7 +120,7 @@ supported on Linux only.
 
 ## Documents
 
-- `docs/ARCHITECTURE.md`: the packages, the import rules, the two tracks, what Stage 1 built.
+- `docs/ARCHITECTURE.md`: the packages, the import rules, the two tracks, what Stage 1 and Stage 2 built.
 - `docs/INFORMATION_BOUNDARIES.md`: what a spectator, a player and the simulator each know, and
   where ground truth may be used.
 - `docs/REPRODUCING.md`: every command, what it runs and what it proves.

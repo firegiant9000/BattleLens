@@ -8,9 +8,15 @@ const OU = toFormatId('gen9ou');
 
 describe('moveInfo', () => {
   it('reads a physical move by id or by name', () => {
-    const expected = { id: 'earthquake', name: 'Earthquake', category: 'Physical', multiHit: false };
+    const expected = { id: 'earthquake', name: 'Earthquake', category: 'Physical', multiHit: false, maxPp: 16 };
     expect(moveInfo(RANDOM, 'earthquake')).toEqual(expected);
     expect(moveInfo(RANDOM, 'Earthquake')).toEqual(expected);
+  });
+
+  it('gives the maximum PP with PP Ups, or the base PP of a move that takes none', () => {
+    expect(moveInfo(RANDOM, 'hydropump').maxPp).toBe(8);
+    expect(moveInfo(RANDOM, 'tackle').maxPp).toBe(56);
+    expect(moveInfo(RANDOM, 'sketch').maxPp).toBe(1);
   });
 
   it('reads a status move and a special move', () => {

@@ -79,6 +79,10 @@ function exercisedAt(truth: BattleTruth, view: TrackedBattle, own: SideId): Reco
     team: view.sides[own].team.length >= 2 || view.sides[opp].team.length >= 2,
     counts: truthMons.some((p) => p.fainted),
     level: true,
+    gender: tracked.some((p) => p.gender === 'M' || p.gender === 'F'),
+    lastItem: tracked.some((p) => p.lastItem !== ''),
+    ateBerry: tracked.some((p) => p.ateBerry),
+    transformedInto: tracked.some((p) => p.transformedInto !== null),
     fainted: truthMons.some((p) => p.fainted),
     item: tracked.some((p) => p.item.state !== 'unseen'),
     ability: tracked.some((p) => p.ability !== null),
@@ -99,6 +103,7 @@ function exercisedAt(truth: BattleTruth, view: TrackedBattle, own: SideId): Reco
     terrain: truth.terrain !== null,
     fieldEffects: Object.keys(truth.field).length > 0,
     weatherBegan: truth.weather !== null,
+    teraUsed: truthMons.some((p) => p.terastallized !== null || p.canTerastallize === null),
   };
 }
 

@@ -82,7 +82,7 @@ Decision 0030 is the record of wave 1; this one follows its form.
      state), and `fallen1` to `fallen5` (the same, for Supreme Overlord). A `null` row is not compared.
    - A tracked effect with no row fails the check. The rows were added from games, not guessed: the
      partial-trap rows after national dex games showed Magma Storm, and `trapped` after a random-battle game
-     with a Shadow Tag.
+     with a trapped Pokémon.
 
 4. **The seven checks and the history.** `TRACKER_CHECKS` lists `entered`, `statusBegan`, `effects`,
    `conditionStates`, `terrain`, `fieldEffects` and `weatherBegan` after the fifteen of decisions 0009 and
@@ -210,7 +210,7 @@ Decision 0030 is the record of wave 1; this one follows its form.
      compared position, and each of the 22 is exercised in the random-battle samples.
    - *The seeded games* are random-battle games 108, 327, 553 and 594, which set Trick Room (the field
      effects check is not exercised in the smoke or the full random sample), and 485, which holds a
-     trapped Pokémon (Shadow Tag). A test asserts that the seeded games exercise `fieldEffects` and
+     trapped Pokémon. A test asserts that the seeded games exercise `fieldEffects` and
      `effects`, so a reseed cannot drop them. They were found by the scan below.
    - *The wide scans* (outside the tests, with the same driver): random-battle games 0 to 649 (seeds
      61000 + g), `gen9ou` games 0 to 19 and `gen9nationaldexag` games 0 to 19, after the last code
@@ -279,7 +279,7 @@ Decision 0030 is the record of wave 1; this one follows its form.
 - The tracker's view now says when a Pokémon came in, when a sleep or bad poison began and what has been
   set on the field and on each side, with the turn. `TrackedSide.active` is still `team[activeIndex]`, so
   earlier readers are unaffected.
-- The 22 checks are the gate for the tracker. A later task that changes the view must keep them clean over a
+- The 22 checks (27 since wave 8, decision 0042) are the gate for the tracker. A later task that changes the view must keep them clean over a
   sample like that of point 8, not only at smoke size. The three cases of point 8 that no fixed-team sample
   exercises are covered only in random battle.
 - A change that makes the simulator number weather, terrain or field effects, or that shows a Baton Pass,

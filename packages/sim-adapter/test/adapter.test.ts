@@ -463,9 +463,15 @@ describe('logOf', () => {
 describe('truthOf', () => {
   it('has no active Pokémon, no weather and no conditions during team preview', () => {
     const battle = create({ format: AG, seed: SEED, teams: { p1: STRONG, p2: WEAK_THREE } });
-    const empty = { active: null, team: expect.any(Array), conditions: {}, slotConditions: {} };
+    const empty = { active: null, team: expect.any(Array), conditions: {}, slotConditions: {}, totalFainted: 0 };
     const truth = truthOf(battle);
-    expect(truth).toEqual({ field: {}, weather: null, terrain: null, sides: { p1: empty, p2: empty } });
+    expect(truth).toEqual({
+      format: AG,
+      field: {},
+      weather: null,
+      terrain: null,
+      sides: { p1: { ...empty, pokemonLeft: 2 }, p2: { ...empty, pokemonLeft: 3 } },
+    });
     expect(truth.sides.p1.team.map((p) => p.species)).toEqual(['Pikachu', 'Blissey']);
     expect(truth.sides.p2.team.map((p) => p.species)).toEqual(['Magikarp', 'Feebas', 'Caterpie']);
   });
@@ -569,7 +575,7 @@ describe('truthOf', () => {
     const battle = started(team(slowking), team(BLISSEY));
     step(battle, { p1: MOVE_1, p2: MOVE_2 });
     const truth = truthOf(battle);
-    expect(truth.sides.p2.slotConditions).toEqual({ futuremove: { move: 'futuresight', endingTurn: 2, order: expect.any(Number) as number } });
+    expect(truth.sides.p2.slotConditions).toEqual({ futuremove: { move: 'futuresight', by: 'Slowking', endingTurn: 2, order: expect.any(Number) as number } });
     expect(truth.sides.p1.slotConditions).toEqual({});
   });
 
@@ -614,6 +620,7 @@ describe('truthOf', () => {
       status: '',
       gender: 'F',
       transformed: false,
+      transformedInto: null,
       // Pikachu's base stats 55, 40, 50, 50, 90 at level 50 with this set; Jolly raises Speed and lowers Sp. Atk.
       stats: { atk: 107, def: 61, spa: 49, spd: 70, spe: 156 },
     });

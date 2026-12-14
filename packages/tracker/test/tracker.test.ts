@@ -43,8 +43,8 @@ describe('tracker', () => {
       terrain: null,
       fieldEffects: [],
       sides: {
-        p1: { active: null, activeIndex: null, team: [], size: 6, faintedCount: 0, conditions: [], conditionStates: [] },
-        p2: { active: null, activeIndex: null, team: [], size: 6, faintedCount: 0, conditions: [], conditionStates: [] },
+        p1: { active: null, activeIndex: null, team: [], size: 6, faintedCount: 0, teraUsed: false, conditions: [], conditionStates: [] },
+        p2: { active: null, activeIndex: null, team: [], size: 6, faintedCount: 0, teraUsed: false, conditions: [], conditionStates: [] },
       },
     });
   });
@@ -61,6 +61,10 @@ describe('tracker', () => {
       name: 'Blissey',
       firstSpecies: 'Blissey',
       level: 100,
+      gender: 'F',
+      lastItem: '',
+      ateBerry: false,
+      transformedInto: null,
       fainted: false,
       species: 'Blissey',
       hp: 651,
@@ -80,6 +84,10 @@ describe('tracker', () => {
       name: 'Caterpie',
       firstSpecies: 'Caterpie',
       level: 1,
+      gender: 'M',
+      lastItem: '',
+      ateBerry: false,
+      transformedInto: null,
       fainted: false,
       species: 'Caterpie',
       hp: 100,
@@ -305,6 +313,10 @@ describe('tracker', () => {
       name: 'Magikarp',
       firstSpecies: 'Magikarp',
       level: 1,
+      gender: 'M',
+      lastItem: '',
+      ateBerry: false,
+      transformedInto: null,
       fainted: false,
       species: 'Magikarp',
       hp: 100,
@@ -482,6 +494,13 @@ describe('tracker', () => {
       expect(p2(back).team.map((member) => [member.name, member.fainted])).toEqual([['Caterpie', false], ['Morpeko', false]]);
     });
 
+    it('keeps the side Tera use after the Terastallized Pokemon faints', () => {
+      const tracker = started('|-terastallize|p2a: Caterpie|Water', '|-damage|p2a: Caterpie|0 fnt', '|faint|p2a: Caterpie');
+      expect(p2(tracker).teraUsed).toBe(true);
+      expect(p1(tracker).teraUsed).toBe(false);
+      expect(p2(tracker).faintedCount).toBe(1);
+    });
+
     it('keeps the Tera type of the live Pokemon when a fainted entry of its name came before it', () => {
       const tracker = started(
         '|switch|p2a: Morpeko|Morpeko, L81, M|90/100',
@@ -526,6 +545,15 @@ describe('tracker', () => {
     it('an item shown only as it is lost is gone with its id', () => {
       const tracker = started('|-enditem|p2a: Caterpie|Sitrus Berry|[eat]');
       expect(p2(tracker).active!.item).toEqual({ state: 'gone', id: 'sitrusberry', original: true });
+    });
+
+    it('lastItem follows what its holder used up, not what was taken from it', () => {
+      const tracker = started('|-enditem|p2a: Caterpie|Sitrus Berry|[eat]');
+      expect(p2(tracker).active!.lastItem).toBe('sitrusberry');
+      const taken = started('|-enditem|p2a: Caterpie|Leftovers|[silent]|[from] ability: Pickpocket|[of] p2a: Caterpie');
+      expect(p2(taken).active!.lastItem).toBe('');
+      const micle = started('|-enditem|p2a: Caterpie|Micle Berry');
+      expect(p2(micle).active!.lastItem).toBe('');
     });
 
     it('an item that came by Trick is held and not original', () => {

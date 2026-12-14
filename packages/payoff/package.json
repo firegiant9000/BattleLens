@@ -1,0 +1,14 @@
+{
+  "name": "@battlelens/payoff",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "description": "A position as a player sees it, described for the simulator to rebuild, and what a look ahead from it is worth.",
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@battlelens/core": "0.0.0",
+    "@battlelens/player-view": "0.0.0",
+    "@battlelens/sim-adapter": "0.0.0"
+  }
+}
