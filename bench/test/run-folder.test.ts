@@ -90,12 +90,17 @@ async function stoppedRun(): Promise<void> {
 
 async function refusal(reason: RefusalReason, over: Partial<RunOptions>): Promise<void> {
   await stoppedRun();
-  const err = await resumeRun(options(over)).then(
+  const manifests = () => ['player', 'oracle'].map((l) => readFileSync(join(root, l, 'run-1', 'manifest.json'), 'utf8'));
+  const before = manifests();
+  let played = 0;
+  const err = await resumeRun(options({ ...over, playMatch: (m) => (played++, stand(m)) })).then(
     () => undefined,
     (e: unknown) => e,
   );
   expect(err).toBeInstanceOf(RunRefusal);
   expect((err as RunRefusal).reason).toBe(reason);
+  expect(played).toBe(0);
+  expect(manifests()).toEqual(before);
   // Refused: nothing was played and no summary exists.
   expect(existsSync(join(root, 'player', 'run-1', 'summary.json'))).toBe(false);
   expect(existsSync(join(root, 'oracle', 'run-1', 'summary.json'))).toBe(false);
@@ -208,6 +213,80 @@ describe('run folder: files are whole or absent, and never overwritten', () => {
 
   it('resume of a run that was never started is refused', async () => {
     await expect(resumeRun(options())).rejects.toMatchObject({ reason: 'missing' });
+  });
+});
+
+describe('run folder: fixes of review round 1', () => {
+  it('a crash between two summaries is resumable and equals an unstopped run', async () => {
+    const plain = mkdtempSync(join(tmpdir(), 'run-folder-plain-'));
+    try {
+      await startRun(options({ resultsRoot: plain }));
+      await expect(
+        startRun(
+          options({
+            renameFile: (from, to) => {
+              if (to.includes('oracle') && to.endsWith('summary.json')) throw new Error('crash');
+              renameSync(from, to);
+            },
+          }),
+        ),
+      ).rejects.toThrow('crash');
+      expect(existsSync(join(root, 'player', 'run-1', 'summary.json'))).toBe(true);
+      expect(existsSync(join(root, 'oracle', 'run-1', 'summary.json'))).toBe(false);
+      let played = 0;
+      await resumeRun(options({ playMatch: (m) => (played++, stand(m)) }));
+      expect(played).toBe(0);
+      expect(resultFiles(root)).toEqual(resultFiles(plain));
+    } finally {
+      rmSync(plain, { recursive: true, force: true });
+    }
+  });
+
+  it.each(['Manifest', 'SUMMARY'])('refuses the reserved id %s in any case', async (id) => {
+    const spec = { ...SPEC, matches: [{ id, label: 'player' as const, pairs: 1 }] };
+    await expect(startRun(options({ spec }))).rejects.toThrow(/bad match id/);
+  });
+
+  it('refuses ids that differ only in case', async () => {
+    const spec = {
+      ...SPEC,
+      matches: [
+        { id: 'A', label: 'player' as const, pairs: 1 },
+        { id: 'a', label: 'oracle' as const, pairs: 1 },
+      ],
+    };
+    await expect(startRun(options({ spec }))).rejects.toThrow(/listed twice/);
+  });
+
+  it('resumes when a setting holds an undefined-valued key', async () => {
+    const spec = { ...SPEC, settings: { K: 8, extra: undefined } };
+    let played = 0;
+    await expect(
+      startRun(
+        options({
+          spec,
+          playMatch: (m) => {
+            if (played++ === 1) throw new Error('stop');
+            return stand(m);
+          },
+        }),
+      ),
+    ).rejects.toThrow('stop');
+    await resumeRun(options({ spec }));
+    expect(existsSync(join(root, 'player', 'run-1', 'summary.json'))).toBe(true);
+  });
+
+  it('refuses a run name that leaves the results folder', async () => {
+    await expect(startRun(options({ name: '../x' }))).rejects.toThrow(/bad run name/);
+    await expect(resumeRun(options({ name: '../x' }))).rejects.toThrow(/bad run name/);
+  });
+
+  it('refuses a corrupt or foreign manifest with a refusal', async () => {
+    await stoppedRun();
+    writeFileSync(join(root, 'player', 'run-1', 'manifest.json'), '{not json');
+    await expect(resumeRun(options())).rejects.toBeInstanceOf(RunRefusal);
+    writeFileSync(join(root, 'player', 'run-1', 'manifest.json'), '{"salt":"salt-1"}');
+    await expect(resumeRun(options())).rejects.toMatchObject({ reason: 'corrupt' });
   });
 });
 
