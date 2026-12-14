@@ -56,7 +56,7 @@ export function checkSettings(id: string, settings: LookAheadSettings): void {
  * list as it is (the same array).
  */
 export function keptRows(view: PlayerView, rows: RowKinds): readonly LegalAction[] {
-  if (rows.status || !rows.status) return view.legalActions; // STUB
+  if (rows.status && rows.switches && rows.tera) return view.legalActions;
   return view.legalActions.filter((a) => {
     if (a.kind === 'switch') return rows.switches;
     if (a.kind !== 'move') return false;
