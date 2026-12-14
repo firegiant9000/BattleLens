@@ -111,6 +111,12 @@ describe('playMatchWithWorkers', () => {
     await expect(playMatchWithWorkers(options(1.5))).rejects.toThrow(RangeError);
   });
 
+  it('refuses a worker entry that is not an absolute path to an existing script', async () => {
+    await expect(playMatchWithWorkers({ ...options(1), workerEntry: 'entry.ts' })).rejects.toThrow(TypeError);
+    await expect(playMatchWithWorkers({ ...options(1), workerEntry: join(folder, 'missing.mjs') })).rejects.toThrow(TypeError);
+    await expect(playMatchWithWorkers({ ...options(1), workerEntry: join(folder, 'x.txt') })).rejects.toThrow(TypeError);
+  });
+
   it('rejects when a worker dies', async () => {
     await expect(playMatchWithWorkers(options(2, { dieOnCreate: true }))).rejects.toThrow(/exited with code 3/);
   }, 60_000);

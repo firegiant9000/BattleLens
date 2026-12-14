@@ -2,6 +2,8 @@
 // to one worker with the number of its first pair; the records are put back in order of pair and game and
 // pairStatistics is computed once over all of them. A worker that dies, or a playMatch error in a worker,
 // makes the call reject and no records are returned.
+import { existsSync } from 'node:fs';
+import { isAbsolute } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Worker } from 'node:worker_threads';
 import { pairStatistics } from '@battlelens/arena';
@@ -12,6 +14,15 @@ import type { MatchJob, MatchWorkerReply } from './match-worker.js';
 
 export const MAX_WORKERS = 16;
 
+// WARNING: the `import(workerData.entry)` below is a COMPUTED import, inside a string. scripts/check-boundaries.mjs
+// cannot scan it, so the import table does not cover what the entry imports through this line. The entry must be
+// a repo file (it is then scanned on its own, as any file is); playMatchWithWorkers checks that it is an absolute
+// path to an existing .ts, .js, .mts or .mjs file. A design without a computed import: the worker file itself is
+// the fixed entry and takes an agents-module id from a static map of imports.
+//
+// Agents must keep nothing across games or pairs (spec 6.3: "an agent keeps nothing across games", Stage 2 test
+// 14). A worker makes its two agents once and plays all of its block with them, so a stateful agent would give
+// different records for different splits.
 const BOOTSTRAP = `
 const { workerData } = require('node:worker_threads');
 (async () => {
@@ -62,6 +73,9 @@ export async function playMatchWithWorkers(options: PlayMatchWithWorkersOptions)
   const { workers } = options;
   if (!Number.isInteger(workers) || workers < 1 || workers > MAX_WORKERS) {
     throw new RangeError(`playMatchWithWorkers: workers must be an integer from 1 to ${MAX_WORKERS}, got ${String(workers)}`);
+  }
+  if (!isAbsolute(options.workerEntry) || !/\.(m?[jt]s)$/.test(options.workerEntry) || !existsSync(options.workerEntry)) {
+    throw new TypeError(`playMatchWithWorkers: workerEntry must be an absolute path to an existing .ts or .js file, got ${options.workerEntry}`);
   }
   const blocks = blocksOf(options.pairs.length, workers);
   const started: Worker[] = [];

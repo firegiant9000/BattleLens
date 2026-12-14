@@ -14,6 +14,10 @@ export interface AgentContext {
   readonly setTable: unknown;
 }
 
+/**
+ * Agents made by this must keep nothing across games or pairs (spec 6.3, Stage 2 test 14): a worker makes its
+ * two agents once and plays its whole block with them, so state would make records depend on the split.
+ */
 export type CreateAgent = (id: string, context: AgentContext) => Agent;
 
 export interface MatchJob {
