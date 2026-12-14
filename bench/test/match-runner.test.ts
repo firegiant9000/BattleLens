@@ -107,10 +107,10 @@ describe('playMatchWithWorkers', () => {
   });
 
   it('rejects when a worker dies', async () => {
-    await expect(playMatchWithWorkers(options(2, { dieOnCreate: true }))).rejects.toThrow();
+    await expect(playMatchWithWorkers(options(2, { dieOnCreate: true }))).rejects.toThrow(/exited with code 3/);
   }, 60_000);
 
   it('rejects when playMatch throws a MatchError in a worker', async () => {
-    await expect(playMatchWithWorkers(options(2, { throwOnStart: true }))).rejects.toThrow(/MatchError|start failed/);
+    await expect(playMatchWithWorkers(options(2, { throwOnStart: true }))).rejects.toThrow(/MatchError: playMatch: pair \d+ game 0: .*start failed/);
   }, 60_000);
 });
