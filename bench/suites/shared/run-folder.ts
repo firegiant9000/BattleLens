@@ -66,6 +66,7 @@ export type RefusalReason =
   | 'tree-not-clean'
   | 'finished'
   | 'missing'
+  | 'corrupt'
   | 'exists';
 
 export class RunRefusal extends Error {
@@ -105,12 +106,17 @@ function labelsOf(spec: RunSpec): RunLabel[] {
   return LABELS.filter((label) => spec.matches.some((m) => m.label === label));
 }
 
-function validate(spec: RunSpec): void {
+function validate(options: RunOptions): void {
+  const { spec } = options;
+  if (!SAFE_ID.test(options.name) || options.name === '.' || options.name === '..') {
+    throw new RangeError(`run folder: bad run name '${options.name}'`);
+  }
   const seen = new Set<string>();
   for (const m of spec.matches) {
-    if (!SAFE_ID.test(m.id) || RESERVED.has(m.id)) throw new RangeError(`run folder: bad match id '${m.id}'`);
-    if (seen.has(m.id)) throw new RangeError(`run folder: match id '${m.id}' is listed twice`);
-    seen.add(m.id);
+    const key = m.id.toLowerCase();
+    if (!SAFE_ID.test(m.id) || RESERVED.has(key)) throw new RangeError(`run folder: bad match id '${m.id}'`);
+    if (seen.has(key)) throw new RangeError(`run folder: match id '${m.id}' is listed twice`);
+    seen.add(key);
   }
   if (spec.matches.length === 0) throw new RangeError('run folder: the list has no match');
 }
@@ -172,6 +178,8 @@ async function playAndSummarise(options: RunOptions): Promise<RunFolders> {
   }
   for (const label of labelsOf(options.spec)) {
     const folder = folders[label] as string;
+    // A crash between two labels' summaries leaves one of them: the files are whole, so it is kept.
+    if (existsSync(join(folder, 'summary.json'))) continue;
     const files = options.spec.matches
       .filter((m) => m.label === label)
       .map((match) => ({ match, text: readFileSync(join(folder, `${match.id}.json`), 'utf8') }));
@@ -187,7 +195,7 @@ async function playAndSummarise(options: RunOptions): Promise<RunFolders> {
 
 /** Makes the folders and manifests of a new run and plays it. Refuses when a folder of the name exists. */
 export async function startRun(options: RunOptions): Promise<RunFolders> {
-  validate(options.spec);
+  validate(options);
   const labels = labelsOf(options.spec);
   for (const label of labels) {
     const path = folderOf(options, label);
@@ -214,8 +222,32 @@ function refuse(reason: RefusalReason, what: string): never {
   throw new RunRefusal(reason, `refusing to resume: ${what} is not that of the manifest`);
 }
 
+function readManifest(path: string): Manifest {
+  let value: unknown;
+  try {
+    value = JSON.parse(readFileSync(path, 'utf8'));
+  } catch (error) {
+    throw new RunRefusal('corrupt', `refusing to resume: ${path} is not readable JSON (${(error as Error).message})`);
+  }
+  const m = value as Partial<Manifest> | null;
+  const ok =
+    typeof m === 'object' &&
+    m !== null &&
+    typeof m.salt === 'string' &&
+    typeof m.seedRange === 'string' &&
+    Array.isArray(m.matches) &&
+    typeof m.provenance === 'object' &&
+    m.provenance !== null &&
+    typeof m.startedAt === 'string' &&
+    Array.isArray(m.resumedAt);
+  if (!ok) throw new RunRefusal('corrupt', `refusing to resume: ${path} is not a manifest of this module`);
+  return value as Manifest;
+}
+
 function check(manifest: Manifest, options: RunOptions): void {
-  const { spec, env } = options;
+  const { env } = options;
+  // The manifest was through JSON; the spec is put through it too, so undefined-valued keys do not differ.
+  const spec = JSON.parse(JSON.stringify(options.spec)) as RunSpec;
   if (manifest.salt !== spec.salt) refuse('salt', 'the salt');
   if (manifest.seedRange !== spec.seedRange) refuse('seed-range', 'the seed range');
   const shape = (matches: readonly RunMatch[]) => matches.map((m) => [m.id, m.label]);
@@ -232,19 +264,18 @@ function check(manifest: Manifest, options: RunOptions): void {
 
 /** Goes on with a run that has no summary; refuses unless everything the manifest holds is as it is now. */
 export async function resumeRun(options: RunOptions): Promise<RunFolders> {
-  validate(options.spec);
+  validate(options);
   const labels = labelsOf(options.spec);
   const manifests = new Map<RunLabel, Manifest>();
   for (const label of labels) {
     const folder = folderOf(options, label);
     const path = join(folder, 'manifest.json');
     if (!existsSync(path)) throw new RunRefusal('missing', `refusing to resume: ${path} does not exist`);
-    manifests.set(label, JSON.parse(readFileSync(path, 'utf8')) as Manifest);
+    manifests.set(label, readManifest(path));
   }
-  for (const label of labels) {
-    if (existsSync(join(folderOf(options, label), 'summary.json'))) {
-      throw new RunRefusal('finished', `refusing to resume: ${folderOf(options, label)} has its summary`);
-    }
+  // Finished only when every label has its summary; a crash between two summaries leaves a run that can go on.
+  if (labels.every((label) => existsSync(join(folderOf(options, label), 'summary.json')))) {
+    throw new RunRefusal('finished', `refusing to resume: ${folderOf(options, labels[0] as RunLabel)} has its summary`);
   }
   for (const manifest of manifests.values()) check(manifest, options);
   const rename = options.renameFile ?? renameSync;
