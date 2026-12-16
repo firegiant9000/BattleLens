@@ -3,7 +3,9 @@ import { pairStatistics, playMatch } from '@battlelens/arena';
 import type { Provenance } from '@battlelens/arena';
 import { toFormatId } from '@battlelens/core';
 import { createAgent as fixtureCreateAgent } from './fixtures/match-runner-agents.js';
-import { AGENTS_MODULE_IDS } from '../suites/shared/agents-modules.js';
+import { fileURLToPath } from 'node:url';
+import { AGENTS_MODULE_IDS, registerTestAgentsModules } from '../suites/shared/agents-modules.js';
+import { TEST_AGENTS_MODULES } from './fixtures/test-agents-modules.js';
 import { playMatchWithWorkers } from '../suites/shared/match-runner.js';
 import { pairsFor } from '../suites/shared/seeds.js';
 
@@ -22,6 +24,10 @@ const BOOTSTRAP = 12345;
 
 const createAgent = fixtureCreateAgent;
 
+// The test id lives in bench/test's own table, registered here and, in each worker, by the test bootstrap.
+registerTestAgentsModules(TEST_AGENTS_MODULES);
+const TEST_BOOTSTRAP = fileURLToPath(new URL('./fixtures/match-worker-bootstrap-test.mjs', import.meta.url));
+
 function options(workers: number, settings: Record<string, unknown> = {}) {
   return {
     format: FORMAT,
@@ -35,6 +41,7 @@ function options(workers: number, settings: Record<string, unknown> = {}) {
     workers,
     scored: 'faulty',
     bootstrapSeed: BOOTSTRAP,
+    testBootstrap: TEST_BOOTSTRAP,
   };
 }
 
@@ -69,7 +76,7 @@ describe('playMatchWithWorkers', () => {
       await expect(playMatchWithWorkers({ ...options(1), agentsModule: id })).rejects.toThrow(/unknown agents module/);
     }
     await expect(playMatchWithWorkers({ ...options(1), agentsModule: 'nope' })).rejects.toThrow(TypeError);
-    expect(AGENTS_MODULE_IDS).toContain(AGENTS_MODULE);
+    expect(AGENTS_MODULE_IDS).not.toContain(AGENTS_MODULE);
   });
 
   it('rejects when a worker dies', async () => {

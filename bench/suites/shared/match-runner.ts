@@ -35,6 +35,8 @@ export interface PlayMatchWithWorkersOptions {
   /** The id of the agent `pairStatistics` scores. */
   readonly scored: string;
   readonly bootstrapSeed: number;
+  /** Tests only: a worker bootstrap file that registers test agents modules; ignored unless BATTLELENS_TEST_AGENTS=1. */
+  readonly testBootstrap?: string;
 }
 
 export interface MatchResult {
@@ -80,7 +82,9 @@ export async function playMatchWithWorkers(options: PlayMatchWithWorkersOptions)
               pairs: options.pairs.slice(first, first + length),
               firstPair: first,
             };
-            const worker = new Worker(BOOTSTRAP, { workerData: { ...job, agentsModule: options.agentsModule } });
+            // A test bootstrap is honoured only with BATTLELENS_TEST_AGENTS=1; production never sets it.
+            const bootstrap = process.env.BATTLELENS_TEST_AGENTS === '1' && options.testBootstrap ? options.testBootstrap : BOOTSTRAP;
+            const worker = new Worker(bootstrap, { workerData: { ...job, agentsModule: options.agentsModule } });
             started.push(worker);
             let replied = false;
             worker.once('message', (reply: MatchWorkerReply) => {

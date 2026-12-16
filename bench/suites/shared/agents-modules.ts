@@ -11,15 +11,25 @@ export interface AgentsModule {
   readonly createAgent: CreateAgent;
 }
 
-const AGENTS_MODULES = {
-  // The agents of bench/test/match-runner.test.ts ('steady' and 'faulty'), which have no other use.
-  'match-runner-test': () => import('../../test/fixtures/match-runner-agents.js'),
-} satisfies Record<string, () => Promise<AgentsModule>>;
+type AgentsModuleTable = Record<string, () => Promise<AgentsModule>>;
 
+const AGENTS_MODULES: AgentsModuleTable = {};
+
+// Tests add their own static table with registerTestAgentsModules, and only with BATTLELENS_TEST_AGENTS=1 (vitest
+// sets it). Nothing here imports bench/test: the test's own worker entry registers its table in the worker thread.
+const TESTING = (): boolean => process.env.BATTLELENS_TEST_AGENTS === '1';
+const TEST_AGENTS_MODULES: AgentsModuleTable = {};
+
+export function registerTestAgentsModules(table: AgentsModuleTable): void {
+  if (!TESTING()) throw new Error('registerTestAgentsModules: BATTLELENS_TEST_AGENTS=1 is not set');
+  Object.assign(TEST_AGENTS_MODULES, table);
+}
+
+/** The production ids only; test ids are never listed in an error. */
 export const AGENTS_MODULE_IDS: readonly string[] = Object.keys(AGENTS_MODULES);
 
-export function isAgentsModuleId(id: unknown): id is keyof typeof AGENTS_MODULES {
-  return typeof id === 'string' && Object.hasOwn(AGENTS_MODULES, id);
+export function isAgentsModuleId(id: unknown): id is string {
+  return typeof id === 'string' && (Object.hasOwn(AGENTS_MODULES, id) || (TESTING() && Object.hasOwn(TEST_AGENTS_MODULES, id)));
 }
 
 /** Loads the agents module with this id; an id that is not in the table is refused with a TypeError. */
@@ -27,5 +37,5 @@ export async function loadAgentsModule(id: string): Promise<AgentsModule> {
   if (!isAgentsModuleId(id)) {
     throw new TypeError(`unknown agents module ${JSON.stringify(id)}; the known ids are ${AGENTS_MODULE_IDS.join(', ')}`);
   }
-  return AGENTS_MODULES[id]();
+  return (Object.hasOwn(AGENTS_MODULES, id) ? AGENTS_MODULES : TEST_AGENTS_MODULES)[id]!();
 }
