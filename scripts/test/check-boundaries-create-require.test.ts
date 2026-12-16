@@ -62,6 +62,9 @@ const bypasses: Array<[string, string]> = [
   ['default-import', "import M from 'module';\nexport const x = M;\n"],
   ['get-builtin-module', "export const m = process.getBuiltinModule('module');\n"],
   ['escaped-specifier', "import * as M from 'node:\\u006dodule';\nexport const x = M;\n"],
+  ['template-escaped-specifier', "export const m = await import(`node:\\u006dodule`);\n"],
+  ['template-plain-specifier', "export const m = await import(`node:module`);\n"],
+  ['export-star', "export * from 'node:module';\n"],
   ['require-module', "declare const require: any;\nexport const m = require('node:module');\n"],
 ];
 
@@ -77,6 +80,33 @@ it('decodes escapes in a forbidden third-party specifier', () => {
   const result = check('escaped-third-party', "import * as ps from 'pokemon-\\u0073howdown';\nexport const x = ps;\n");
   expect(result.status).toBe(1);
   expect(result.stdout).toContain('THIRD-PARTY');
+});
+
+it('decodes escapes in a template specifier for the third-party rule', () => {
+  const result = check('template-third-party', "export const m = await import(`pokemon-\\u0073howdown`);\n");
+  expect(result.status).toBe(1);
+  expect(result.stdout).toContain('THIRD-PARTY');
+});
+
+it('does not decode an escaped backslash', () => {
+  const str = check('escaped-backslash-str', "export const m = await import('node:\\\\u006dodule');\n");
+  expect(str.stdout).not.toContain('CREATE-REQUIRE');
+  const tpl = check('escaped-backslash-tpl', "export const m = await import(`node:\\\\u006dodule`);\n");
+  expect(tpl.stdout).not.toContain('CREATE-REQUIRE');
+});
+
+it('does not crash on malformed escapes', () => {
+  const sources = [
+    "export const a = 'x\\u12y';\nexport const b = `x\\u12y`;\n",
+    "export const a = '\\u{110000}';\nexport const b = `\\u{110000}`;\n",
+    "export const a = '\\xZ';\nexport const b = `\\xZ`;\nexport const \\u12 = 1;\n",
+  ];
+  sources.forEach((source, n) => {
+    const result = check(`malformed-${n}`, source);
+    expect(result.error).toBeUndefined();
+    expect([0, 1]).toContain(result.status);
+    expect(result.stderr).toBe('');
+  });
 });
 
 it('does not flag createRequire in a comment or in a test folder', () => {

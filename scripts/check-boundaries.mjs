@@ -36,7 +36,10 @@
 // appear inside strings, template text, comments or regular expressions are not seen. Known limits: a regex
 // after ")" is recognised only after the condition of if/while/for/with, and a regex right after "}" is read
 // as a division (a misread like this usually shows up as UNREADABLE); JSX is not understood; \u and \x escapes
-// are decoded in names and strings, other escapes and template text are not;.catch(() => undefined), .catch(noop) and .then(ok, () => {}) are not
+// are decoded in names, strings and templates without substitutions, other escapes and template text with
+// substitutions are not; a token checker cannot see a concatenated or computed getBuiltinModule key
+// (process['getBuiltin'+'Module']), process.binding or process.mainModule?.require, which are accepted under
+// the no-untrusted-agents ruling; .catch(() => undefined), .catch(noop) and .then(ok, () => {}) are not
 // treated as empty handlers; globalThis['fetch'](u), aliases of fetch and a call written with type arguments
 // (fetch<T>(u), which does not type-check for the global) are not seen.
 //
@@ -111,6 +114,32 @@ function readUnicodeEscape(src, i) {
   const code = parseInt(m[1] ?? m[2], 16);
   if (code > 0x10ffff) return null;
   return { text: String.fromCodePoint(code), end: i + m[0].length };
+}
+
+/** Decodes \u, \u{} and \x escapes in raw template text; any other backslash pair (such as "\\") is kept as written. */
+function decodeEscapes(text) {
+  let out = '';
+  for (let k = 0; k < text.length; ) {
+    if (text[k] !== '\\') {
+      out += text[k++];
+      continue;
+    }
+    if (text[k + 1] === 'u') {
+      const esc = readUnicodeEscape(text, k);
+      if (esc !== null) {
+        out += esc.text;
+        k = esc.end;
+        continue;
+      }
+    } else if (text[k + 1] === 'x' && /^[0-9a-fA-F]{2}$/.test(text.slice(k + 2, k + 4))) {
+      out += String.fromCharCode(parseInt(text.slice(k + 2, k + 4), 16));
+      k += 4;
+      continue;
+    }
+    out += text.slice(k, k + 2);
+    k += 2;
+  }
+  return out;
 }
 
 /** Returns { tokens, open } where open lists what was still open at the end of the file: { what, line }. */
@@ -247,7 +276,7 @@ function tokenize(src) {
       const seg = readTemplateText();
       if (seg.eof) open.push({ what: 'template literal left open', line: start });
       if (seg.closed) {
-        add('str', seg.text, start);
+        add('str', decodeEscapes(seg.text), start);
       } else {
         add('tpl', null, start);
         add('p', '${', line);
@@ -742,7 +771,7 @@ function checkFile(rel, source, problems) {
     }
 
     if (inPackages) {
-      const bare =(spec.startsWith('node:') ? spec.slice(5) : spec).split('/')[0];
+      const bare = (spec.startsWith('node:') ? spec.slice(5) : spec).split('/')[0];
       if (NETWORK_MODULES.has(bare)) add('NETWORK', imp.line, `imports '${spec}'; packages/ must not use the network`);
     }
   }
