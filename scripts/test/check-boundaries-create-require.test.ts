@@ -1,0 +1,67 @@
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, beforeAll, expect, it } from 'vitest';
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const script = path.join(repoRoot, 'scripts', 'check-boundaries.mjs');
+
+// The violating source texts live inside strings, so the check of the real repository does not see them.
+let base: string;
+
+beforeAll(() => {
+  base = mkdtempSync(path.join(tmpdir(), 'battlelens-create-require-'));
+});
+
+afterAll(() => {
+  rmSync(base, { recursive: true, force: true });
+});
+
+/** Runs the check on a temporary root holding one source file in the package of the player-view agents. */
+function check(name: string, source: string) {
+  const root = path.join(base, name);
+  const dir = path.join(root, 'packages', 'reasoning-agents', 'src');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(path.join(dir, 'x.ts'), source);
+  return spawnSync(process.execPath, [script, root], { encoding: 'utf8', shell: false });
+}
+
+it('refuses the simulator loaded through createRequire in a player-view package, as it refuses the import', () => {
+  const imported = check('static', "import * as ps from 'pokemon-showdown';\nexport const x = ps;\n");
+  expect(imported.status).toBe(1);
+
+  const required = check(
+    'create-require',
+    "import { createRequire } from 'node:module';\nexport const ps = createRequire(import.meta.url)('pokemon-showdown');\n",
+  );
+  expect(required.status).toBe(1);
+  expect(required.stdout).toContain('CREATE-REQUIRE');
+});
+
+it('refuses createRequire through an alias, a namespace and a string key', () => {
+  const alias = check(
+    'alias',
+    "import { createRequire } from 'node:module';\nconst req = createRequire(import.meta.url);\nexport const ps = req('pokemon-showdown');\n",
+  );
+  expect(alias.status).toBe(1);
+  expect(alias.stdout).toContain('CREATE-REQUIRE');
+
+  const namespace = check('namespace', "import * as m from 'node:module';\nexport const r = m.createRequire(import.meta.url);\n");
+  expect(namespace.status).toBe(1);
+
+  const key = check('key', "import * as m from 'node:module';\nexport const r = m['createRequire'](import.meta.url);\n");
+  expect(key.status).toBe(1);
+});
+
+it('does not flag createRequire in a comment or in a test folder', () => {
+  const comment = check('comment', "// createRequire is not used here\nexport const x = 1;\n");
+  expect(comment.status).toBe(0);
+
+  const root = path.join(base, 'in-test');
+  const dir = path.join(root, 'packages', 'reasoning-agents', 'test');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(path.join(dir, 'x.ts'), "import { createRequire } from 'node:module';\nexport const r = createRequire(import.meta.url);\n");
+  expect(spawnSync(process.execPath, [script, root], { encoding: 'utf8', shell: false }).status).toBe(0);
+});

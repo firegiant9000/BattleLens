@@ -295,7 +295,7 @@ exists only to test that a wrong feed is caught.
 | `payoff` only rebuilds a position and plays a turn in it | review | the check pins which `sim-adapter` names it may import (rule `SYMBOL-IMPORT`) and the exports test pins what it offers, but nothing checks what it does with `rebuild`, `choose`, `truthOf` or `requestOf`. That it never reaches a real battle, a seed or a record is held by review |
 | A cast of a battle handle (`SimBattle`) to the simulator's object | review | the type is opaque and the adapter's interface takes it, but at run time it is the simulator's object. A cast in `payoff`, `testkit`, `bench/` or elsewhere would reach `toJSON`, `fromJSON` and the state behind them. The boundary check does not see a cast |
 | A dataset builder drops every compromised record | review | no builder exists; the rule is in `docs/ARCHITECTURE.md`, section 3 |
-| An agent does not reach the battle, `sim-adapter` or the fixture teams at run time | review | the boundary check sees only static `@battlelens/*` specifiers; a runtime `require` (`createRequire`) or a file read (`node:fs`) from `agents` is not flagged |
+| An agent does not reach the battle, `sim-adapter` or the fixture teams at run time | review | the boundary check sees only static `@battlelens/*` specifiers; `createRequire` in `packages/` is refused (CREATE-REQUIRE), but a file read (`node:fs`) from `agents` is not flagged |
 | No wall-clock value in an assertion | review | decision 0011 |
 
 ## 7. Safety rules

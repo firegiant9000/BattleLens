@@ -20,6 +20,8 @@
 //   LEAVES-PACKAGE   a relative import in packages/<name>/ that resolves outside it
 //   PRESERVED        a relative import into research/ or experiments/
 //   NETWORK          network modules, fetch(), WebSocket, XMLHttpRequest, EventSource in packages/
+//   CREATE-REQUIRE   any mention of createRequire in packages/ outside test/: the function it returns loads
+//                    modules (a plain call, or through an alias) that the import rules above cannot see
 //   COMPUTED-IMPORT  import() or require() whose argument is not one string literal
 //   EMPTY-CATCH      a catch block or a .catch(handler) with nothing but comments or ";" in it
 //   UNREADABLE       a file the lexer cannot read to the end: it ends inside a template, a "${" or a block
@@ -618,6 +620,15 @@ function findNetworkUses(tokens) {
   return uses;
 }
 
+/** Lines of every mention of createRequire, as a name or as a string key (ns['createRequire']). */
+function findCreateRequire(tokens) {
+  const lines = [];
+  for (const tok of tokens) {
+    if ((tok.t === 'id' || tok.t === 'str') && tok.v === 'createRequire') lines.push(tok.line);
+  }
+  return lines;
+}
+
 // ---------------------------------------------------------------------------------------------------------
 // File walking and the rules.
 
@@ -703,6 +714,11 @@ function checkFile(rel, source, problems) {
 
   if (inPackages) {
     for (const use of findNetworkUses(tokens)) add('NETWORK', use.line, `${use.detail}; packages/ must not use the network`);
+  }
+  if (inPackages && !isTest) {
+    for (const line of findCreateRequire(tokens)) {
+      add('CREATE-REQUIRE', line, 'createRequire is not allowed in packages/ (outside test/): a function made by it loads modules the import check cannot see');
+    }
   }
   for (const line of findEmptyCatches(tokens)) {
     add('EMPTY-CATCH', line, 'catch block has no code; handle the error or let it propagate');
