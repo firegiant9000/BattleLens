@@ -20,8 +20,10 @@
 //   LEAVES-PACKAGE   a relative import in packages/<name>/ that resolves outside it
 //   PRESERVED        a relative import into research/ or experiments/
 //   NETWORK          network modules, fetch(), WebSocket, XMLHttpRequest, EventSource in packages/
-//   CREATE-REQUIRE   any mention of createRequire in packages/ outside test/: the function it returns loads
-//                    modules (a plain call, or through an alias) that the import rules above cannot see
+//   CREATE-REQUIRE   in packages/ outside test/: any import, re-export, require() or import() of 'module' or
+//                    'node:module', and any mention of createRequire or getBuiltinModule (a name or a string
+//                    key). \u escapes in names and strings are decoded first. It removes the capability to
+//                    build a require function the import rules above cannot see
 //   COMPUTED-IMPORT  import() or require() whose argument is not one string literal
 //   EMPTY-CATCH      a catch block or a .catch(handler) with nothing but comments or ";" in it
 //   UNREADABLE       a file the lexer cannot read to the end: it ends inside a template, a "${" or a block
@@ -33,8 +35,8 @@
 // The checks run over tokens from a small lexer, never over raw text, so imports or empty catches that
 // appear inside strings, template text, comments or regular expressions are not seen. Known limits: a regex
 // after ")" is recognised only after the condition of if/while/for/with, and a regex right after "}" is read
-// as a division (a misread like this usually shows up as UNREADABLE); JSX is not understood; escapes inside
-// import specifiers are not decoded; .catch(() => undefined), .catch(noop) and .then(ok, () => {}) are not
+// as a division (a misread like this usually shows up as UNREADABLE); JSX is not understood; \u and \x escapes
+// are decoded in names and strings, other escapes and template text are not;.catch(() => undefined), .catch(noop) and .then(ok, () => {}) are not
 // treated as empty handlers; globalThis['fetch'](u), aliases of fetch and a call written with type arguments
 // (fetch<T>(u), which does not type-check for the global) are not seen.
 //
@@ -101,6 +103,15 @@ const byCodeUnit = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const isIdStart = (c) => /[A-Za-z_$]/.test(c) || c.charCodeAt(0) > 127;
 const isIdPart = (c) => /[A-Za-z0-9_$]/.test(c) || c.charCodeAt(0) > 127;
 const isDigit = (c) => c >= '0' && c <= '9';
+
+/** Decodes "\uXXXX" or "\u{X...}" at index i: { text, end } or null when it is not a valid escape. */
+function readUnicodeEscape(src, i) {
+  const m = /^\\u(?:([0-9a-fA-F]{4})|\{([0-9a-fA-F]{1,6})\})/.exec(src.slice(i, i + 12));
+  if (m === null) return null;
+  const code = parseInt(m[1] ?? m[2], 16);
+  if (code > 0x10ffff) return null;
+  return { text: String.fromCodePoint(code), end: i + m[0].length };
+}
 
 /** Returns { tokens, open } where open lists what was still open at the end of the file: { what, line }. */
 function tokenize(src) {
@@ -207,6 +218,13 @@ function tokenize(src) {
           if (src[i + 1] === '\r' && src[i + 2] === '\n') {
             line++;
             i += 3;
+          } else if (src[i + 1] === 'u' && readUnicodeEscape(src, i) !== null) {
+            const esc = readUnicodeEscape(src, i);
+            value += esc.text;
+            i = esc.end;
+          } else if (src[i + 1] === 'x' && /^[0-9a-fA-F]{2}$/.test(src.slice(i + 2, i + 4))) {
+            value += String.fromCharCode(parseInt(src.slice(i + 2, i + 4), 16));
+            i += 4;
           } else {
             if (src[i + 1] === '\n') line++;
             value += src[i + 1] ?? '';
@@ -276,10 +294,23 @@ function tokenize(src) {
       }
       while (i < n && isIdPart(src[i])) i++;
       add('re', null, start);
-    } else if (isIdStart(c)) {
-      const s = i;
-      while (i < n && isIdPart(src[i])) i++;
-      add('id', src.slice(s, i), line);
+    } else if (isIdStart(c) || (c === '\\' && src[i + 1] === 'u')) {
+      let name = '';
+      while (i < n) {
+        if (src[i] === '\\' && src[i + 1] === 'u') {
+          const esc = readUnicodeEscape(src, i);
+          if (esc === null) break;
+          name += esc.text;
+          i = esc.end;
+        } else if (isIdPart(src[i])) {
+          name += src[i];
+          i++;
+        } else break;
+      }
+      if (name === '') {
+        add('p', c, line);
+        i++;
+      } else add('id', name, line);
     } else if (isDigit(c) || (c === '.' && isDigit(src[i + 1] ?? ''))) {
       const s = i;
       i++;
@@ -620,11 +651,11 @@ function findNetworkUses(tokens) {
   return uses;
 }
 
-/** Lines of every mention of createRequire, as a name or as a string key (ns['createRequire']). */
+/** Every mention of createRequire or getBuiltinModule, as a name or as a string key (ns['createRequire']). */
 function findCreateRequire(tokens) {
   const lines = [];
   for (const tok of tokens) {
-    if ((tok.t === 'id' || tok.t === 'str') && tok.v === 'createRequire') lines.push(tok.line);
+    if ((tok.t === 'id' || tok.t === 'str') && (tok.v === 'createRequire' || tok.v === 'getBuiltinModule')) lines.push({ line: tok.line, name: tok.v });
   }
   return lines;
 }
@@ -706,8 +737,12 @@ function checkFile(rel, source, problems) {
       }
     }
 
+    if (inPackages && !isTest && (spec === 'module' || spec === 'node:module')) {
+      add('CREATE-REQUIRE', imp.line, `imports '${spec}'; node:module is not allowed in packages/ (outside test/): it hands out a require function the import check cannot see`);
+    }
+
     if (inPackages) {
-      const bare = (spec.startsWith('node:') ? spec.slice(5) : spec).split('/')[0];
+      const bare =(spec.startsWith('node:') ? spec.slice(5) : spec).split('/')[0];
       if (NETWORK_MODULES.has(bare)) add('NETWORK', imp.line, `imports '${spec}'; packages/ must not use the network`);
     }
   }
@@ -716,8 +751,8 @@ function checkFile(rel, source, problems) {
     for (const use of findNetworkUses(tokens)) add('NETWORK', use.line, `${use.detail}; packages/ must not use the network`);
   }
   if (inPackages && !isTest) {
-    for (const line of findCreateRequire(tokens)) {
-      add('CREATE-REQUIRE', line, 'createRequire is not allowed in packages/ (outside test/): a function made by it loads modules the import check cannot see');
+    for (const { line, name } of findCreateRequire(tokens)) {
+      add('CREATE-REQUIRE', line, `${name} is not allowed in packages/ (outside test/): it loads modules the import check cannot see`);
     }
   }
   for (const line of findEmptyCatches(tokens)) {

@@ -55,6 +55,30 @@ it('refuses createRequire through an alias, a namespace and a string key', () =>
   expect(key.status).toBe(1);
 });
 
+const bypasses: Array<[string, string]> = [
+  ['escaped-identifier', "import * as m from 'node:module';\nexport const ps = m.create\\u0052equire(import.meta.url)('pokemon-showdown');\n"],
+  ['escaped-key', "const m: any = {};\nexport const r = m['create\\u0052equire'];\n"],
+  ['namespace-import-only', "import * as M from 'node:module';\nexport const x = M;\n"],
+  ['default-import', "import M from 'module';\nexport const x = M;\n"],
+  ['get-builtin-module', "export const m = process.getBuiltinModule('module');\n"],
+  ['escaped-specifier', "import * as M from 'node:\\u006dodule';\nexport const x = M;\n"],
+  ['require-module', "declare const require: any;\nexport const m = require('node:module');\n"],
+];
+
+for (const [name, source] of bypasses) {
+  it(`refuses the bypass ${name}`, () => {
+    const result = check(name, source);
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain('CREATE-REQUIRE');
+  });
+}
+
+it('decodes escapes in a forbidden third-party specifier', () => {
+  const result = check('escaped-third-party', "import * as ps from 'pokemon-\\u0073howdown';\nexport const x = ps;\n");
+  expect(result.status).toBe(1);
+  expect(result.stdout).toContain('THIRD-PARTY');
+});
+
 it('does not flag createRequire in a comment or in a test folder', () => {
   const comment = check('comment', "// createRequire is not used here\nexport const x = 1;\n");
   expect(comment.status).toBe(0);
