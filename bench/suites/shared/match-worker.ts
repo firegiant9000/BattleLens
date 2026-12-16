@@ -2,8 +2,9 @@
 // set table, the salt, the provenance and its pairs with the number of the first one. It makes the agents
 // itself, calls playMatch, and posts { ok: true, records } or { ok: false, name, message } once.
 //
-// A suite gives the runner a worker entry: a small module that imports `serveMatchJob` from here and calls it
-// with the suite's own `createAgent`. The runner starts that entry in a worker thread.
+// The worker entry is fixed (match-worker-entry.ts). A suite makes its agents available by adding an agents
+// module, which exports `createAgent`, to the static table in agents-modules.ts; the caller of the runner names
+// it by id. The entry calls `serveMatchJob` from here with that module's `createAgent`.
 import { parentPort, workerData } from 'node:worker_threads';
 import { playMatch } from '@battlelens/arena';
 import type { Agent, GameRecord, MatchPair, Provenance } from '@battlelens/arena';
