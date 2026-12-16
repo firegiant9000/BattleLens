@@ -290,6 +290,44 @@ describe('run folder: fixes of review round 1', () => {
   });
 });
 
+describe('run folder: fixes of review round 2', () => {
+  it('replays a match whose file is empty or cut short, and ends equal to an uninterrupted run', async () => {
+    const plain = mkdtempSync(join(tmpdir(), 'run-folder-plain-'));
+    try {
+      await startRun(options({ resultsRoot: plain }));
+      await stoppedRun();
+      // a-vs-b is whole; make e-vs-f and c-vs-d bad files, as a crash could leave them.
+      const half = join(root, 'player', 'run-1', 'e-vs-f.json');
+      const empty = join(root, 'oracle', 'run-1', 'c-vs-d.json');
+      writeFileSync(half, '{"a":');
+      writeFileSync(empty, '');
+      const played: string[] = [];
+      await resumeRun(options({ playMatch: (m) => (played.push(m.id), stand(m)) }));
+      expect(played).toEqual(['c-vs-d', 'e-vs-f']);
+      expect(resultFiles(root)).toEqual(resultFiles(plain));
+    } finally {
+      rmSync(plain, { recursive: true, force: true });
+    }
+  });
+
+  it.each(['nul', 'CON', 'com1.x', 'lpt9', 'Aux.json'])('refuses the Windows device name %s as a match id and a run name', async (id) => {
+    const spec = { ...SPEC, matches: [{ id, label: 'player' as const, pairs: 1 }] };
+    await expect(startRun(options({ spec }))).rejects.toThrow(/bad match id/);
+    await expect(startRun(options({ name: id }))).rejects.toThrow(/bad run name/);
+  });
+
+  it.each([[[null]], [[{}]], [[{ id: 'a', label: 'player' }]], [[{ id: 1, label: 'player', pairs: 1 }]]])(
+    'refuses a manifest whose matches are %j with a corrupt refusal',
+    async (matches) => {
+      await stoppedRun();
+      const path = join(root, 'player', 'run-1', 'manifest.json');
+      const manifest = JSON.parse(readFileSync(path, 'utf8'));
+      writeFileSync(path, JSON.stringify({ ...manifest, matches }));
+      await expect(resumeRun(options())).rejects.toMatchObject({ reason: 'corrupt' });
+    },
+  );
+});
+
 describe('run folder: times', () => {
   it('the manifest keeps the start time and lists the resume times; no other file holds a time', async () => {
     await stoppedRun();

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
@@ -49,6 +49,11 @@ export interface RunOptions {
   readonly playMatch: (match: RunMatch) => string | Promise<string>;
   /** Text of a label's summary from that label's match files, in list order. */
   readonly summarise?: (files: readonly { readonly match: RunMatch; readonly text: string }[]) => string;
+  /**
+   * Whether an existing match file is whole; one that is not is removed and replayed. Callers whose files are
+   * records pass a check on parseRecordLine for every line; the default is non-empty and ending in a newline.
+   */
+  readonly isWholeFile?: (text: string, match: RunMatch) => boolean;
   /** Tests replace it to stop a write. */
   readonly renameFile?: (from: string, to: string) => void;
 }
@@ -99,6 +104,8 @@ interface Manifest {
 const LABELS: readonly RunLabel[] = ['player', 'oracle'];
 const SAFE_ID = /^[A-Za-z0-9._-]+$/;
 const RESERVED = new Set(['manifest', 'summary']);
+// Windows opens these names (with or without an extension) as devices, not files.
+const DEVICE_NAME = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
 
 const pretty = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;
 
@@ -108,13 +115,13 @@ function labelsOf(spec: RunSpec): RunLabel[] {
 
 function validate(options: RunOptions): void {
   const { spec } = options;
-  if (!SAFE_ID.test(options.name) || options.name === '.' || options.name === '..') {
+  if (!SAFE_ID.test(options.name) || options.name === '.' || options.name === '..' || DEVICE_NAME.test(options.name)) {
     throw new RangeError(`run folder: bad run name '${options.name}'`);
   }
   const seen = new Set<string>();
   for (const m of spec.matches) {
     const key = m.id.toLowerCase();
-    if (!SAFE_ID.test(m.id) || RESERVED.has(key)) throw new RangeError(`run folder: bad match id '${m.id}'`);
+    if (!SAFE_ID.test(m.id) || RESERVED.has(key) || DEVICE_NAME.test(m.id)) throw new RangeError(`run folder: bad match id '${m.id}'`);
     if (seen.has(key)) throw new RangeError(`run folder: match id '${m.id}' is listed twice`);
     seen.add(key);
   }
@@ -127,7 +134,7 @@ function writeWhole(folder: string, file: string, text: string, rename: (from: s
   if (existsSync(target)) throw new RunRefusal('exists', `refusing to overwrite ${target}`);
   const temporary = join(folder, `.${file}.tmp`);
   try {
-    writeFileSync(temporary, text);
+    writeSynced(temporary, text);
     rename(temporary, target);
   } catch (error) {
     rmSync(temporary, { force: true });
@@ -135,12 +142,26 @@ function writeWhole(folder: string, file: string, text: string, rename: (from: s
   }
 }
 
+/** Writes the text and flushes it to disk before the file is closed, so a rename never publishes unwritten bytes. */
+function writeSynced(path: string, text: string): void {
+  const fd = openSync(path, 'w');
+  try {
+    writeSync(fd, text);
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** Default test of a match file: not empty and ends at a line end, as every file the runs write does. */
+const wholeText = (text: string): boolean => text.length > 0 && text.endsWith('\n');
+
 /** Replaces the manifest: whole or unchanged, by write and rename. */
 function replaceManifest(folder: string, manifest: Manifest, rename: (from: string, to: string) => void): void {
   const target = join(folder, 'manifest.json');
   const temporary = join(folder, '.manifest.json.tmp');
   try {
-    writeFileSync(temporary, pretty(manifest));
+    writeSynced(temporary, pretty(manifest));
     rename(temporary, target);
   } catch (error) {
     rmSync(temporary, { force: true });
@@ -172,7 +193,12 @@ async function playAndSummarise(options: RunOptions): Promise<RunFolders> {
   for (const label of labelsOf(options.spec)) folders[label] = folderOf(options, label);
   for (const match of options.spec.matches) {
     const folder = folders[match.label] as string;
-    if (existsSync(join(folder, `${match.id}.json`))) continue;
+    const file = join(folder, `${match.id}.json`);
+    if (existsSync(file)) {
+      // A file a crash left empty or cut short counts as missing: it is removed and the match is played again.
+      if ((options.isWholeFile ?? wholeText)(readFileSync(file, 'utf8'), match)) continue;
+      rmSync(file);
+    }
     const text = await options.playMatch(match);
     writeWhole(folder, `${match.id}.json`, text, rename);
   }
@@ -222,6 +248,17 @@ function refuse(reason: RefusalReason, what: string): never {
   throw new RunRefusal(reason, `refusing to resume: ${what} is not that of the manifest`);
 }
 
+function isRunMatch(value: unknown): value is RunMatch {
+  if (typeof value !== 'object' || value === null) return false;
+  const m = value as Partial<Record<keyof RunMatch, unknown>>;
+  return (
+    typeof m.id === 'string' &&
+    (m.label === 'player' || m.label === 'oracle') &&
+    typeof m.pairs === 'number' &&
+    Number.isInteger(m.pairs)
+  );
+}
+
 function readManifest(path: string): Manifest {
   let value: unknown;
   try {
@@ -236,6 +273,7 @@ function readManifest(path: string): Manifest {
     typeof m.salt === 'string' &&
     typeof m.seedRange === 'string' &&
     Array.isArray(m.matches) &&
+    m.matches.every(isRunMatch) &&
     typeof m.provenance === 'object' &&
     m.provenance !== null &&
     typeof m.startedAt === 'string' &&
