@@ -739,6 +739,31 @@ describe('rebuild', () => {
       expect(shield(rebuilt)).toBe('Aegislash');
     });
 
+    // T01-4. Sleep Clause skips a sleeper whose sleep it gave itself (Rest); one with any other source blocks the next sleep.
+    it('a benched sleeper from Rest does not count for Sleep Clause; one put to sleep by the foe does', () => {
+      const snorlax = lines('Snorlax', ['Ability: Thick Fat'], ['Body Slam']);
+      const blissey = lines('Blissey', ['Ability: Natural Cure'], ['Soft-Boiled']);
+      const amoonguss = lines('Amoonguss', ['Ability: Regenerator'], ['Spore', 'Protect']);
+      const real = create({ format: RANDOM, seed: seed4(21), teams: { p1: importTeam(`${snorlax}\n\n${blissey}`), p2: importTeam(amoonguss) } });
+      // A random battle has no team preview: this plays turn 1, with no one put to sleep.
+      step(real, { p1: { kind: 'move', slot: 1 }, p2: { kind: 'move', slot: 2 } });
+      expect(team(real, 'p1').map((p) => p.status)).toEqual(['', '']);
+      const d = viewOf(real, 'p1');
+      const benchAsleep = (edit: Partial<PositionPokemon>): PositionDescription => ({
+        ...d,
+        looking: { ...d.looking, team: d.looking.team.map((p) => (p.active ? p : ({ ...p, status: 'slp', statusBegan: null, ...edit } as typeof p))) },
+      });
+      const sporedStatus = (description: PositionDescription) => {
+        const rebuilt = rebuild(description);
+        step(rebuilt, { p1: { kind: 'move', slot: 1 }, p2: { kind: 'move', slot: 1 } });
+        return { status: team(rebuilt, 'p1').find((p) => p.name === 'Snorlax')?.status, log: logOf(rebuilt).join('\n') };
+      };
+      const rested = sporedStatus(benchAsleep({ statusSource: 'rest' }));
+      expect(rested.status, rested.log).toBe('slp');
+      const foe = sporedStatus(benchAsleep({}));
+      expect(foe.status, foe.log).toBe('');
+    });
+
     describe('sleep', () => {
       const sleeper = lines('Blissey @ Leftovers', ['Ability: Natural Cure'], ['Rest', 'Seismic Toss']);
       const asleep = (real: SimBattle, edit: Partial<PositionPokemon>, seed?: number): PositionDescription => {

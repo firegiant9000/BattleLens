@@ -73,6 +73,7 @@ function viewMon(hp: number, maxHp: number, moves: string[]): TrackedPokemon {
     moveUses: Object.fromEntries(moves.map((move) => [move, 0])),
     enteredTurn: null,
     statusBegan: null,
+    statusSource: null,
     effects: [],
   };
 }

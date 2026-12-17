@@ -71,7 +71,10 @@ Wave 8 of the implementation plan for Stage 2 (branch `stage2/payoff`).
      switching out did; the real figure is that or one more, so this is an approximation.
    - `lastItem`, `ateBerry` and `transformedInto` come from the tracker, and `baseSpecies` (the first species seen) when
      transformed; a transformed Pokémon is described with the species it copied.
-   - `statusSource`, `statusAttempts`, `types`, `illusion` and `baseAbility` are left unset, and `rebuild` falls back.
+   - `statusSource` is the move the `-status` line of a `slp` or `tox` named (`rest` from `[from] move: Rest`), which the
+     tracker keeps; it is unset where the line named none. By an owner ruling of 2026-12-17 (T01-4): the log shows it to
+     both players, and without it a Rest's sleep counts for Sleep Clause and draws a random length.
+   - `statusAttempts`, `types`, `illusion` and `baseAbility` are left unset, and `rebuild` falls back.
    - PP of a Pokémon whose request lists none (own bench, both opposing): the maximum less the uses the tracker counted, so what
      Pressure took beyond one a use, and what Spite or Eerie Spell took, is missing.
    - `exact` and `exactState` are never set.

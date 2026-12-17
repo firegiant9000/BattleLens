@@ -83,6 +83,11 @@ export interface TrackedPokemon {
   readonly enteredTurn: number | null;
   /** For `slp` and `tox`, the turn of the line that gave the status; `null` for any other status or none. */
   readonly statusBegan: number | null;
+  /**
+   * For `slp` and `tox`, the id of the move the line that gave the status named (`rest` for
+   * `-status|…|slp|[from] move: Rest`); `null` when it named none, for any other status, or none.
+   */
+  readonly statusSource: string | null;
   /** The effects on it the stream showed start and not end, sorted by id; empty unless it is the active Pokémon. */
   readonly effects: readonly TrackedEffect[];
 }
