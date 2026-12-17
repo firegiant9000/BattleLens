@@ -552,7 +552,10 @@ function setPokemon(battle: Battle, p: Pokemon, d: Described, teraUsed: boolean,
 
   // Turns active. A Pokémon that entered on turn E has been through the end of turns E to `turn - 1`.
   p.activeTurns = d.active && d.enteredTurn !== null ? turn - d.enteredTurn : 0;
-  p.activeMoveActions = exact?.activeMoveActions ?? p.activeTurns;
+  // Without the exact count (decision 0040 makes it exact-only), assume one move per turn already finished: the simulator
+  // adds to `activeTurns` at the start of each turn but to `activeMoveActions` only when it moves, so at a decision the
+  // count is at most `activeTurns - 1`. Taking `activeTurns` made a lead's turn-one Fake Out fail (T01-1).
+  p.activeMoveActions = exact?.activeMoveActions ?? Math.max(0, p.activeTurns - 1);
   p.newlySwitched = p.activeTurns === 0;
 
   setMoveSlots(p, d);
