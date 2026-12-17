@@ -47,6 +47,8 @@ interface TrackerState {
   readonly priorStatusBegan: Map<string, number | null>;
   /** The sides (`p1`/`p2`) whose Terastallization the stream has shown; never cleared, a faint does not give it back. */
   readonly teraUsed: Set<string>;
+  /** How many `|faint|` lines each side (`p1`/`p2`) has had; never lowered, a revived Pokémon stays counted. */
+  readonly faints: Map<string, number>;
   /** The item id each Pokémon (keyed `p1|Name`) last ate or used up itself, as the truth's `lastItem` holds it; absent for none. */
   readonly lastItem: Map<string, string>;
   /** The names (keyed `p1|Name`) that ate a berry; never cleared. */
@@ -292,6 +294,8 @@ function noteTurns(
   } else if (type === 'faint') {
     effects.delete(key);
     state.statusBegan.delete(key);
+    const sideId = key.slice(0, 2);
+    state.faints.set(sideId, (state.faints.get(sideId) ?? 0) + 1);
   } else if (type === '-status') {
     if (args[2] === 'slp' || args[2] === 'tox') state.statusBegan.set(key, turn);
     else state.statusBegan.delete(key);
@@ -411,6 +415,7 @@ export function createTracker(): Tracker {
     priorEntered: new Map(),
     priorStatusBegan: new Map(),
     teraUsed: new Set(),
+    faints: new Map(),
     lastItem: new Map(),
     ateBerry: new Set(),
     statusBegan: new Map(),
@@ -708,6 +713,7 @@ function sideOf(side: Side, id: SideId, state: TrackerState): TrackedSide {
     team,
     size: side.totalPokemon,
     faintedCount: team.filter((member) => member.fainted).length,
+    totalFainted: state.faints.get(id) ?? 0,
     teraUsed: state.teraUsed.has(id),
     // The client deletes a condition when it ends, so every key is in effect. It also files a pending
     // Future Sight or Doom Desire under the user's side; that is no side condition, and is left out.

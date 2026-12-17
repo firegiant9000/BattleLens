@@ -350,13 +350,21 @@ export function describeView(view: PlayerView, sets: readonly PositionSet[], see
     turn: view.turn,
     seed,
     lookingSide,
-    looking: { team, conditions: conditionsOf(own), slotConditions: [], teraUsed: view.tracked.sides[lookingSide].teraUsed },
+    looking: {
+      team,
+      conditions: conditionsOf(own),
+      slotConditions: [],
+      teraUsed: view.tracked.sides[lookingSide].teraUsed,
+      // Every `|faint|` line, a Pokémon revived by Revival Blessing still counted (Supreme Overlord reads it). T01-5.
+      totalFainted: view.tracked.sides[lookingSide].totalFainted,
+    },
     opposing: {
       team: opposingTeam,
       left: foe.size - foe.faintedCount,
       conditions: conditionsOf(foe),
       slotConditions: [],
       teraUsed: foe.teraUsed,
+      totalFainted: foe.totalFainted,
     },
     weather,
     terrain,

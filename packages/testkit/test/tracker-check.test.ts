@@ -91,6 +91,7 @@ function viewSide(
     team,
     size,
     faintedCount: team.filter((pokemon) => pokemon.fainted).length,
+    totalFainted: team.filter((pokemon) => pokemon.fainted).length,
     teraUsed: false,
     conditions,
     conditionStates: conditions.map((id) => ({ id, layers: 1, began: 0 })),

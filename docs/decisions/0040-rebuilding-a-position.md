@@ -51,6 +51,9 @@ what is left as a gap, and which tests changed.
    - `teraUsed` on each side (required). The simulator has no side flag: using Tera sets `canTerastallize` to null on
      every Pokémon of the side, and a Tera user that fainted has lost `terastallized`, so the side's use cannot be
      derived from the Pokémon.
+   - `totalFainted` on each side (optional, 2026-12-17, T01-5): how many times one of its Pokémon has fainted, a
+     Pokémon Revival Blessing brought back still counted, as the simulator's `totalFainted` (which Supreme Overlord
+     reads) is. Where it is not given, it is the side's Pokémon fainted now; fewer than those is refused.
    - `lastItem` and `ateBerry` (required). Recycle, Harvest, Pickup, Bug Bite, Cud Chew and Belch read them.
    - `lastMove` (required). Encore, Disable-type moves that cannot be used twice, and Instruct read it.
    - `transformedInto` (required): the species name the Pokémon copied, or null.

@@ -43,8 +43,8 @@ describe('tracker', () => {
       terrain: null,
       fieldEffects: [],
       sides: {
-        p1: { active: null, activeIndex: null, team: [], size: 6, faintedCount: 0, teraUsed: false, conditions: [], conditionStates: [] },
-        p2: { active: null, activeIndex: null, team: [], size: 6, faintedCount: 0, teraUsed: false, conditions: [], conditionStates: [] },
+        p1: { active: null, activeIndex: null, team: [], size: 6, faintedCount: 0, totalFainted: 0, teraUsed: false, conditions: [], conditionStates: [] },
+        p2: { active: null, activeIndex: null, team: [], size: 6, faintedCount: 0, totalFainted: 0, teraUsed: false, conditions: [], conditionStates: [] },
       },
     });
   });
@@ -433,6 +433,17 @@ describe('tracker', () => {
       feed(tracker, ['|switch|p2a: Magikarp|Magikarp, L1, M|100/100']);
       expect(p2(tracker).activeIndex).toBe(1);
       expect(p2(tracker).faintedCount).toBe(1);
+    });
+
+    // T01-5: Supreme Overlord counts every faint, a Pokémon revived by Revival Blessing included.
+    it('totalFainted counts every faint line, and keeps one whose Pokémon Revival Blessing brought back', () => {
+      const tracker = started('|-damage|p2a: Caterpie|0 fnt', '|faint|p2a: Caterpie', '|switch|p2a: Magikarp|Magikarp, L1, M|100/100');
+      expect(p2(tracker)).toMatchObject({ faintedCount: 1, totalFainted: 1 });
+      expect(p1(tracker).totalFainted).toBe(0);
+      feed(tracker, ['|-heal|p2: Caterpie|50/100|[from] move: Revival Blessing']);
+      expect(p2(tracker)).toMatchObject({ faintedCount: 0, totalFainted: 1 });
+      feed(tracker, ['|-damage|p2a: Magikarp|0 fnt', '|faint|p2a: Magikarp']);
+      expect(p2(tracker)).toMatchObject({ faintedCount: 1, totalFainted: 2 });
     });
 
     it('holds one entry for a Terastallized Pokemon that switches out, back in and faints', () => {

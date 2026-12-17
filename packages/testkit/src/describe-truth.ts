@@ -154,6 +154,7 @@ function looking(side: SideTruth, request: Json, turn: number): PositionDescript
     conditions: effectsOf(side.conditions),
     slotConditions: effectsOf(side.slotConditions),
     teraUsed: teraUsedBy(side),
+    totalFainted: side.totalFainted,
   };
 }
 
@@ -171,6 +172,7 @@ function opposing(side: SideTruth, turn: number): PositionDescription['opposing'
     conditions: effectsOf(side.conditions),
     slotConditions: effectsOf(side.slotConditions),
     teraUsed: teraUsedBy(side),
+    totalFainted: side.totalFainted,
   };
 }
 

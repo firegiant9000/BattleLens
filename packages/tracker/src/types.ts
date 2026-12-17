@@ -113,6 +113,11 @@ export interface TrackedSide {
   readonly size: number;
   /** How many entries of `team` are fainted. */
   readonly faintedCount: number;
+  /**
+   * How many `|faint|` lines the stream showed for the side. Unlike `faintedCount` it keeps a Pokémon that Revival
+   * Blessing brought back: it is the simulator's `totalFainted`, which Supreme Overlord reads.
+   */
+  readonly totalFainted: number;
   /** Whether the stream has shown a Pokémon of the side Terastallize; stays true after that Pokémon faints. */
   readonly teraUsed: boolean;
   /** The ids of the side conditions in effect (entry hazards, screens and the like), sorted. */
