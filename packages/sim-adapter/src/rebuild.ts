@@ -472,6 +472,13 @@ function setPokemon(battle: Battle, p: Pokemon, d: Described, teraUsed: boolean,
     p.baseSpecies = dex.species.get(baseName);
     p.details = p.getUpdatedDetails();
     p.formeRegression = true;
+    // The simulator's permanent forme change recomputes the maximum HP (`updateMaxHp`); `setSpecies` above does not, so
+    // the maximum was the packed forme's (Terapagos-Stellar has 160 base HP, Terapagos-Terastal 95). Computed here rather
+    // than by `updateMaxHp`, which also writes a heal line to the log. The looking side's is given below. T01-2.
+    if (!isLooking(d)) {
+      p.baseMaxhp = battle.statModify(p.species.baseStats, p.set, 'hp');
+      p.maxhp = p.baseMaxhp;
+    }
   }
   p.baseAbility = toId(d.baseAbility ?? (isLooking(d) ? d.ability : d.set.ability));
 

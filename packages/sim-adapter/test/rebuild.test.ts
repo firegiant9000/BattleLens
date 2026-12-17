@@ -889,8 +889,34 @@ describe('rebuild', () => {
     });
   });
 
+  // T01-2. The opposing side's maximum HP is computed, so a permanent forme with other base HP must give its own.
+  // Terapagos-Stellar is packed as Terapagos-Terastal (95 base HP, Stellar 160); Zygarde-Complete (216, Zygarde 108)
+  // is packed as itself, and guards that a permanent forme reached without Terastallizing keeps its maximum.
+  it('an opposing Terapagos-Stellar and Zygarde-Complete rebuild with the maximum HP of their permanent forme', () => {
+    const terapagos = lines('Terapagos', ['Ability: Tera Shift', 'Tera Type: Stellar'], ['Calm Mind']);
+    const zygarde = lines('Zygarde', ['Ability: Power Construct', 'Level: 10'], ['Coil']);
+    const blissey = lines('Blissey @ Leftovers', ['Ability: Natural Cure'], ['Soft-Boiled']);
+    const kingambit = lines('Kingambit', ['Ability: Defiant'], ['False Swipe']);
+    const cases = [
+      { real: scripted(terapagos, blissey), actions: { p1: { kind: 'move', slot: 1, modifier: 'terastallize' }, p2: { kind: 'move', slot: 1 } } as StepActions, species: 'Terapagos-Stellar', full: true },
+      { real: scripted(zygarde, kingambit), actions: { p1: { kind: 'move', slot: 1 }, p2: { kind: 'move', slot: 1 } } as StepActions, species: 'Zygarde-Complete', full: false },
+    ];
+    for (const { real, actions, species, full } of cases) {
+      const before = team(real, 'p1')[0]!.maxHp;
+      step(real, actions);
+      const truth = team(real, 'p1')[0]!;
+      expect(truth.species, logOf(real).join('\n')).toBe(species);
+      expect(truth.maxHp).toBeGreaterThan(before);
+      const rebuilt = team(rebuild(describeTruth(real, 'p2', prngSeedOf(real))), 'p1')[0]!;
+      expect(rebuilt.species).toBe(species);
+      expect(rebuilt.maxHp).toBe(truth.maxHp);
+      // At full HP the shown 100% gives the HP exactly; below it, the rebuilt HP is the middle of the shown range.
+      if (full) expect(rebuilt.hp).toBe(truth.hp);
+    }
+  });
+
   describe('effects', () => {
-    const effect = (id: string, exact: EffectTruth = {}, extra: Partial<PositionEffect> = {}): PositionEffect => ({ id, began: null, exact, ...extra });
+    const effect =(id: string, exact: EffectTruth = {}, extra: Partial<PositionEffect> = {}): PositionEffect => ({ id, began: null, exact, ...extra });
     // A choice item keeps a choice lock (the simulator drops the lock of a holder that has none).
     const withEffects = (d: PositionDescription, effects: PositionEffect[]): PositionDescription => ({
       ...d,
