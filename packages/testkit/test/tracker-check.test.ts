@@ -557,7 +557,7 @@ describe('trackerMismatches', () => {
       expect(checks(trackerMismatches({ ...view, sides: { ...view.sides, p1 } }, truth, 'p1'))).toEqual(['counts']);
     });
 
-    it('fails when totalFainted differs, with no slack (T01-5)', () => {
+    it('fails when totalFainted is one off either way (T01-5)', () => {
       const { view, truth } = pair({ truthBench: faintedBench, viewBench: { p1: [benchView('Eevee', { fainted: true })] } });
       expect(trackerMismatches(view, truth, 'p1')).toEqual([]);
       for (const totalFainted of [0, 2]) {
