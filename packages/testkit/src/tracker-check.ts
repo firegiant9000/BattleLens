@@ -488,7 +488,7 @@ export function trackerMismatches(
   }
   if (teamProblems.length > 0) fail('team', teamProblems.join('; '));
 
-  // 9. Counts: the team size and the number fainted.
+  // 9. Counts: the team size, the number fainted, and the faints in all.
   const countProblems: string[] = [];
   for (const side of [own, opp]) {
     const trueTeam = truth.sides[side].team;
@@ -501,6 +501,10 @@ export function trackerMismatches(
     const slack = illusionUsers(truth, side).filter((pokemon) => pokemon.fainted).length;
     if (tracked.faintedCount > trueFainted || trueFainted - tracked.faintedCount > slack) {
       countProblems.push(`${side} faintedCount tracker ${tracked.faintedCount} truth ${trueFainted}`);
+    }
+    // Every faint prints one `|faint|` line, an Illusion user's too, so the count of them is exact (T01-5).
+    if (tracked.totalFainted !== truth.sides[side].totalFainted) {
+      countProblems.push(`${side} totalFainted tracker ${tracked.totalFainted} truth ${truth.sides[side].totalFainted}`);
     }
   }
   if (countProblems.length > 0) fail('counts', countProblems.join('; '));

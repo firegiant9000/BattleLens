@@ -146,14 +146,17 @@ function pair(o: Overrides = {}): { view: TrackedBattle; truth: BattleTruth } {
       p2: viewSide(mon(viewMon(50, 100, ['thunderbolt']), o.viewP2), o.viewConditions?.p2 ?? [], o.viewBench?.p2 ?? [], 1 + (o.truthBench?.p2?.length ?? 0)),
     },
   };
-  const side = (id: SideId, active: PokemonTruth | null): BattleTruth['sides'][SideId] => ({
-    active,
-    team: [...(active ? [active] : []), ...(o.truthBench?.[id] ?? [])],
-    conditions: o.truthConditions?.[id] ?? {},
-    slotConditions: {},
-    pokemonLeft: 1 + (o.truthBench?.[id]?.length ?? 0),
-    totalFainted: 0,
-  });
+  const side = (id: SideId, active: PokemonTruth | null): BattleTruth['sides'][SideId] => {
+    const team = [...(active ? [active] : []), ...(o.truthBench?.[id] ?? [])];
+    return {
+      active,
+      team,
+      conditions: o.truthConditions?.[id] ?? {},
+      slotConditions: {},
+      pokemonLeft: 1 + (o.truthBench?.[id]?.length ?? 0),
+      totalFainted: team.filter((pokemon) => pokemon.fainted).length,
+    };
+  };
   const truth: BattleTruth = {
     format: toFormatId('gen9randombattle'),
     field: {},
@@ -167,6 +170,8 @@ function pair(o: Overrides = {}): { view: TrackedBattle; truth: BattleTruth } {
   const withTera = (id: SideId): TrackedBattle['sides'][SideId] => ({
     ...view.sides[id],
     teraUsed: o.viewTeraUsed?.[id] ?? teraUsedBy(truth.sides[id]),
+    // The tracker counts `|faint|` lines, one per faint, so it has the truth's count; an Illusion user's shared entry does not change it.
+    totalFainted: truth.sides[id].totalFainted,
   });
   return { view: { ...view, sides: { p1: withTera('p1'), p2: withTera('p2') } }, truth };
 }
@@ -550,6 +555,16 @@ describe('trackerMismatches', () => {
       const { view, truth } = pair({ truthBench: faintedBench, viewBench: { p1: [benchView('Eevee', { fainted: true })] } });
       const p1 = { ...view.sides.p1, faintedCount: 0 };
       expect(checks(trackerMismatches({ ...view, sides: { ...view.sides, p1 } }, truth, 'p1'))).toEqual(['counts']);
+    });
+
+    it('fails when totalFainted differs, with no slack (T01-5)', () => {
+      const { view, truth } = pair({ truthBench: faintedBench, viewBench: { p1: [benchView('Eevee', { fainted: true })] } });
+      expect(trackerMismatches(view, truth, 'p1')).toEqual([]);
+      for (const totalFainted of [0, 2]) {
+        const p1 = { ...view.sides.p1, totalFainted };
+        const result = trackerMismatches({ ...view, sides: { ...view.sides, p1 } }, truth, 'p1');
+        expect(result?.map((m) => m.detail)).toEqual([`p1 totalFainted tracker ${totalFainted} truth 1`]);
+      }
     });
     it('fails when size differs, on the opposing side too', () => {
       const { view, truth } = pair();
