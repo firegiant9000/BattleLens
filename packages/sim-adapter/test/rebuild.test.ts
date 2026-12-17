@@ -916,7 +916,7 @@ describe('rebuild', () => {
   });
 
   describe('effects', () => {
-    const effect =(id: string, exact: EffectTruth = {}, extra: Partial<PositionEffect> = {}): PositionEffect => ({ id, began: null, exact, ...extra });
+    const effect = (id: string, exact: EffectTruth = {}, extra: Partial<PositionEffect> = {}): PositionEffect => ({ id, began: null, exact, ...extra });
     // A choice item keeps a choice lock (the simulator drops the lock of a holder that has none).
     const withEffects = (d: PositionDescription, effects: PositionEffect[]): PositionDescription => ({
       ...d,
