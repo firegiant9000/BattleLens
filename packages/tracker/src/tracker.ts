@@ -44,15 +44,15 @@ interface TrackerState {
   readonly entered: Map<string, number>;
   /** What `entered` and `statusBegan` held for a name just before its last arrival; an Illusion reveal restores the disguise's. */
   readonly priorEntered: Map<string, number | null>;
-  readonly priorStatusBegan: Map<string, number | null>;
+  readonly priorStatusBegan: Map<string, StatusMark | null>;
   /** The sides (`p1`/`p2`) whose Terastallization the stream has shown; never cleared, a faint does not give it back. */
   readonly teraUsed: Set<string>;
   /** The item id each Pokémon (keyed `p1|Name`) last ate or used up itself, as the truth's `lastItem` holds it; absent for none. */
   readonly lastItem: Map<string, string>;
   /** The names (keyed `p1|Name`) that ate a berry; never cleared. */
   readonly ateBerry: Set<string>;
-  /** The turn each Pokémon's `slp` or `tox` began. */
-  readonly statusBegan: Map<string, number>;
+  /** The turn each Pokémon's `slp` or `tox` began, and the move its line named. */
+  readonly statusBegan: Map<string, StatusMark>;
   /** The effects on each active Pokémon, by effect id. */
   readonly effects: Map<string, Map<string, TrackedEffect>>;
   /** The turn each side condition's first layer began, keyed `p1`/`p2`, then by condition id. */
@@ -96,6 +96,12 @@ const ABILITY_SOURCES: ReadonlySet<string> = new Set([
 function keyOf(ident: unknown): string | null {
   if (typeof ident !== 'string' || !/^p[12][a-z]?: /.test(ident)) return null;
   return `${ident.slice(0, 2)}|${ident.slice(ident.indexOf(': ') + 2)}`;
+}
+
+/** When a `slp` or `tox` began, and the move its `-status` line named (`[from] move: Rest`), else null. */
+interface StatusMark {
+  readonly turn: number;
+  readonly move: string | null;
 }
 
 /** The id of the effect after `move: `, `ability: ` or `item: `. */
@@ -293,7 +299,11 @@ function noteTurns(
     effects.delete(key);
     state.statusBegan.delete(key);
   } else if (type === '-status') {
-    if (args[2] === 'slp' || args[2] === 'tox') state.statusBegan.set(key, turn);
+    if (args[2] === 'slp' || args[2] === 'tox') {
+      const from = kwArgs.from;
+      const move = typeof from === 'string' && /^move:/.test(from) ? effectId(from) : null;
+      state.statusBegan.set(key, { turn, move });
+    }
     else state.statusBegan.delete(key);
   } else if (type === '-curestatus') {
     state.statusBegan.delete(key);
@@ -632,7 +642,8 @@ function pokemonOf(pokemon: Pokemon, firstSpecies: string, key: string, state: T
     teraType: pokemon.terastallized ?? null,
     moveUses: Object.fromEntries(moveIds.map((id) => [id, counts?.get(id) ?? 0])),
     enteredTurn: state.entered.get(key) ?? null,
-    statusBegan: pokemon.status === 'slp' || pokemon.status === 'tox' ? (state.statusBegan.get(key) ?? null) : null,
+    statusBegan: pokemon.status === 'slp' || pokemon.status === 'tox' ? (state.statusBegan.get(key)?.turn ?? null) : null,
+    statusSource: pokemon.status === 'slp' || pokemon.status === 'tox' ? (state.statusBegan.get(key)?.move ?? null) : null,
     effects: [], // sideOf fills in the active Pokémon's
   };
 }

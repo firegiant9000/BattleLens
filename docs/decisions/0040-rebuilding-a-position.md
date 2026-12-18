@@ -74,7 +74,9 @@ what is left as a gap, and which tests changed.
      could not be reproduced from a view. Unset, `baseSpecies` is `species`, `types` are the species' own, `illusion`
      is none and `baseAbility` is the set's ability.
    - `statusSource` and `statusAttempts` (optional, on a status). `statusSource` is the id of the move that caused
-     the status where the log names it (`rest`, from `[from] move: Rest`). `statusAttempts` is the number of times a
+     the status where the log names it (`rest`, from `[from] move: Rest`). A sleep from `rest` is rebuilt with the
+     sleeper as its source, as Rest sets it, so Sleep Clause does not count it (2026-12-17, T01-4); any other status
+     has no source, which Sleep Clause counts as the foe's doing. `statusAttempts` is the number of times a
      sleeper has tried to move since it fell asleep (point 7).
    - `exactState` (exact-only): `activeMoveActions`, `itemKnockedOff`, `abilityState`, `timesAttacked` and `stats`.
      The opposing side's own stats are computed from its set; `exactState.stats` is used for a Pokémon that has

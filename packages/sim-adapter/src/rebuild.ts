@@ -650,7 +650,11 @@ function setMoveSlots(p: Pokemon, d: Described): void {
 
 function setStatus(battle: Battle, p: Pokemon, d: Described, turn: number, stand: Stand): void {
   p.status = toId(d.status);
-  p.statusState = battle.initEffectState(d.status === '' ? {} : { id: p.status, target: p });
+  // A Rest's sleep has the sleeper as its source (moves.js, rest `onHit`, `setStatus('slp', source)`), and Sleep Clause
+  // skips a sleeper whose source is its ally (rulesets.js, sleepclausemod `onSetStatus`). Any other status is left without
+  // one, which Sleep Clause counts as a foe's doing, as it was. T01-4.
+  const ownRest = d.status === 'slp' && d.statusSource === 'rest';
+  p.statusState = battle.initEffectState(d.status === '' ? {} : { id: p.status, target: p, ...(ownRest && { source: p }) });
   if (d.status === '') return;
   const exact = d.statusExact;
   const state = p.statusState;

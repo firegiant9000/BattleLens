@@ -78,6 +78,7 @@ describe('tracker', () => {
       moveUses: {},
       enteredTurn: 0,
       statusBegan: null,
+      statusSource: null,
       effects: [],
     });
     expect(p2(tracker).active).toEqual({
@@ -101,6 +102,7 @@ describe('tracker', () => {
       moveUses: {},
       enteredTurn: 0,
       statusBegan: null,
+      statusSource: null,
       effects: [],
     });
   });
@@ -330,6 +332,7 @@ describe('tracker', () => {
       moveUses: {},
       enteredTurn: 0,
       statusBegan: null,
+      statusSource: null,
       effects: [],
     });
   });
@@ -772,6 +775,20 @@ describe('tracker turns and effects', () => {
     expect(p1(tracker).team[0]?.statusBegan).toBe(4);
     feed(tracker, ['|switch|p1a: Blissey|Blissey, F|651/651', '|-curestatus|p1a: Blissey|tox']);
     expect(p1(tracker).active?.statusBegan).toBeNull();
+  });
+
+  // T01-4: the rebuild needs a Rest's sleep to know its source (Sleep Clause skips it, and its length is 3).
+  it('a sleep or bad poison carries the move its line named, kept on the bench and dropped with the status', () => {
+    const tracker = started('|turn|1', '|-status|p1a: Blissey|slp|[from] move: Rest', '|-status|p2a: Caterpie|slp');
+    expect(p1(tracker).active?.statusSource).toBe('rest');
+    expect(p2(tracker).active?.statusSource).toBeNull();
+    feed(tracker, ['|turn|2', P1_SECOND]);
+    expect(p1(tracker).team[0]?.statusSource).toBe('rest');
+    feed(tracker, ['|switch|p1a: Blissey|Blissey, F|651/651', '|-curestatus|p1a: Blissey|slp']);
+    expect(p1(tracker).active?.statusSource).toBeNull();
+    feed(tracker, ['|-status|p1a: Blissey|tox|[from] item: Toxic Orb', '|-status|p2a: Caterpie|brn|[from] move: Scald']);
+    expect(p1(tracker).active?.statusSource).toBeNull();
+    expect(p2(tracker).active?.statusSource).toBeNull();
   });
 
   it('an effect appears with its turn and its move, and goes with |-end|', () => {

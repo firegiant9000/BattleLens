@@ -13,7 +13,8 @@ import type { LookingPokemon, OpposingPokemon, PositionDescription, PositionEffe
  *   HP: the numerator is raised by floor(maxHp / 3) of the display (at most the whole), as the silent heal on switching out did
  *   (the real figure after it is that or one more: an approximation)
  *   lastItem, ateBerry, transformedInto, and baseSpecies (the first species seen) when transformed: from the tracker
- *   statusSource, statusAttempts, types, illusion, baseAbility: left unset (rebuild falls back)
+ *   statusSource         the move the tracker saw the `slp` or `tox` line name (`rest`), else unset
+ *   statusAttempts, types, illusion, baseAbility: left unset (rebuild falls back)
  *   PP of a Pokémon whose request lists none (own bench, both opposing): the maximum less the uses the tracker counted, so
  *   what Pressure took beyond one a use, and what Spite or Eerie Spell took, is missing
  *   exact, exactState    never set
@@ -226,6 +227,7 @@ function lookingPokemon(view: PlayerView, own: OwnPokemon, tracker: TrackedPokem
     appeared: tracker !== undefined,
     status: own.status,
     statusBegan: tracker?.statusBegan ?? null,
+    ...(tracker?.statusSource != null && { statusSource: tracker.statusSource }),
     item: own.item,
     lastItem: tracker?.lastItem ?? '',
     ateBerry: tracker?.ateBerry ?? false,
@@ -286,6 +288,7 @@ function opposingPokemon(tracked: TrackedPokemon, set: PositionSet, active: bool
     appeared: true,
     status: tracked.status,
     statusBegan: tracked.statusBegan,
+    ...(tracked.statusSource !== null && { statusSource: tracked.statusSource }),
     item: item.state === 'gone' ? '' : item.state === 'held' ? item.id : set.item,
     lastItem: tracked.lastItem,
     ateBerry: tracked.ateBerry,
