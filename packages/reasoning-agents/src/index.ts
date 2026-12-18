@@ -6,4 +6,6 @@ export type { BeliefDamageExplanation } from './belief-max-damage.js';
 export { beliefMaxDamage, beliefMaxDamageExplained, defendersOf } from './belief-max-damage.js';
 export type { LookAheadExplanation } from './look-ahead.js';
 export { lookAhead, lookAheadExplained } from './look-ahead.js';
+export type { RowKinds, VariantExplanation, VariantSettings, VariantSpec } from './variants.js';
+export { ALL_ROWS, VARIANTS, decideVariant, keptRows, variantAgent, variantExplained, variantExplainedOf } from './variants.js';
 export { FIXED_GUESS, maxDamage, maxDamageExplained } from './max-damage.js';

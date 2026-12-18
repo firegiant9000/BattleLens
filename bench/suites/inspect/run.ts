@@ -17,8 +17,8 @@ import { closeSync, existsSync, openSync, readFileSync, rmSync, writeFileSync } 
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inspect as show } from 'node:util';
-import type { GameRecord } from '@battlelens/arena';
 import type { SideId } from '@battlelens/core';
+import { RecordShapeError, parseRecordLine } from '../shared/record-shape.js';
 import { loadSetTable } from '../sets/build.js';
 import { InspectError, inspect } from './inspect.js';
 
@@ -68,10 +68,14 @@ if (decision === undefined) usageError('--decision is required');
 if (out !== undefined && existsSync(out)) usageError(`--out ${out} already exists`);
 
 try {
-  const lines = readFileSync(gamesPath, 'utf8').split('\n').filter((line) => line !== '');
+  // Each game keeps its number in the file (from 1), so a line that fails the shape check is named by it.
+  const lines = readFileSync(gamesPath, 'utf8')
+    .split('\n')
+    .map((text, index) => ({ text, number: index + 1 }))
+    .filter((line) => line.text !== '');
   const line = lines[game];
   if (line === undefined) throw new InspectError(`the file has ${lines.length} games; there is no game ${game}`);
-  const record = JSON.parse(line) as GameRecord;
+  const record = parseRecordLine(line.text, line.number);
   const table = loadSetTable(repoRoot);
   const document = inspect({ record, side, decision, tables: (id) => (id === table.id ? table : undefined) });
   const text = `${JSON.stringify(document, null, 2)}\n`;
@@ -99,7 +103,7 @@ try {
 } catch (error) {
   const cause = (error as Error).cause;
   const caused = cause === undefined ? '' : `\ncaused by: ${show(cause)}`;
-  const text = error instanceof InspectError ? error.message : `${(error as Error).stack ?? String(error)}${caused}`;
+  const text = error instanceof InspectError || error instanceof RecordShapeError ? error.message : `${(error as Error).stack ?? String(error)}${caused}`;
   process.stderr.write(`inspect: ${text}\n`);
   process.exitCode = 1;
 }

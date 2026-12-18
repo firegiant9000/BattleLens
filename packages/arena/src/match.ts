@@ -16,6 +16,8 @@ export interface PlayMatchOptions {
   readonly provenance: Provenance;
   /** Exactly 32 lowercase hex characters (128 bits); keys the agents' seeds. Never given to an agent. */
   readonly salt: string;
+  /** The number recorded for the first pair of `pairs`: pair `i` is recorded as `firstPair + i`. 0 when left out. */
+  readonly firstPair?: number;
 }
 
 /**
@@ -72,6 +74,10 @@ export function playMatch(options: PlayMatchOptions): GameRecord[] {
     throw new Error('playMatch: the salt must be exactly 32 lowercase hex characters');
   }
   const { salt } = options;
+  const first = options.firstPair ?? 0;
+  if (!Number.isSafeInteger(first) || first < 0) {
+    throw new RangeError(`playMatch: firstPair must be a non-negative whole number, got ${String(first)}`);
+  }
   // The four agent seeds of a pair must differ (a collision is about 1 in 1e9); checked before anything is played.
   options.pairs.forEach((pair, index) => {
     const seeds = ([0, 1] as const).flatMap((game) => [agentSeed(salt, pair.seed, 'p1', game), agentSeed(salt, pair.seed, 'p2', game)]);
@@ -94,11 +100,11 @@ export function playMatch(options: PlayMatchOptions): GameRecord[] {
               p2: agentSeed(salt, pair.seed, 'p2', game),
             },
             provenance: options.provenance,
-            pair: { index, game },
+            pair: { index: first + index, game },
           }),
         );
       } catch (error) {
-        throw new MatchError(index, game, records, error);
+        throw new MatchError(first + index, game, records, error);
       }
     }
   });

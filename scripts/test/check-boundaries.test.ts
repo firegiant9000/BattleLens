@@ -121,11 +121,12 @@ describe('PACKAGE-IMPORT', () => {
   it('flags core src importing formats', () => {
     expectFlag({ 'packages/core/src/x.ts': "import { f } from '@battlelens/formats';\n" }, 'PACKAGE-IMPORT', 'packages/core/src/x.ts:1');
   });
+  // Twelve checker processes in one test: about 5 s on a busy Windows machine, so the default limit is too tight.
   it('flags any src importing testkit', () => {
     for (const name of ['core', 'formats', 'sim-adapter', 'calc-adapter', 'tracker', 'agents', 'arena', 'oracle-agents', 'player-view', 'reasoning-agents', 'beliefs', 'payoff']) {
       expectFlag({ [`packages/${name}/src/x.ts`]: "import { t } from '@battlelens/testkit';\n" }, 'PACKAGE-IMPORT', `packages/${name}/src/x.ts:1`);
     }
-  });
+  }, 30_000);
   it('flags payoff src importing the calculator, the arena, testkit, the tracker, beliefs or an agents package', () => {
     for (const name of ['calc-adapter', 'arena', 'testkit', 'tracker', 'beliefs', 'agents', 'reasoning-agents', 'oracle-agents']) {
       expectFlag({ 'packages/payoff/src/x.ts': `import { a } from '@battlelens/${name}';\n` }, 'PACKAGE-IMPORT', 'packages/payoff/src/x.ts:1');
