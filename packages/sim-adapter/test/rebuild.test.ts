@@ -655,6 +655,25 @@ describe('rebuild', () => {
       expect(nextTurnDifference(real, description, 'p1', 0)?.line).toBeUndefined();
     });
 
+    // T01-3. The opposing set is a sample: its move order, and even its moves, need not be the real ones.
+    it('our own transformed Ditto keeps its request slot order when the sample has other move order or lacks a copied move', () => {
+      const real = scripted(ditto, blissey);
+      const description = viewOf(real, 'p1');
+      const withMoves = (moves: (m: readonly string[]) => string[]): PositionDescription => ({
+        ...description,
+        opposing: { ...description.opposing, team: description.opposing.team.map((p) => ({ ...p, set: { ...p.set, moves: moves(p.set.moves) } })) },
+      });
+      const realRequest = pokemonOf(moveRequestOf(real, 'p1'));
+      expect(realRequest[0]?.moves).toEqual(['softboiled', 'seismictoss', 'soak']);
+      const reversed = withMoves((m) => [...m].reverse());
+      // Only the request is compared: the reversed sample also reorders the opposing Blissey's own slots.
+      expect(pokemonOf(moveRequestOf(rebuild(reversed), 'p1'))).toEqual(realRequest);
+      const lacking = rebuild(withMoves((m) => [...m].reverse().map((id) => (id === 'soak' ? 'toxic' : id))));
+      expect(pokemonOf(moveRequestOf(lacking, 'p1'))).toEqual(realRequest);
+      // Soak is not in the sample: its slot is made as Transform makes one, at 5 PP.
+      expect(team(lacking, 'p1')[0]?.moves).toEqual(['softboiled', 'seismictoss', 'soak'].map((id) => ({ id, pp: 5, maxPp: 5 })));
+    });
+
     it("an opposing Imposter Ditto has the real maximum HP, not the copied species'", () => {
       const real = scripted(ditto, blissey);
       const rebuilt = rebuild(viewOf(real, 'p2'));

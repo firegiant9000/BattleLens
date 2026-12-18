@@ -889,6 +889,20 @@ function applyTransform(battle: Battle, p: Pokemon, d: Described, target: Pokemo
       return { ...slot, pp, maxpp: pp, used: false, disabled: false, virtual: true };
     });
   }
+  // The copied slots follow the target's set, which on the other side is a sample in its own move order. The looking side's
+  // request lists the copied moves in their real slots, and a row's slot indexes that list, so the slots follow it; a move
+  // the sample lacks gets the slot Transform would have made (pokemon.js `transformInto`). T01-3.
+  if (isLooking(d)) {
+    const copied = p.moveSlots;
+    p.moveSlots = d.moves.map(({ id }) => {
+      const slot = copied.find((s) => s.id === id);
+      if (slot !== undefined) return slot;
+      const move = battle.dex.moves.get(id);
+      if (!move.exists) throw new SimulatorError(`${d.name} has the copied move ${id}, which the simulator does not know`);
+      const pp = Math.min(5, move.pp);
+      return { move: move.name, id: move.id, pp, maxpp: pp, target: move.target, disabled: false, used: false, virtual: true };
+    });
+  }
   const exact = d.exactState;
   if (exact !== undefined) {
     p.storedStats = { atk: exact.stats.atk, def: exact.stats.def, spa: exact.stats.spa, spd: exact.stats.spd, spe: exact.stats.spe };
