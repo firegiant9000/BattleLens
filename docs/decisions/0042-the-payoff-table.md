@@ -69,6 +69,8 @@ Wave 8 of the implementation plan for Stage 2 (branch `stage2/payoff`).
    - A benched opposing Pokémon that is not fainted, has Regenerator (the tracked ability, else the set's) and is below
      full HP: the numerator is raised by floor(maxHp / 3) of the display, at most the whole, as the silent heal on
      switching out did; the real figure is that or one more, so this is an approximation.
+   - Each side's `totalFainted` is the tracker's `TrackedSide.totalFainted`, the count of `|faint|` lines, which both
+     players see; unlike `faintedCount` it keeps a Pokémon Revival Blessing brought back (2026-12-17, T01-5).
    - `lastItem`, `ateBerry` and `transformedInto` come from the tracker, and `baseSpecies` (the first species seen) when
      transformed; a transformed Pokémon is described with the species it copied.
    - `statusSource` is the move the `-status` line of a `slp` or `tox` named (`rest` from `[from] move: Rest`), which the

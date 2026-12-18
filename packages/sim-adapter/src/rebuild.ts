@@ -398,12 +398,20 @@ function build(description: PositionDescription, ordered: Record<SideId, readonl
     const described = sideOf(description, id);
     // `pokemonLeft` is what the side has left in all. The looking side's team is complete, so it is the Pokémon not
     // fainted; the opposing side lists only those that have appeared, so it is what the description says.
-    // `totalFainted` counts down from the team the side began with: six in a random battle, or the looking
-    // side's described size when that is not six.
+    // `totalFainted` is the described count where given: a Pokémon revived by Revival Blessing is no longer fainted but
+    // stays counted, and Supreme Overlord reads it (T01-5). Otherwise it counts down from the team the side began
+    // with: six in a random battle, or the looking side's described size when that is not six.
     const unfainted = team.filter((pokemon) => !pokemon.fainted).length;
     const began = id === description.lookingSide ? team.length : FULL_TEAM;
     side.pokemonLeft = id === description.lookingSide ? unfainted : description.opposing.left;
-    side.totalFainted = began - side.pokemonLeft;
+    // The fallback counts an opposing Pokémon not yet seen in a side of fewer than six as fainted; the described ones that
+    // have fainted are the only sure lower bound for a given count.
+    const given = described.totalFainted;
+    const listedFainted = team.length - unfainted;
+    if (given !== undefined && (!Number.isInteger(given) || given < listedFainted)) {
+      throw new SimulatorError(`${id} has fainted ${given} times in all, but lists ${listedFainted} fainted`);
+    }
+    side.totalFainted = given ?? began - side.pokemonLeft;
     team.forEach((pokemon, index) => {
       const simPokemon = side.pokemon[index];
       if (simPokemon === undefined || simPokemon.name !== pokemon.name) {

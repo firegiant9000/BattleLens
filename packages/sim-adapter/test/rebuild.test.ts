@@ -216,9 +216,8 @@ describe('rebuild', () => {
       const got = truthOf(rebuilt);
       for (const side of SIDES) {
         expect(got.sides[side].pokemonLeft, `${side} left`).toBe(want.sides[side].pokemonLeft);
-        // The count is the team's size less what is left; a Pokémon brought back by Revival Blessing leaves the real count higher.
-        expect(got.sides[side].totalFainted, `${side} fainted`).toBeLessThanOrEqual(want.sides[side].totalFainted);
-        expect(got.sides[side].totalFainted + got.sides[side].pokemonLeft).toBe(side === looking ? team(real, side).length : 6);
+        // The description gives the count, a Pokémon brought back by Revival Blessing included (T01-5).
+        expect(got.sides[side].totalFainted, `${side} fainted`).toBe(want.sides[side].totalFainted);
         expect(got.sides[side].active?.name).toBe(want.sides[side].active?.name);
         const wantTeam = team(real, side);
         const gotTeam = team(rebuilt, side);
@@ -343,11 +342,32 @@ describe('rebuild', () => {
         ...description.opposing,
         team: description.opposing.team.map((p) => (p.active ? p : { ...p, fainted: true, hp: { numerator: 0, denominator: 100 } })),
         left: 1,
+        totalFainted: description.opposing.team.filter((p) => !p.active).length,
       },
     };
     for (const p of team(rebuild(fainted), other(description.lookingSide))) {
       expect(p.hp === 0).toBe(p.fainted);
     }
+  });
+
+  // T01-5. A Pokémon revived by Revival Blessing is no longer fainted, but the simulator's count (Supreme Overlord's) keeps it.
+  it("a side's described totalFainted is the rebuilt count; without one it is the fainted Pokémon now, and fewer than those is refused", () => {
+    const { description } = startOf(3);
+    const opposing = other(description.lookingSide);
+    // Two benched opposing Pokémon fainted, so 4 are left.
+    const bench = description.opposing.team.filter((p) => !p.active).slice(0, 2).map((p) => p.name);
+    const team = description.opposing.team.map((p) => (bench.includes(p.name) ? { ...p, fainted: true, hp: { numerator: 0, denominator: 100 } } : p));
+    // describeTruth gives the count (0 at the start); it is taken out to test the fallback.
+    const { totalFainted: _given, ...side } = description.opposing;
+    const withCount = (totalFainted?: number): PositionDescription => ({
+      ...description,
+      opposing: { ...side, team, left: 4, ...(totalFainted !== undefined && { totalFainted }) },
+    });
+    expect(truthOf(rebuild(withCount())).sides[opposing].totalFainted).toBe(2);
+    expect(truthOf(rebuild(withCount(3))).sides[opposing].totalFainted).toBe(3);
+    expect(() => rebuild(withCount(1))).toThrow(/fainted 1 times in all, but lists 2 fainted/);
+    const looking = { ...description, looking: { ...description.looking, totalFainted: 2 } };
+    expect(truthOf(rebuild(looking)).sides[description.lookingSide].totalFainted).toBe(2);
   });
 
   it('opposing Pokémon that have not appeared are absent, and the side still has what the description says is left', { timeout: SLOW }, () => {

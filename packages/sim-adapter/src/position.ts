@@ -116,6 +116,8 @@ export interface PositionDescription {
     readonly slotConditions: readonly PositionEffect[];
     /** Whether the side has used its Tera; a player sees it. */
     readonly teraUsed: boolean;
+    /** How many times one of its Pokémon has fainted (`|faint|` lines), a revived one still counted; see `opposing`. */
+    readonly totalFainted?: number;
   };
   /** `team` holds the opposing Pokémon that have appeared; `left` is how many that side has left in all. */
   readonly opposing: {
@@ -126,6 +128,12 @@ export interface PositionDescription {
     readonly slotConditions: readonly PositionEffect[];
     /** Whether the side has used its Tera; a player sees it. */
     readonly teraUsed: boolean;
+    /**
+     * How many times one of its Pokémon has fainted (the `|faint|` lines, which both players see), a Pokémon revived by
+     * Revival Blessing still counted: the simulator's `totalFainted`, which Supreme Overlord reads. Where it is not given,
+     * `rebuild` takes the side's fainted Pokémon now, which is the same unless one was revived.
+     */
+    readonly totalFainted?: number;
   };
   readonly weather: PositionEffect | null;
   readonly terrain: PositionEffect | null;
